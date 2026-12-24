@@ -1,0 +1,480 @@
+/*
+ * BeeProject design tokens and base styles.
+ *
+ * Colours are semantic and switch with the theme, so components almost never need `dark:`.
+ * Use the utilities generated from @theme (bg-surface, text-muted, border-line, …) and
+ * never raw palette colours for chrome. Honey amber is the accent on warm neutral greys (D-10);
+ * the brand palette is ink #2B1B12, honey #FFB61E, cream #FFF7E3 (branding/README.md).
+ */
+@import 'tailwindcss';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Fingers instead of a mouse: bigger hit areas. */
+@custom-variant touch (@media (pointer: coarse));
+/* The single phone breakpoint, the same as `viewport.isMobile` (lib/stores/viewport.svelte.ts). */
+@custom-variant phone (@media (max-width: 767.98px));
+
+:root,
+[data-theme='light'] {
+	color-scheme: light;
+
+	--canvas: oklch(0.985 0.004 85);
+	--surface: oklch(1 0 0);
+	--raised: oklch(1 0 0);
+	--sunken: oklch(0.963 0.006 85);
+	--hover: oklch(0.3 0.03 60 / 0.055);
+	--active: oklch(0.3 0.03 60 / 0.095);
+	--line: oklch(0.915 0.007 80);
+	--line-strong: oklch(0.84 0.009 78);
+
+	--fg: oklch(0.25 0.03 55); /* brand ink, a touch softer */
+	--muted: oklch(0.46 0.016 62);
+	--subtle: oklch(0.54 0.012 70); /* 4.5:1 on canvas, surface and the sidebar */
+
+	--accent: #ffb61e;
+	--accent-hover: #f7a700;
+	--accent-soft: #fff1cf;
+	--accent-text: #9a5200;
+	--on-accent: #2b1b12;
+	--ring: #e59400;
+
+	--danger: oklch(0.575 0.2 26);
+	--danger-hover: oklch(0.52 0.2 26);
+	--danger-soft: oklch(0.955 0.03 25);
+	--danger-text: oklch(0.5 0.19 27);
+	--success: #2e9e62;
+	--success-soft: oklch(0.955 0.04 155);
+	--success-text: oklch(0.44 0.11 155);
+	--warning: oklch(0.72 0.16 50);
+	--warning-soft: oklch(0.955 0.04 60);
+	--warning-text: oklch(0.5 0.14 48);
+	--info: oklch(0.6 0.14 245);
+	--info-soft: oklch(0.955 0.025 245);
+	--info-text: oklch(0.47 0.14 250);
+
+	--prio-urgent: oklch(0.6 0.21 27);
+	--prio-high: oklch(0.68 0.17 48);
+	--prio-medium: oklch(0.74 0.15 82);
+	--prio-low: oklch(0.66 0.02 75);
+
+	--cat-backlog: oklch(0.66 0.015 75);
+	--cat-ready: oklch(0.6 0.14 245);
+	--cat-active: #f08a00;
+	--cat-done: #2e9e62;
+
+	--overlay: oklch(0.2 0.03 55 / 0.34);
+
+	--shadow-xs: 0 1px 2px oklch(0.25 0.03 60 / 0.06);
+	--shadow-sm: 0 1px 2px oklch(0.25 0.03 60 / 0.06), 0 2px 6px -1px oklch(0.25 0.03 60 / 0.06);
+	--shadow-md: 0 2px 4px oklch(0.25 0.03 60 / 0.05), 0 8px 20px -4px oklch(0.25 0.03 60 / 0.12);
+	--shadow-lg: 0 4px 8px oklch(0.25 0.03 60 / 0.05), 0 20px 48px -8px oklch(0.25 0.03 60 / 0.22);
+}
+
+[data-theme='dark'] {
+	color-scheme: dark;
+
+	--canvas: oklch(0.172 0.006 65);
+	--surface: oklch(0.208 0.007 65);
+	--raised: oklch(0.245 0.008 65);
+	--sunken: oklch(0.148 0.005 65);
+	--hover: oklch(0.95 0.03 85 / 0.065);
+	--active: oklch(0.95 0.03 85 / 0.11);
+	--line: oklch(0.285 0.008 68);
+	--line-strong: oklch(0.375 0.01 70);
+
+	--fg: oklch(0.95 0.012 88);
+	--muted: oklch(0.735 0.012 82);
+	--subtle: oklch(0.64 0.011 76); /* 4.5:1 also on the tinted cards */
+
+	--accent: #ffb61e;
+	--accent-hover: #ffcb4a;
+	--accent-soft: oklch(0.83 0.165 80 / 0.14);
+	--accent-text: #ffc64a;
+	--on-accent: #2b1b12;
+	--ring: #ffb61e;
+
+	--danger: oklch(0.63 0.2 26);
+	--danger-hover: oklch(0.68 0.19 26);
+	--danger-soft: oklch(0.63 0.2 26 / 0.16);
+	--danger-text: oklch(0.78 0.14 24);
+	--success: oklch(0.7 0.15 155);
+	--success-soft: oklch(0.7 0.15 155 / 0.15);
+	--success-text: oklch(0.8 0.14 155);
+	--warning: oklch(0.76 0.15 55);
+	--warning-soft: oklch(0.76 0.15 55 / 0.15);
+	--warning-text: oklch(0.82 0.13 60);
+	--info: oklch(0.68 0.13 245);
+	--info-soft: oklch(0.68 0.13 245 / 0.16);
+	--info-text: oklch(0.8 0.1 245);
+
+	--prio-urgent: oklch(0.68 0.2 27);
+	--prio-high: oklch(0.75 0.16 52);
+	--prio-medium: oklch(0.82 0.14 86);
+	--prio-low: oklch(0.6 0.015 75);
+
+	--cat-backlog: oklch(0.6 0.012 75);
+	--cat-ready: oklch(0.68 0.13 245);
+	--cat-active: #ffb61e;
+	--cat-done: oklch(0.7 0.15 155);
+
+	--overlay: oklch(0.08 0.01 60 / 0.62);
+
+	--shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
+	--shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3), 0 2px 6px -1px oklch(0 0 0 / 0.3);
+	--shadow-md: 0 2px 4px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.45);
+	--shadow-lg: 0 4px 8px oklch(0 0 0 / 0.3), 0 20px 48px -8px oklch(0 0 0 / 0.6);
+}
+
+@theme inline {
+	--font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+
+	--color-canvas: var(--canvas);
+	--color-surface: var(--surface);
+	--color-raised: var(--raised);
+	--color-sunken: var(--sunken);
+	--color-hover: var(--hover);
+	--color-active: var(--active);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-fg: var(--fg);
+	--color-muted: var(--muted);
+	--color-subtle: var(--subtle);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-soft: var(--accent-soft);
+	--color-accent-text: var(--accent-text);
+	--color-on-accent: var(--on-accent);
+	--color-ring: var(--ring);
+	--color-danger: var(--danger);
+	--color-danger-hover: var(--danger-hover);
+	--color-danger-soft: var(--danger-soft);
+	--color-danger-text: var(--danger-text);
+	--color-success: var(--success);
+	--color-success-soft: var(--success-soft);
+	--color-success-text: var(--success-text);
+	--color-warning: var(--warning);
+	--color-warning-soft: var(--warning-soft);
+	--color-warning-text: var(--warning-text);
+	--color-info: var(--info);
+	--color-info-soft: var(--info-soft);
+	--color-info-text: var(--info-text);
+	--color-prio-urgent: var(--prio-urgent);
+	--color-prio-high: var(--prio-high);
+	--color-prio-medium: var(--prio-medium);
+	--color-prio-low: var(--prio-low);
+	--color-cat-backlog: var(--cat-backlog);
+	--color-cat-ready: var(--cat-ready);
+	--color-cat-active: var(--cat-active);
+	--color-cat-done: var(--cat-done);
+	--color-overlay: var(--overlay);
+
+	--shadow-xs: var(--shadow-xs);
+	--shadow-sm: var(--shadow-sm);
+	--shadow-md: var(--shadow-md);
+	--shadow-lg: var(--shadow-lg);
+}
+
+@theme {
+	--text-2xs: 0.6875rem;
+	--text-2xs--line-height: 1rem;
+
+	--radius-xs: 0.25rem;
+	--radius-sm: 0.375rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
+	--radius-xl: 1rem;
+	--radius-2xl: 1.5rem;
+
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+	--animate-fade-in: fade-in 160ms var(--ease-out);
+	--animate-fade-out: fade-out 120ms ease-in forwards;
+	--animate-pop-in: pop-in 160ms var(--ease-out);
+	--animate-pop-out: pop-out 100ms ease-in forwards;
+	--animate-dialog-in: dialog-in 220ms var(--ease-out);
+	--animate-dialog-out: dialog-out 140ms ease-in forwards;
+	--animate-slide-in-right: slide-in-right 280ms var(--ease-out);
+	--animate-slide-out-right: slide-out-right 180ms ease-in forwards;
+	--animate-slide-in-left: slide-in-left 280ms var(--ease-out);
+	--animate-slide-out-left: slide-out-left 180ms ease-in forwards;
+	--animate-slide-in-up: slide-in-up 280ms var(--ease-out);
+	--animate-slide-out-down: slide-out-down 180ms ease-in forwards;
+	--animate-shimmer: shimmer 1.6s linear infinite;
+
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes pop-in {
+		from {
+			opacity: 0;
+			transform: scale(0.97) translateY(-2px);
+		}
+	}
+	@keyframes pop-out {
+		to {
+			opacity: 0;
+			transform: scale(0.98);
+		}
+	}
+	@keyframes dialog-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px) scale(0.98);
+		}
+	}
+	@keyframes dialog-out {
+		to {
+			opacity: 0;
+			transform: translateY(4px) scale(0.985);
+		}
+	}
+	@keyframes slide-in-right {
+		from {
+			transform: translateX(100%);
+		}
+	}
+	@keyframes slide-out-right {
+		to {
+			transform: translateX(100%);
+		}
+	}
+	@keyframes slide-in-left {
+		from {
+			transform: translateX(-100%);
+		}
+	}
+	@keyframes slide-out-left {
+		to {
+			transform: translateX(-100%);
+		}
+	}
+	@keyframes slide-in-up {
+		from {
+			transform: translateY(100%);
+		}
+	}
+	@keyframes slide-out-down {
+		to {
+			transform: translateY(100%);
+		}
+	}
+	@keyframes shimmer {
+		to {
+			background-position: -200% 0;
+		}
+	}
+}
+
+@layer base {
+	:root {
+		/* Safe areas of phones with a notch or a home indicator (viewport-fit=cover). */
+		--safe-top: env(safe-area-inset-top, 0px);
+		--safe-right: env(safe-area-inset-right, 0px);
+		--safe-bottom: env(safe-area-inset-bottom, 0px);
+		--safe-left: env(safe-area-inset-left, 0px);
+	}
+
+	html {
+		font-family: var(--font-sans);
+		font-size: 16px;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+		-webkit-text-size-adjust: 100%;
+		-webkit-tap-highlight-color: transparent;
+		background: var(--canvas);
+	}
+
+	body {
+		margin: 0;
+		min-height: 100dvh;
+		background: var(--canvas);
+		color: var(--fg);
+		font-size: 0.875rem;
+		line-height: 1.5;
+	}
+
+	*,
+	::before,
+	::after {
+		border-color: var(--line);
+	}
+
+	::selection {
+		background: color-mix(in oklch, var(--accent) 38%, transparent);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	:focus:not(:focus-visible) {
+		outline: none;
+	}
+
+	button,
+	[role='button'],
+	summary,
+	label[for] {
+		cursor: pointer;
+	}
+	button:disabled,
+	[aria-disabled='true'] {
+		cursor: not-allowed;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4 {
+		letter-spacing: -0.011em;
+		text-wrap: balance;
+	}
+
+	/* Thin, quiet scrollbars that match the theme. */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--line-strong) transparent;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+			scroll-behavior: auto !important;
+		}
+	}
+}
+
+@layer components {
+	/* Shared look of text controls (Input, Textarea, Select trigger). */
+	.bee-control {
+		width: 100%;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--line-strong);
+		background: var(--surface);
+		color: var(--fg);
+		box-shadow: var(--shadow-xs);
+		transition:
+			border-color 120ms,
+			box-shadow 120ms,
+			background-color 120ms;
+	}
+	.bee-control::placeholder {
+		color: var(--subtle);
+	}
+	.bee-control:hover:not(:disabled):not(:focus) {
+		border-color: color-mix(in oklch, var(--line-strong) 60%, var(--muted));
+	}
+	.bee-control:focus,
+	.bee-control:focus-visible,
+	.bee-control:focus-within,
+	.bee-control[data-state='open'] {
+		outline: none;
+		border-color: var(--ring);
+		box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 28%, transparent);
+	}
+	.bee-control:disabled,
+	.bee-control[data-disabled] {
+		opacity: 0.55;
+		cursor: not-allowed;
+		background: var(--sunken);
+	}
+	.bee-control[aria-invalid='true'] {
+		border-color: var(--danger);
+	}
+	.bee-control[aria-invalid='true']:focus {
+		box-shadow: 0 0 0 3px color-mix(in oklch, var(--danger) 25%, transparent);
+	}
+
+	/* Floating panels: menus, popovers, select lists. */
+	.bee-popover {
+		border-radius: var(--radius-lg);
+		border: 1px solid var(--line);
+		background: var(--raised);
+		box-shadow: var(--shadow-lg);
+		color: var(--fg);
+		outline: none;
+	}
+	.bee-popover[data-state='open'] {
+		animation: var(--animate-pop-in);
+	}
+	.bee-popover[data-state='closed'] {
+		animation: var(--animate-pop-out);
+	}
+	/* Already chosen from, only fading: the next click is meant for what is under it. */
+	.bee-popover[data-state='closed'] {
+		pointer-events: none !important;
+	}
+	/* Its positioned wrapper too. A rule of its own: in one list with the above the build drops it. */
+	[data-bits-floating-content-wrapper]:has(> .bee-popover[data-state='closed']) {
+		pointer-events: none !important;
+	}
+
+	/* One row in a menu or a list box. */
+	.bee-menu-item {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		min-height: 2rem;
+		padding: 0.25rem 0.5rem;
+		border-radius: var(--radius-sm);
+		font-size: 0.875rem;
+		color: var(--fg);
+		cursor: pointer;
+		user-select: none;
+		outline: none;
+	}
+	.bee-menu-item[data-highlighted] {
+		background: var(--hover);
+	}
+	.bee-menu-item[data-disabled] {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	@media (pointer: coarse) {
+		.bee-menu-item {
+			min-height: 2.75rem;
+			padding-inline: 0.75rem;
+		}
+	}
+}
+
+/* The on-screen keyboard covers the home indicator (set by features/mobile/device.svelte.ts). */
+:root[data-keyboard] {
+	--safe-bottom: 0px;
+}
+
+@utility pt-safe {
+	padding-top: var(--safe-top);
+}
+@utility pb-safe {
+	padding-bottom: var(--safe-bottom);
+}
+@utility px-safe {
+	padding-left: var(--safe-left);
+	padding-right: var(--safe-right);
+}
+@utility tabular {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Set by the theme store for one frame while the colours flip. */
+.theme-switching,
+.theme-switching * {
+	transition: none !important;
+}

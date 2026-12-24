@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- simplified cut of the mark; edges sit on even coordinates so they land on whole pixels at 16 px -->
+  <style>.antennae{stroke:#2B1B12}@media(prefers-color-scheme:dark){.antennae{stroke:#FFB61E}}</style>
+  <defs><clipPath id="body"><circle cx="16" cy="19" r="12"/></clipPath></defs>
+  <g fill="#BFE4F0" stroke="#2B1B12" stroke-width="1.6">
+    <ellipse cx="5.6" cy="12" rx="5" ry="3.8" transform="rotate(40 5.6 12)"/>
+    <ellipse cx="26.4" cy="12" rx="5" ry="3.8" transform="rotate(-40 26.4 12)"/>
+  </g>
+  <path class="antennae" fill="none" stroke-width="2" stroke-linecap="round" d="M13 8V5.5Q13 3 9.5 3M19 8V5.5Q19 3 22.5 3"/>
+  <circle cx="16" cy="19" r="12" fill="#FFB61E"/>
+  <g fill="#fff"><rect x="7.5" y="10" width="7" height="8.5" rx="3.5"/><rect x="17.5" y="10" width="7" height="8.5" rx="3.5"/></g>
+  <g fill="#2B1B12"><rect x="10" y="12" width="4" height="4.6" rx="2"/><rect x="18" y="12" width="4" height="4.6" rx="2"/></g>
+  <path clip-path="url(#body)" fill="#2B1B12" d="M2 20H30V24H2ZM2 27.5H30V32H2Z"/>
+  <circle cx="16" cy="19" r="12" fill="none" stroke="#2B1B12" stroke-width="2"/>
+</svg>

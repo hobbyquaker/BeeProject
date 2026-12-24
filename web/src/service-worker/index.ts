@@ -1,0 +1,83 @@
+/**
+ * Makes the app installable and lets it start without a connection, so it can say that there is
+ * none (working offline is not supported). It keeps the built app itself and nothing else: no
+ * answer of the API is ever stored. SvelteKit registers it; in development there is none.
+ */
+import { version } from '$app/env';
+import { assets, immutable } from '$app/manifest';
+import { self } from '$app/service-worker';
+import { outdated, strategyFor } from './strategy';
+
+const PREFIX = 'bee-app-';
+const CACHE = PREFIX + version;
+const SHELL = '/';
+/** On a bad line the kept shell comes after this long; the page then loads its data or says why not. */
+const PATIENCE = 4000;
+
+const path = (p: string) => new URL(p, self.location.origin).pathname;
+const files = [...immutable, ...assets]
+	.map((f) => path(f.path))
+	// Only for link previews; and the manifest, which the server picks by the browser's language.
+	.filter((p) => p !== '/og-image.png' && !p.endsWith('.webmanifest'));
+const known = new Set(files);
+
+self.addEventListener('install', (event) => {
+	event.waitUntil(
+		(async () => {
+			const cache = await caches.open(CACHE);
+			await cache.addAll([SHELL, ...files].map((url) => new Request(url, { cache: 'no-cache' })));
+			await self.skipWaiting();
+		})()
+	);
+});
+
+self.addEventListener('activate', (event) => {
+	event.waitUntil(
+		(async () => {
+			const old = outdated(await caches.keys(), PREFIX, CACHE);
+			await Promise.all(old.map((name) => caches.delete(name)));
+			await self.clients.claim();
+		})()
+	);
+});
+
+async function asset(request: Request): Promise<Response> {
+	// In any version's cache: names with a hash are the same everywhere, icons hardly change.
+	const own = await (await caches.open(CACHE)).match(request, { ignoreSearch: true });
+	return own ?? (await caches.match(request)) ?? fetch(request);
+}
+
+async function page(request: Request): Promise<Response> {
+	const shell = async () => (await caches.open(CACHE)).match(SHELL);
+	const fresh = fetch(request);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), PATIENCE)));
+	try {
+		const answer = await Promise.race([fresh, late]);
+		if (answer && answer.status < 500) return answer;
+		// Restarting, or the proxy in front of it is alone: the app can say so in its own words.
+		return (await shell()) ?? answer ?? (await fresh);
+	} catch (e) {
+		const kept = await shell();
+		if (kept) return kept;
+		throw e;
+	} finally {
+		clearTimeout(timer);
+		fresh.catch(() => {});
+	}
+}
+
+self.addEventListener('fetch', (event) => {
+	const { request } = event;
+	const url = new URL(request.url);
+	switch (
+		strategyFor({ method: request.method, mode: request.mode, url }, self.location.origin, known)
+	) {
+		case 'asset':
+			event.respondWith(asset(request));
+			break;
+		case 'page':
+			event.respondWith(page(request));
+			break;
+	}
+});

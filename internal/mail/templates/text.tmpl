@@ -1,0 +1,116 @@
+{{define "name"}}{{if .Parent}}{{.Parent}}: {{end}}{{.Title}}{{end -}}
+
+{{define "foot"}}
+-- 
+{{wrap .Footer.Why}}
+
+{{.Footer.SettingsLabel}}: {{.Footer.SettingsURL}}
+{{- if .Footer.UnsubscribeURL}}
+{{.Footer.UnsubscribeLabel}}: {{.Footer.UnsubscribeURL}}
+{{- end}}
+{{end -}}
+
+{{define "bundle"}}{{.Greeting}}
+
+{{.Intro}}
+{{- range .Projects}}
+
+{{upper .Name}}
+{{rule .Name}}
+{{- range .Tasks}}
+
+{{template "name" .}} ({{.Ref}})
+{{- range .Lines}}
+  • {{indent .Text}}
+{{- if .Quote}}
+      {{quote .Quote}}
+{{- end}}
+{{- end}}
+{{- if .More}}
+  • {{.More}}
+{{- end}}
+  {{.URL}}
+{{- end}}
+{{- end}}
+{{- if .More}}
+
+{{.More}}
+{{.MoreLabel}}: {{.Footer.AppURL}}
+{{- end}}
+
+{{.Footer.OpenLabel}}: {{.Footer.AppURL}}
+{{template "foot" .}}{{end -}}
+
+{{define "tasks"}}{{range .}}
+  • {{template "name" .}}{{if .Note}}
+    {{.Note}}{{end}}
+    {{.URL}}
+{{- end}}{{end -}}
+
+{{define "digest"}}{{.Greeting}}
+{{- if .Intro}}
+
+{{.Intro}}
+{{- end}}
+{{- $labels := .Labels}}
+{{- range .Projects}}
+
+{{upper .Name}}
+{{rule .Name}}
+{{- if .Target}}
+{{.Target}}
+{{- end}}
+{{- if .Next}}
+
+{{$labels.Next}}
+{{- template "tasks" .Next}}
+{{- if .NextMore}}
+  {{.NextMore}}
+{{- end}}
+{{- end}}
+{{- if .Due}}
+
+{{$labels.Due}}
+{{- template "tasks" .Due}}
+{{- if .DueMore}}
+  {{.DueMore}}
+{{- end}}
+{{- end}}
+{{- if .Waiting}}
+
+{{$labels.Waiting}}
+{{- template "tasks" .Waiting}}
+{{- if .WaitingMore}}
+  {{.WaitingMore}}
+{{- end}}
+{{- end}}
+{{- if .Also}}
+
+{{$labels.Also}}
+{{- range .Also}}
+  • {{.Text}}
+    {{.URL}}
+{{- end}}
+{{- end}}
+
+{{$labels.Todo}}: {{.URL}}
+{{- end}}
+{{- if .News}}
+
+{{upper $labels.News}}
+{{rule $labels.News}}
+{{- template "tasks" .News}}
+{{- if .NewsMore}}
+  {{.NewsMore}}
+{{- end}}
+{{- end}}
+
+{{.Footer.OpenLabel}}: {{.Footer.AppURL}}
+{{template "foot" .}}{{end -}}
+
+{{define "test"}}{{.Greeting}}
+
+{{wrap .Intro}}
+
+{{.Footer.OpenLabel}}: {{.Footer.AppURL}}
+{{template "foot" .}}{{end -}}

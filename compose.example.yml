@@ -1,0 +1,39 @@
+# BeeProject with docker compose. Copy to compose.yml and adjust.
+#
+#   docker compose up -d --build
+#
+# As it stands this is a trial on your own machine: the dev login is on, so anyone who reaches
+# the port can sign in as anyone. That is why the port is bound to localhost only. For real use,
+# put a reverse proxy with TLS in front, set BEE_BASE_URL to the public https address, configure
+# OIDC and remove BEE_DEV_AUTH (README.md, "Sign-in").
+services:
+  beeproject:
+    build:
+      context: .
+      args:
+        VERSION: ${BEE_VERSION:-dev}
+    image: beeproject:${BEE_VERSION:-dev}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BEE_PORT:-8080}:8080"
+    environment:
+      BEE_BASE_URL: http://localhost:${BEE_PORT:-8080}
+      # "Today", due dates and appointments follow the server's time zone.
+      TZ: Europe/Berlin
+      # --- a trial without an identity provider; remove for real use ---
+      BEE_DEV_AUTH: "true"
+      # --- real use: sign-in through OpenID Connect ---
+      # BEE_BASE_URL: https://bee.example.org
+      # BEE_OIDC_ISSUER: https://auth.example.org/application/o/beeproject/
+      # BEE_OIDC_CLIENT_ID: …
+      # BEE_OIDC_CLIENT_SECRET: …
+      # BEE_MAX_UPLOAD_MB: "25"
+    volumes:
+      - beeproject-data:/data
+    # The image brings its own health check (beeproject healthcheck).
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  beeproject-data:

@@ -1,0 +1,87 @@
+# BeeProject overview
+
+A lean project management tool for **private projects**: DIY, renovating a house, hobbies, planning an
+event such as a wedding or a birthday party.
+Commercial work and customer projects are not in focus; the "team" is a household or a few friends.
+In the spirit of the classic agile trackers but without Scrum:
+tasks with subtasks and dependencies, a Kanban board, a todo view that says what to do next,
+several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit SPA and SQLite.
+
+- **Getting it running:** [../README.md](../README.md) and [deployment.md](deployment.md).
+- **Architecture and API:** [api.md](api.md). **The assistant:** [assistant.md](assistant.md).
+
+## Features
+
+**Projects and users**
+- Several projects, each with a key (`BEE`); tasks are `BEE-42`.
+- A project may have a target date (the wedding day, the move), shown as a countdown and in the timeline.
+- Sign-in only through OIDC; users are created on first login.
+- Project members with the roles owner, member, viewer.
+
+**Tasks**
+- Title, description, status, priority (urgent, high, medium, low), assignee (shown with
+  their picture), labels, planned start and due date. The actual start is recorded
+  when a task goes to in progress.
+- Subtasks are full tasks, one level deep. Where a subtask stands alone (lists, search, notifications) it is shown as
+  "Parent: Subtask".
+- Dependencies ("blocked by"), also across projects; cycles are refused.
+- Comments and an activity log. File attachments.
+- Decisions: a question with options on a task, decided later, with the rationale kept.
+- Commissions: planning to hire or book a service provider for a task (a tradesperson, a caterer, a venue),
+  from finding one over quotes to the appointment and payment, with part payments such as a deposit. Booked work
+  can become a subtask of its own, so that other tasks can wait for it.
+- Shopping lists: things to buy for a task, with link, quantity, price and state.
+
+**Markdown**
+- GitHub Flavored Markdown in descriptions and comments: tables, highlighted code, task lists
+  with clickable checkboxes.
+- Editor with two modes, WYSIWYG for non-technical users and markdown source with preview, toolbar and shortcuts;
+  images by drag and drop or paste.
+
+**Wiki**
+- One wiki for the whole instance: markdown pages in a free tree, versioned with git inside the binary, history with
+  diff and restore, full-text search, links between pages and tasks, print view for PDF, mirror to a git remote.
+
+**Views**
+- Board: Kanban with status columns, drag and drop, filters (assignee, label, priority, text).
+  Default columns Idea, To be refined, Ready, In Progress, Done; adjustable per project, each with
+  a category (backlog, ready, active, done). A card lists its subtasks with their status, changeable right there;
+  a switch shows them as cards of their own instead, or hides them. New tasks are added at the top of a
+  column; cards move by drag and drop or with the keyboard.
+- Todo view per project: what to do next, ranked by priority and dependencies (rules in api.md),
+  with a "mine" filter; blocked tasks listed below with what they wait for, and work that only waits for a
+  service provider in a group of its own.
+- Dependency graph per project, with a focus on one task: its subtasks and their order, drawn by dragging from
+  card to card.
+- Timeline (Gantt-like) per project: bars from the planned or actual start to the due date, with dependency arrows.
+- Shopping overview per project: what to buy next (in the todo order of the tasks) and what it costs.
+- Open decisions per project, with a review mode to go through them one by one.
+- Contractors per project: what to do next about tradespeople, upcoming appointments, and the project's costs
+  (materials and contractors) at a glance.
+- Task detail as a side panel with its own URL.
+
+**Comfort**
+- Live updates (SSE), command palette (Ctrl+K) with search and shortcuts, in-app notifications,
+  dark and light mode, German and English.
+- Profile pictures: from the identity provider, or uploaded and cropped in BeeProject.
+- An own phone layout (installable as a PWA): project, wiki, assistant and the rest as tabs at the bottom, the
+  project's views in a bar at the top; todos to tick off, shopping lists, decisions, quick capture, and the board with
+  one column at a time.
+
+**Branding**
+- A funny comic-style bee with a project management reference; logo, favicon set, app icons,
+  link preview image.
+
+**The assistant** (once an admin has set up a provider; [assistant.md](assistant.md))
+- A chat beside the page that knows what is open: answers questions about the projects, suggests changes as cards to
+  apply and undo (tasks, bookings, service providers with their public details …), keeps short notes, and can search the
+  web and read the wiki where that is switched on.
+
+**Watching and e-mail**
+- Watch tasks or whole projects; bundled e-mail notifications with a configurable period; an optional daily or
+  weekly summary of one's open tasks.
+
+**Not included**
+- Scrum (sprints, story points, burndown), epics, time tracking.
+- Webhooks, integrations, imports from other tools.
+- A global todo view across projects, local password login, multi-tenancy, a native mobile app.

@@ -1,0 +1,104 @@
+# Changelog
+
+All notable changes to BeeProject. Versions follow [semantic versioning](https://semver.org/); the database is
+migrated automatically when a newer binary starts.
+
+## 1.1.1 (2026-12-24)
+
+The first version published on GitHub. Nothing changes in how BeeProject works.
+
+- The source is at <https://github.com/hobbyquaker/BeeProject> (the Go module is named after it); every version
+  tag there publishes the container image `ghcr.io/hobbyquaker/beeproject` for amd64 and arm64 and a release with
+  the Linux binaries and their checksums.
+- `docs/deployment.md` is a general guide now (container, systemd, reverse proxy, OIDC, e-mail, backups, the wiki
+  mirror, known limits), with files to copy in `examples/`. The assistant's handbook reads this version.
+- Fixed: the container image builds again (since 1.1.0 the build lacked the documents the assistant's handbook
+  reads), and it is cross-compiled, so the arm64 image needs no emulation.
+
+Not yet tried in Safari or on a real iPhone.
+
+## 1.1.0 (2026-12-23)
+
+### The assistant
+- An AI assistant in a side panel (full screen on the phone), off and invisible until an admin has set up a
+  provider: Anthropic, OpenAI, OpenRouter or an OpenAI-compatible server. One key for the whole instance.
+- It reads what the asking person may see (tasks, the "up next" order and its reasons, shopping, decisions, service
+  providers and bookings, costs, the wiki) and proposes changes as cards with Apply, Discard and Undo; it never
+  deletes. Write access is a setting: off, with confirmation, or always allowed. Wiki access is a switch.
+- It can create and complete service providers; contact details need a source.
+- Web research through the provider's own tools (Anthropic), behind a switch that is off by default; a conversation
+  that has used the web asks before every change.
+- Memory: personal and shared notes and instructions, visible and editable in the settings.
+- Conversations are kept per person and survive reloads and restarts.
+- A new instance role: admins, named in `BEE_ADMINS`.
+
+### Phone
+- The bottom tabs are the areas Projekt, Wiki, Assistent and Mehr; a project's views are in a swipeable bar at the top.
+
+### Fixed
+- Links with a `#fragment` end at their target after signing in, also in Firefox; links to a section of a task wait
+  for slow data.
+- A conversation with the assistant no longer breaks when the prompt, the tools or a setting change under it.
+
+Not yet tried in Safari or on a real iPhone.
+
+## 1.0.0 (2026-12-23)
+
+The first version. Not yet tried in Safari or on a real iPhone.
+
+### Projects and people
+- Several projects, each with a short key (`BAD-12`), an optional day it is all for (countdown, line in the
+  timeline), a currency, and members with the roles owner, member and viewer.
+- Sign-in through OpenID Connect only; users are created at their first sign-in. A development sign-in for local
+  use (`BEE_DEV_AUTH`).
+- Profile pictures: from the identity provider, or uploaded and cropped in BeeProject.
+
+### Tasks
+- Title, markdown description, status, priority, assignee, labels, planned start and due date; the actual start is
+  recorded when work begins.
+- Subtasks (one level), dependencies also across projects (cycles are refused), comments with mentions, files,
+  an activity log. A subtask that stands alone is named "Parent: Subtask" and is found by its parent's name.
+- An editor with two modes everywhere: as the text looks (default) and as markdown source, with pictures by drag
+  and drop or paste. Markdown stays the stored format.
+
+### Views
+- Board with the statuses as columns, drag and drop (also with the keyboard), filters; subtasks listed in the
+  cards with their status changeable there, as cards of their own, or off; new tasks at the top of a column.
+- "Up next": what to do now, ranked by priority, dependencies and due dates; what waits, and what waits for a
+  service provider, listed apart.
+- Timeline with bars to drag; a task as a side panel or a page of its own.
+- Dependency graph of the project, or of one task: only its subtasks, whose order can be drawn there from card to card.
+- A phone layout of its own, installable as an app: tasks to tick off, shopping, decisions, quick capture, the board.
+- Command palette, live updates in every open browser, in-app notifications, light and dark theme, German and
+  English.
+
+### Watching and e-mail
+- Watch a task or a whole project and hear of what changes there; creating a task, being assigned to it, commenting
+  on it and being mentioned in it start a watch on their own, and ending one is remembered.
+- E-mail, when a mail server is configured (`BEE_SMTP_*`): one mail per person for everything that came up within a
+  period of their choice (at once, 15 minutes, 1 hour, 4 hours) and was not read in the app meanwhile, grouped by
+  project and task; an optional daily or weekly summary of one's next tasks, what is due and what waits. German and
+  English, an unsubscribe link in every mail, `beeproject test-mail` to try the server.
+
+### Planning around the tasks
+- Shopping lists on tasks with link, quantity, price and state, and a project overview of what to buy next.
+- Decisions: a question with options and prices on a task, a list of the open ones and a review to go through them.
+- Service providers and bookings: quotes, appointments, part payments such as a deposit, and the project's costs
+  from materials and bookings. A booking needs no title of its own and can become a subtask that others wait for.
+
+### Wiki
+- One wiki for the instance: markdown pages in a free tree, versioned with git inside the binary; history with diff
+  and restore, full-text search, links between pages and tasks, a print view, an optional push mirror to a git remote.
+
+### Operation
+- One static binary with the web interface embedded, SQLite, one data directory.
+- `Dockerfile` (static binary, unprivileged user, health check) and `compose.example.yml`.
+- Licence: AGPL-3.0-only. `BEE_SOURCE_URL` puts a link to the source into the account menu. The
+  copyright notices and licence texts of everything that is built in go along with it: "Licences" in the account menu
+  and on the phone, `/licenses.txt`, `beeproject licenses`, and in the image.
+- `beeproject seed`: demo data for trying it out, for development and for tests.
+- End-to-end tests (`make e2e`): 27 paths through the interface against the built binary, in Chromium and Firefox.
+- Security: sessions in HttpOnly cookies with only their hash stored, ending 30 days after the sign-in, and "sign out
+  everywhere"; an origin check on every change, a
+  Content-Security-Policy, uploads served so that nothing in them can run, markdown sanitised twice.
+- How to run it: `docs/deployment.md`.

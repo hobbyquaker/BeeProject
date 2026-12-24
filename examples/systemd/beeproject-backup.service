@@ -1,0 +1,41 @@
+# BeeProject – one backup run. Started by beeproject-backup.timer, or by hand:
+#   systemctl start beeproject-backup.service
+[Unit]
+Description=BeeProject backup (database, uploads, wiki repository)
+Documentation=https://github.com/hobbyquaker/BeeProject
+
+[Service]
+Type=oneshot
+User=beeproject
+Group=beeproject
+# Optional overrides (BEE_BACKUP_KEEP_DAYS, BEE_BACKUP_DIR); the application's env file is
+# deliberately not read here, the backup needs no secrets.
+EnvironmentFile=-/etc/beeproject/backup.env
+ExecStart=/opt/beeproject/beeproject-backup
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+
+ProtectSystem=strict
+# SQLite needs to write the -shm file next to a WAL database even for reading.
+ReadWritePaths=/var/lib/beeproject /var/backups/beeproject
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

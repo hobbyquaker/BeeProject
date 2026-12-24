@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BeeProject branding preview</title>
+<link rel="icon" href="../web/static/favicon.svg">
+<style>
+  body { margin: 0; padding: 32px; font: 14px/1.4 system-ui, sans-serif; background: #f1ede6; color: #2b1b12; }
+  h1 { margin: 0 0 8px; } h2 { margin: 32px 0 12px; font-size: 16px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .p { padding: 24px; border-radius: 12px; display: flex; flex-wrap: wrap; gap: 24px; align-items: end; }
+  .l { background: #fff; color: #2b1b12; } .d { background: #1c1613; color: #fff7e3; }
+  figure { margin: 0; } figcaption { margin-top: 6px; font-size: 12px; } img { display: block; }
+  .sw { width: 104px; } .sw i { display: block; height: 56px; border-radius: 8px; border: 1px solid #0002; }
+  .mask { border-radius: 50%; }
+</style>
+<h1>BeeProject branding</h1>
+<div id="root"></div>
+<h2>Palette</h2><div class="p l" id="pal"></div>
+<h2>Link preview, 1200×630</h2><img src="../web/static/og-image.png" width="1200" height="630" alt="Link preview">
+<script>
+  const b = '../web/static/';
+  const fig = (f, h, cap, cls = '') => `<figure><img class="${cls}" src="${b + f}" height="${h}" alt=""><figcaption>${cap ?? h + ' px'}</figcaption></figure>`;
+  const row = (title, l, d = l) => `<h2>${title}</h2><div class="pair"><div class="p l">${l}</div><div class="p d">${d}</div></div>`;
+  const many = (f, hs) => hs.map((h) => fig(f, h)).join('');
+  document.getElementById('root').innerHTML =
+    row('Favicon (antennae follow the browser colour scheme)', many('favicon.svg', [16, 32, 48, 128])) +
+    row('Mark', many('brand/logo.svg', [48, 64, 128, 192])) +
+    row('Mark, 512 px', fig('brand/logo.svg', 512)) +
+    row('Wordmark', many('brand/logo-wordmark.svg', [32, 48, 96]), many('brand/logo-wordmark-dark.svg', [32, 48, 96])) +
+    row('App icons', fig('apple-touch-icon.png', 180, 'apple-touch 180') + fig('icon-192.png', 192, 'icon 192')) +
+    row('Maskable, square and in the tightest (circle) crop', fig('icon-maskable-512.png', 160, 'full') + fig('icon-maskable-512.png', 160, 'circle', 'mask'));
+  document.getElementById('pal').innerHTML = [['Ink', '#2B1B12'], ['Honey', '#FFB61E'], ['Honey light', '#FFCB4A'], ['Honey soft', '#FFE9B0'], ['Honey deep', '#F08A00'], ['Honey text', '#D97800'], ['Cream', '#FFF7E3'], ['Done green', '#2E9E62'], ['Coral', '#FF7A59'], ['Wing', '#D9F0F7'], ['Board', '#B9692B']]
+    .map(([n, c]) => `<div class="sw"><i style="background:${c}"></i>${n}<br>${c}</div>`).join('');
+</script>
+</html>

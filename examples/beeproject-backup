@@ -1,0 +1,59 @@
+#!/bin/sh
+# BeeProject backup: a consistent copy of the database (VACUUM INTO), the uploads, the wiki
+# repository and the assistant's settings in one archive, plus rotation. Needs sqlite3. Meant to
+# be installed as /opt/beeproject/beeproject-backup and run daily by beeproject-backup.timer
+# (examples/systemd) as the user the server runs as. See docs/deployment.md.
+#
+#   BEE_DATA_DIR          the data directory            (default /var/lib/beeproject)
+#   BEE_BACKUP_DIR        where the archives go         (default /var/backups/beeproject)
+#   BEE_BACKUP_KEEP_DAYS  archives older than this go   (default 14)
+set -eu
+
+data=${BEE_DATA_DIR:-/var/lib/beeproject}
+dest=${BEE_BACKUP_DIR:-/var/backups/beeproject}
+keep=${BEE_BACKUP_KEEP_DAYS:-14}
+stamp=$(date +%Y%m%d-%H%M%S)
+name="beeproject-$stamp"
+
+umask 077
+work=$(mktemp -d "$dest/.tmp-$stamp-XXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/$name"
+
+if [ -f "$data/beeproject.db" ]; then
+	# VACUUM INTO runs in a read transaction: a consistent snapshot, WAL content included,
+	# while the server keeps running.
+	sqlite3 -cmd '.timeout 30000' "$data/beeproject.db" \
+		"VACUUM INTO '$work/$name/beeproject.db'"
+	check=$(sqlite3 "$work/$name/beeproject.db" 'PRAGMA integrity_check')
+	if [ "$check" != ok ]; then
+		echo "beeproject-backup: integrity check of the copy failed: $check" >&2
+		exit 1
+	fi
+else
+	echo "beeproject-backup: no database at $data/beeproject.db yet" >&2
+fi
+
+# Uploads are write-once files. The wiki is a git repository the server commits to; an
+# object written during the copy is at worst an unreferenced extra in the archive.
+for dir in uploads wiki; do
+	if [ -d "$data/$dir" ]; then
+		cp -a "$data/$dir" "$work/$name/$dir"
+	fi
+done
+
+# The assistant's settings, with the provider's API key (mode 0600; the archive is ours alone:
+# umask 077). Written by rename, so the copy is the old file or the new one. The usage counter
+# beside it is not worth keeping.
+if [ -f "$data/assistant.json" ]; then
+	cp -p "$data/assistant.json" "$work/$name/assistant.json"
+fi
+
+tar -C "$work" -czf "$work/$name.tar.gz" "$name"
+tar -tzf "$work/$name.tar.gz" >/dev/null
+mv "$work/$name.tar.gz" "$dest/$name.tar.gz"
+
+find "$dest" -maxdepth 1 -type f -name 'beeproject-*.tar.gz' -mtime "+$keep" -delete
+find "$dest" -maxdepth 1 -type d -name '.tmp-*' -mmin +120 -exec rm -rf {} +
+
+echo "beeproject-backup: wrote $dest/$name.tar.gz ($(du -h "$dest/$name.tar.gz" | cut -f1)), keeping $keep days"

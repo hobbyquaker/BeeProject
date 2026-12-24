@@ -1,0 +1,529 @@
+<script lang="ts">
+	/**
+	 * The board on the phone: one column fills the screen, swipe or tap a name for the next. A card
+	 * moves through a sheet that asks where to; dragging across columns is for larger screens.
+	 * Columns, placing and rollback are the board's (task 12), and so is the choice where subtasks
+	 * show: on their task's card, as cards of their own, or not at all.
+	 */
+	import {
+		ArrowDownToLine,
+		ArrowUpToLine,
+		Check,
+		CornerLeftUp,
+		FolderInput,
+		GitFork,
+		ListChecks
+	} from '@lucide/svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { api, type Id, type TaskSummary } from '$lib/api';
+	import {
+		Button,
+		Dialog,
+		EmptyState,
+		ErrorState,
+		Skeleton,
+		StatusDot,
+		toast
+	} from '$lib/components/ui';
+	import { AskButton, assistantMessages } from '$lib/features/assistant';
+	import { settleStatus } from '$lib/features/contractors/taskdone';
+	import CardFace from '$lib/features/board/CardFace.svelte';
+	import { changeStatus } from '$lib/features/board/actions';
+	import { reducedMotion } from '$lib/features/board/flip';
+	import { m } from '$lib/features/board/messages';
+	import {
+		buildColumns,
+		familyColors,
+		groupSubtasks,
+		isSamePlace,
+		planMove,
+		withSubtasks
+	} from '$lib/features/board/model';
+	import { createMover } from '$lib/features/board/moves.svelte';
+	import { readView, saveView, SUBTASK_VIEWS, type SubtaskView } from '$lib/features/board/view';
+	import { graphHref } from '$lib/features/graph/links';
+	import { tickTarget } from '$lib/features/task/status';
+	import { titleOf } from '$lib/features/task/title';
+	import { t as core } from '$lib/i18n/index.svelte';
+	import { currentProject } from '$lib/stores/projects.svelte';
+	import { session } from '$lib/stores/session.svelte';
+	import { taskPanel } from '$lib/stores/taskPanel.svelte';
+	import { tasks } from '$lib/stores/tasks.svelte';
+	import { errorMessage } from '$lib/utils/errors';
+	import { columnOnScreen } from './board.svelte';
+	import { capture } from './capture.svelte';
+	import { t } from './messages';
+	import { frame } from './phone.svelte';
+	import PhoneSubtasks from './PhoneSubtasks.svelte';
+
+	const project = $derived(currentProject.project!);
+	const projectId = $derived(project.id);
+	const statuses = $derived(currentProject.statuses);
+	const canEdit = $derived(currentProject.canEdit);
+	const loaded = $derived(tasks.isLoaded(projectId));
+
+	let loadError = $state.raw<unknown>(null);
+	function load() {
+		loadError = null;
+		tasks.loadProject(projectId).catch((e) => (loadError = e));
+	}
+	$effect(() => {
+		void projectId;
+		untrack(load);
+	});
+
+	const mover = createMover({
+		send: (id, data) => api.tasks.move(id, data),
+		apply: (task) => tasks.set(task),
+		current: (id) => tasks.get(id),
+		settled: (before, after) => void settleStatus(before, after),
+		onError: (e) => toast.error(t('board.moveFailed'), { description: errorMessage(e) })
+	});
+	const all = $derived(tasks.inProject(projectId));
+	const columns = $derived(buildColumns(statuses, all, mover.overrides));
+
+	// ── subtasks ──
+	const last: { subtasks?: ReadonlyMap<Id, readonly TaskSummary[]> } = {};
+	const subtasks = $derived(
+		(last.subtasks = groupSubtasks(statuses, all, mover.overrides, last.subtasks))
+	);
+	/** The desktop board's setting: this browser shows subtasks the same way in both layouts. */
+	let view = $derived<SubtaskView>(readView(session.user?.id, projectId));
+	const own = $derived(view === 'own');
+	let choosing = $state(false);
+	/** Everything that has a card, in the order of the screen. */
+	const cards = $derived(own ? withSubtasks(columns, subtasks).columns : columns);
+	const colors = $derived(own ? familyColors(subtasks) : new Map<Id, string>());
+	const parentOf = (task: TaskSummary) =>
+		task.parent_id === null ? undefined : tasks.get(task.parent_id);
+	const lists = { expanded: new SvelteSet<Id>(), keep: new SvelteSet<Id>() };
+
+	function setView(next: SubtaskView) {
+		view = next;
+		choosing = false;
+		lists.keep.clear();
+		saveView(session.user?.id, projectId, next);
+	}
+	function tickOff(task: TaskSummary) {
+		const status = tickTarget(task, statuses);
+		if (!status) return;
+		lists.keep.add(task.id); // it must not vanish under the thumb
+		changeStatus(mover, task, status.id);
+	}
+
+	// ── which column is on screen ──
+	let pager = $state<HTMLElement>();
+	let names = $state<HTMLElement>();
+	const current = $derived(
+		Math.max(
+			0,
+			statuses.findIndex((s) => s.id === columnOnScreen.get(projectId))
+		)
+	);
+	/** Where work happens: what is running, else what can start, else the first with something in it. */
+	const best = () =>
+		statuses.find((s) => s.category === 'active' && columns.get(s.id)?.length) ??
+		statuses.find((s) => s.category === 'ready' && columns.get(s.id)?.length) ??
+		statuses.find((s) => columns.get(s.id)?.length) ??
+		statuses[0];
+
+	/**
+	 * While the board travels to a column that was asked for, that column counts as the one on screen:
+	 * the ones it passes do not, nor does a place where the browser drops it. Firefox snaps to the
+	 * column of an earlier tap when anything else scrolls in here on the way (B-14).
+	 */
+	let travelling = false;
+	let touching = false;
+	let quiet: ReturnType<typeof setTimeout> | undefined;
+	const behavior = () => (reducedMotion() ? 'instant' : 'smooth');
+
+	function show(index: number, how: 'smooth' | 'instant' = behavior()) {
+		const id = statuses[index]?.id;
+		if (!pager || id === undefined) return;
+		columnOnScreen.set(projectId, id);
+		travelling = true;
+		touching = false;
+		pager.scrollTo({ left: index * pager.clientWidth, behavior: how });
+		settle();
+	}
+	/**
+	 * Once nothing has moved for a moment: is it where it was sent, and not between two columns?
+	 * (Not every browser has `scrollend`.)
+	 */
+	function settle() {
+		clearTimeout(quiet);
+		quiet = setTimeout(() => {
+			if (touching) return; // when the finger is lifted
+			travelling = false;
+			if (!pager) return;
+			const left = current * pager.clientWidth;
+			if (Math.abs(pager.scrollLeft - left) > 1) pager.scrollTo({ left, behavior: 'instant' });
+		}, 250);
+	}
+	/** A finger or a wheel takes over: from here on the board is where it is moved to. */
+	function takeOver() {
+		if (!travelling) return;
+		travelling = false;
+		onscroll();
+	}
+	onMount(() => () => clearTimeout(quiet));
+	let placed = $state(false);
+	$effect(() => {
+		if (!loaded || !pager || placed) return;
+		untrack(() => {
+			if (!statuses.some((s) => s.id === columnOnScreen.get(projectId)))
+				columnOnScreen.set(projectId, best()?.id ?? 0);
+			show(current, 'instant');
+			placed = true;
+		});
+	});
+	function onscroll() {
+		if (!pager || !placed) return;
+		settle();
+		if (travelling) return;
+		const id = statuses[Math.round(pager.scrollLeft / pager.clientWidth)]?.id;
+		if (id !== undefined) columnOnScreen.set(projectId, id);
+	}
+	$effect(() => {
+		const el = names?.children[current] as HTMLElement | undefined;
+		if (!el || !names) return;
+		names.scrollTo({
+			left: el.offsetLeft - (names.clientWidth - el.offsetWidth) / 2,
+			behavior: behavior()
+		});
+	});
+	// Turned on its side the columns are wider: stay on the same one.
+	onMount(() => {
+		const keep = () => show(current, 'instant');
+		window.addEventListener('resize', keep);
+		return () => window.removeEventListener('resize', keep);
+	});
+
+	$effect(() => {
+		if (canEdit && statuses.length)
+			return frame.onFab({
+				label: t('new.title'),
+				run: write
+			});
+	});
+	function write() {
+		capture.start(statuses[current]?.id, {
+			before: (statusId) => columns.get(statusId)?.[0]?.id ?? null,
+			created: showTop
+		});
+	}
+	/** A fresh project: the bee instead of five empty columns. */
+	const nothing = $derived(all.length === 0);
+
+	/** A new task stands at the top: go there, or it looks as if nothing had happened. */
+	function showTop(task: TaskSummary) {
+		if (task.status_id !== statuses[current]?.id) return;
+		document.getElementById(`column-${task.status_id}`)?.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
+	// ── moving a card ──
+	let moving = $state.raw<TaskSummary | null>(null);
+	let sheetTask = $state.raw<TaskSummary | null>(null);
+	$effect(() => {
+		if (moving) sheetTask = moving;
+	});
+
+	/** Whose steps the graph can show from here: the task's own, or those of its parent. */
+	const ordered = $derived(
+		sheetTask && (sheetTask.subtask_count > 0 ? sheetTask : parentOf(sheetTask))
+	);
+
+	function place(task: TaskSummary, statusId: Id, index: number): boolean {
+		const column = columns.get(statusId);
+		if (!column) return false;
+		const rest = column.filter((x) => x.id !== task.id);
+		const to = planMove(rest, rest, index);
+		if (isSamePlace(task, statusId, column, to.beforeId)) return false;
+		void mover.move(task.id, statusId, to.beforeId, to.position);
+		return true;
+	}
+	async function moveTo(statusId: Id, where: 'top' | 'bottom') {
+		const task = moving;
+		moving = null;
+		if (!task) return;
+		if (task.parent_id !== null) {
+			const before = task.status_id;
+			if (statusId === before) return;
+			changeStatus(mover, task, statusId);
+			await tick();
+			moved(statusId, () => {
+				const now = subtasks.get(task.parent_id!)?.find((x) => x.id === task.id);
+				if (now) changeStatus(mover, now, before);
+			});
+			return;
+		}
+		const from = { status: task.status_id, index: columns.get(task.status_id)!.indexOf(task) };
+		if (!place(task, statusId, where === 'top' ? 0 : Infinity) || statusId === from.status) return;
+		await tick();
+		moved(statusId, () => {
+			const now = columns.get(statusId)?.find((x) => x.id === task.id) ?? tasks.get(task.id);
+			if (now) place(now, from.status, from.index);
+		});
+	}
+	function moved(statusId: Id, undo: () => void) {
+		toast.success(t('board.moved', { status: currentProject.status(statusId)?.name ?? '' }), {
+			action: { label: core('common.undo'), run: undo }
+		});
+	}
+</script>
+
+<svelte:head><title>{t('tab.board')} · BeeProject</title></svelte:head>
+
+{#if loadError && !loaded}
+	<ErrorState error={loadError} onretry={load} />
+{:else if !loaded}
+	<div class="flex flex-col gap-3 px-3 pt-3" aria-busy="true">
+		<Skeleton class="h-11 w-full rounded-full" />
+		{#each [1, 2, 3] as n (n)}<Skeleton class="h-24 w-full rounded-2xl" />{/each}
+	</div>
+{:else}
+	<div class="flex h-full flex-col">
+		<div class="flex shrink-0 items-center">
+			<div
+				bind:this={names}
+				class="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-2 overflow-x-auto px-3 py-2.5 {subtasks.size >
+				0
+					? '[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] pr-6'
+					: ''}"
+				role="tablist"
+				aria-label={t('board.columns')}
+			>
+				{#each statuses as s, i (s.id)}
+					{const on = $derived(i === current)}
+					<button
+						type="button"
+						role="tab"
+						id="column-tab-{s.id}"
+						aria-selected={on}
+						aria-controls="column-{s.id}"
+						class="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors {on
+							? 'border-line-strong bg-surface text-fg shadow-sm'
+							: 'border-transparent bg-sunken text-muted'}"
+						onclick={() => show(i)}
+					>
+						<StatusDot category={s.category} color={s.color} label="" />
+						{s.name}
+						<span class="text-subtle tabular">{cards.get(s.id)?.length ?? 0}</span>
+					</button>
+				{/each}
+			</div>
+			{#if subtasks.size > 0}
+				<button
+					type="button"
+					class="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-hover"
+					aria-label={t('board.subtasks', { view: m(`board.view.${view}`) })}
+					aria-haspopup="dialog"
+					onclick={() => (choosing = true)}
+				>
+					<ListChecks size={21} strokeWidth={1.8} aria-hidden="true" />
+				</button>
+			{/if}
+		</div>
+
+		<div
+			bind:this={pager}
+			role="presentation"
+			class="flex min-h-0 flex-1 snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain"
+			{onscroll}
+			onwheel={takeOver}
+			ontouchstart={() => (touching = true)}
+			ontouchmove={takeOver}
+			ontouchend={(e) => {
+				touching = e.touches.length > 0;
+				settle();
+			}}
+			ontouchcancel={() => {
+				touching = false;
+				takeOver(); // the browser has made a swipe of it
+			}}
+		>
+			{#each statuses as s, i (s.id)}
+				{const column = $derived(cards.get(s.id) ?? [])}
+				<div
+					id="column-{s.id}"
+					role="tabpanel"
+					aria-labelledby="column-tab-{s.id}"
+					inert={i !== current}
+					class="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-3 pt-0.5 pb-28"
+				>
+					{#if column.length === 0 && nothing}
+						<EmptyState
+							title={m('board.empty.title')}
+							description={canEdit ? m('board.empty.body') : m('board.empty.viewer')}
+						>
+							{#if canEdit}
+								<Button variant="primary" size="lg" onclick={write}>
+									{m('board.empty.action')}
+								</Button>
+								<AskButton
+									size="lg"
+									variant="secondary"
+									label={assistantMessages('ask.plan')}
+									question={assistantMessages('ask.planPrompt')}
+								/>
+							{/if}
+						</EmptyState>
+					{:else if column.length === 0}
+						<p class="py-16 text-center text-sm text-subtle">{t('board.empty')}</p>
+					{:else}
+						<ul class="flex flex-col gap-2.5">
+							{#each column as task (task.id)}
+								{const small = $derived(task.parent_id !== null)}
+								{const color = $derived(colors.get(task.parent_id ?? task.id))}
+								<li
+									data-card={task.ref}
+									class="relative overflow-clip rounded-2xl border border-line bg-surface shadow-xs {small
+										? '-mt-1'
+										: ''}"
+								>
+									{#if color}
+										<!-- The colour a task shares with its subtasks. -->
+										<span
+											class="absolute inset-y-0 left-0 {small ? 'w-[3px]' : 'w-[5px]'}"
+											style="background: {color}"
+											aria-hidden="true"
+										></span>
+									{/if}
+									<div class="relative flex">
+										<div
+											class="min-w-0 flex-1 pl-4 [&_p]:leading-snug {small
+												? 'py-2.5 [&_p]:text-[0.9375rem]'
+												: 'py-3 [&_p]:text-base'}"
+										>
+											<a
+												href={taskPanel.href(task.ref)}
+												aria-label="{task.ref} {titleOf(task)}"
+												class="absolute inset-0 rounded-2xl [-webkit-touch-callout:none]"
+											></a>
+											<div class="pointer-events-none relative">
+												<CardFace {task} parent={parentOf(task)} tips={false} />
+											</div>
+										</div>
+										{#if canEdit}
+											<button
+												type="button"
+												class="relative flex w-14 shrink-0 items-center justify-center rounded-r-2xl text-muted active:bg-hover"
+												aria-label={t('board.move', { title: titleOf(task) })}
+												aria-haspopup="dialog"
+												onclick={() => (moving = task)}
+											>
+												<FolderInput size={21} strokeWidth={1.8} aria-hidden="true" />
+											</button>
+										{:else}
+											<span class="w-4"></span>
+										{/if}
+									</div>
+									{#if view === 'card' && subtasks.has(task.id)}
+										<PhoneSubtasks
+											{task}
+											subtasks={subtasks.get(task.id)!}
+											{canEdit}
+											{lists}
+											ontick={tickOff}
+											onstatus={(sub, status) => changeStatus(mover, sub, status.id)}
+										/>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	</div>
+{/if}
+
+<Dialog
+	open={moving !== null}
+	title={t('board.moveTitle')}
+	description={sheetTask ? titleOf(sheetTask) : undefined}
+	onclose={() => (moving = null)}
+>
+	<ul class="-mx-2 flex flex-col gap-0.5">
+		{#each statuses as s (s.id)}
+			{const here = $derived(s.id === sheetTask?.status_id)}
+			<li>
+				<button
+					type="button"
+					disabled={here}
+					class="flex min-h-13 w-full items-center gap-3.5 rounded-xl px-3 text-left text-base transition-colors active:bg-hover {here
+						? 'bg-sunken text-muted'
+						: 'text-fg'}"
+					onclick={() => void moveTo(s.id, 'bottom')}
+				>
+					<StatusDot category={s.category} color={s.color} size={19} label="" />
+					<span class="min-w-0 flex-1 truncate font-medium">{s.name}</span>
+					{#if here}
+						<span class="text-[0.8125rem]">{t('board.here')}</span>
+						<Check size={18} aria-hidden="true" />
+					{/if}
+				</button>
+			</li>
+		{/each}
+	</ul>
+	{#if sheetTask && parentOf(sheetTask)}
+		{const parent = $derived(parentOf(sheetTask)!)}
+		<!-- A subtask has its place in its task's list, so there is no top and bottom here. -->
+		<div class="mt-3 border-t border-line pt-4">
+			<Button
+				block
+				icon={CornerLeftUp}
+				onclick={() => {
+					moving = null;
+					void taskPanel.open(parent.ref);
+				}}
+			>
+				<span class="truncate">{t('board.toParent', { title: parent.title })}</span>
+			</Button>
+		</div>
+	{:else}
+		<div class="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-4">
+			<Button
+				icon={ArrowUpToLine}
+				onclick={() => sheetTask && void moveTo(sheetTask.status_id, 'top')}
+			>
+				{t('board.top')}
+			</Button>
+			<Button
+				icon={ArrowDownToLine}
+				onclick={() => sheetTask && void moveTo(sheetTask.status_id, 'bottom')}
+			>
+				{t('board.bottom')}
+			</Button>
+		</div>
+	{/if}
+	{#if ordered}
+		<Button block variant="ghost" icon={GitFork} href={graphHref(ordered.ref)} class="mt-2">
+			{m('board.menu.graph')}
+		</Button>
+	{/if}
+</Dialog>
+
+<Dialog bind:open={choosing} title={t('board.subtasksTitle')}>
+	<div class="-mx-2 flex flex-col gap-0.5" role="radiogroup" aria-label={t('board.subtasksTitle')}>
+		{#each SUBTASK_VIEWS as v (v)}
+			<button
+				type="button"
+				role="radio"
+				aria-checked={v === view}
+				class="flex min-h-15 w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-colors active:bg-hover {v ===
+				view
+					? 'bg-sunken'
+					: ''}"
+				onclick={() => setView(v)}
+			>
+				<span class="min-w-0 flex-1">
+					<span class="block text-base font-medium text-fg">{m(`board.view.${v}`)}</span>
+					<span class="block text-sm text-muted">{t(`board.view.${v}`)}</span>
+				</span>
+				{#if v === view}<Check size={18} class="text-accent-text" aria-hidden="true" />{/if}
+			</button>
+		{/each}
+	</div>
+</Dialog>

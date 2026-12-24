@@ -1,0 +1,311 @@
+/* A wiki page is read at length: a larger size and more air than descriptions and comments. */
+.wiki-prose > .md {
+	font-size: 1.0625rem;
+	line-height: 1.7;
+	max-width: none;
+	--md-gap: 1.05em;
+}
+.wiki-prose > .md :is(h1, h2, h3, h4) {
+	scroll-margin-top: 4.5rem;
+}
+.wiki-prose > .md > :is(h1, h2) {
+	font-size: 1.4em;
+	margin-top: 1.9em;
+}
+.wiki-prose > .md > h3 {
+	font-size: 1.15em;
+}
+.wiki-prose > .md > :is(h1, h2, h3):first-child {
+	margin-top: 0;
+}
+.wiki-prose > .md img {
+	max-height: 34rem;
+}
+@media (max-width: 767.98px) {
+	.wiki-prose > .md {
+		font-size: 1rem;
+	}
+}
+
+/*
+ * A table that does not fit the text goes beyond it on both sides, as far as it needs and the page
+ * has room; only then it scrolls. In the article the text has the whole room to itself, and what is
+ * written in it keeps to the middle.
+ */
+@property --wiki-room {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+.wiki-article > :not(.wiki-prose) {
+	width: 100%;
+	max-width: 46rem;
+	margin-inline: auto;
+}
+.wiki-article > .wiki-prose {
+	container-type: inline-size;
+}
+.wiki-article > .wiki-prose > .md {
+	--wiki-room: 100cqi;
+	max-width: 46rem;
+	margin-inline: auto;
+}
+@media screen {
+	.wiki-article > .wiki-prose:not(.wiki-printing) > .md > .md-table {
+		width: min-content;
+		min-width: 100%;
+		max-width: max(100%, var(--wiki-room));
+		left: 50%;
+		translate: -50%;
+	}
+}
+
+/* An empty row is as high as one with text: it is there to be filled in. */
+.wiki-prose > .md td:empty::before {
+	content: '\200b';
+}
+/* The link of a heading, there when somebody points at it. */
+.wiki-prose .wiki-anchor {
+	margin-left: 0.35em;
+	padding-inline: 0.15em;
+	font-weight: 500;
+	color: var(--subtle);
+	text-decoration: none;
+	opacity: 0;
+	transition: opacity 120ms;
+}
+.wiki-prose .wiki-anchor::before {
+	content: '#';
+}
+.wiki-prose :is(h1, h2, h3, h4, h5, h6):hover > .wiki-anchor,
+.wiki-prose .wiki-anchor:focus-visible {
+	opacity: 1;
+}
+@media (hover: none) {
+	.wiki-prose .wiki-anchor {
+		display: none;
+	}
+}
+
+/* ---- Paper -------------------------------------------------------------------------------- */
+
+.wiki-paper {
+	font-size: 11pt;
+	color: var(--fg);
+}
+.wiki-paper .wiki-prose > .md {
+	font-size: 11pt;
+	line-height: 1.55;
+	--md-gap: 0.85em;
+}
+.wiki-prose.wiki-printing > .md {
+	font-size: 11pt;
+	line-height: 1.55;
+}
+/*
+ * Tables on paper, also with Ctrl+P on an open page (`.wiki-printing`). `--fit` and the classes
+ * come from `paper.ts`.
+ */
+:is(.wiki-paper, .wiki-printing) .md:has(.md-table) {
+	container-type: normal;
+}
+:is(.wiki-paper, .wiki-printing) .md .md-table {
+	position: static;
+	width: auto;
+	min-width: 0;
+	max-width: none;
+	translate: none;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+:is(.wiki-paper, .wiki-printing) .md .md-table::before,
+:is(.wiki-paper, .wiki-printing) .md .md-table::after {
+	display: none;
+}
+:is(.wiki-paper, .wiki-printing) .md .md-scroll {
+	overflow: visible;
+	border-radius: 0;
+}
+:is(.wiki-paper, .wiki-printing) .md table {
+	border-collapse: collapse;
+	border: 1px solid var(--line-strong);
+	font-size: calc(0.94em * var(--fit, 1));
+}
+:is(.wiki-paper, .wiki-printing) .md :is(th, td) {
+	position: static;
+	min-width: min(var(--w, 1) * 1ch + 1.4em, 14ch + 1.4em);
+	border: 1px solid var(--line-strong);
+	padding: 0.4em 0.7em;
+	box-shadow: none;
+}
+:is(.wiki-paper, .wiki-printing) .md .md-table.md-table tr > :first-child {
+	position: static;
+	box-shadow: none;
+}
+:is(.wiki-paper, .wiki-printing) .md .wiki-break :is(th, td) {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+:is(.wiki-paper, .wiki-printing) .md .md-table.wiki-measure {
+	width: min-content;
+}
+.wiki-paper .md pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.wiki-paper .md .md-copy,
+.wiki-paper .wiki-anchor {
+	display: none;
+}
+.wiki-paper .md .md-image {
+	cursor: default;
+}
+.wiki-paper .md img {
+	max-height: 8.5cm;
+}
+.wiki-paper .md .md-image img {
+	box-shadow: none;
+	border-radius: 4px;
+}
+/* On paper nobody can click: say where a link leads. */
+.wiki-paper .md a[data-print-url]::after {
+	content: ' (' attr(data-print-url) ')';
+	font-size: 0.85em;
+	color: var(--muted);
+}
+
+@page {
+	margin: 18mm 18mm 20mm;
+}
+@page wiki {
+	@bottom-right {
+		content: counter(page) ' / ' counter(pages);
+		font:
+			9pt 'Figtree Variable',
+			sans-serif;
+		color: #777;
+	}
+}
+@page wiki-landscape {
+	size: landscape;
+	@bottom-right {
+		content: counter(page) ' / ' counter(pages);
+		font:
+			9pt 'Figtree Variable',
+			sans-serif;
+		color: #777;
+	}
+}
+
+/* On the screen the sheet stays upright: such a table scrolls in it, and says what the print does. */
+@media screen {
+	.wiki-paper .md .md-table.wiki-landscape {
+		overflow-x: auto;
+	}
+	.wiki-paper .md .md-table.wiki-landscape[data-note]::before {
+		content: attr(data-note);
+		display: block;
+		position: sticky;
+		left: 0;
+		inset-block: auto;
+		width: fit-content;
+		margin-bottom: 0.4em;
+		background: none;
+		opacity: 1;
+		color: var(--muted);
+		font-size: 9pt;
+	}
+}
+
+@media print {
+	html:has(.wiki-paper-host) {
+		color-scheme: light;
+		background: #fff;
+	}
+	body:has(> .wiki-paper-host) {
+		min-height: 0;
+		background: #fff;
+	}
+	body:has(> .wiki-paper-host) > :not(.wiki-paper-host) {
+		display: none !important;
+	}
+	.wiki-paper-host {
+		position: static !important;
+		overflow: visible !important;
+		height: auto !important;
+		background: #fff !important;
+	}
+	.wiki-paper-tools {
+		display: none !important;
+	}
+	.wiki-paper {
+		page: wiki;
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+		margin: 0 !important;
+		padding: 0 !important;
+		max-width: none !important;
+		box-shadow: none !important;
+		border: 0 !important;
+	}
+	.wiki-paper .wiki-sheet {
+		margin: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+	}
+	.wiki-paper .wiki-sheet + .wiki-sheet {
+		break-before: page;
+	}
+	.wiki-paper :is(h1, h2, h3, h4, h5, h6) {
+		break-after: avoid;
+	}
+	.wiki-paper .md :is(img, .md-image, tr, blockquote, .footnote-item) {
+		break-inside: avoid;
+	}
+	.wiki-paper .md :is(p, li) {
+		orphans: 2;
+		widows: 2;
+	}
+	.wiki-paper .md thead {
+		display: table-header-group;
+	}
+	.md .wiki-landscape {
+		page: wiki-landscape;
+	}
+
+	html:has(.wiki-frame),
+	body:has(.wiki-frame) {
+		background: #fff;
+	}
+	/* Ctrl+P on an open page: the page without the application around it. */
+	body:has(.wiki-frame):not(:has(> .wiki-paper-host)) {
+		& aside,
+		& .wiki-chrome,
+		& header:has(+ main),
+		& main ~ *,
+		& div:has(> main) > :not(main) {
+			display: none !important;
+		}
+		& div:has(main),
+		& main,
+		& .wiki-frame,
+		& .wiki-frame div:has(article) {
+			display: block !important;
+			height: auto !important;
+			overflow: visible !important;
+		}
+		& .wiki-frame div:has(> article) {
+			padding: 0 !important;
+		}
+		& article,
+		& .wiki-article > *,
+		& .wiki-prose > .md {
+			max-width: none !important;
+			padding: 0 !important;
+		}
+		& .wiki-prose {
+			container-type: normal !important;
+		}
+	}
+}

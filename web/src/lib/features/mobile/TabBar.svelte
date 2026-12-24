@@ -1,0 +1,113 @@
+<script lang="ts">
+	/**
+	 * The areas of the phone layout (D-33), always in reach of the thumb. A tab leads to where one was
+	 * in its area. The assistant has one only when there is an assistant.
+	 */
+	import { BookOpen, Ellipsis, FolderKanban, Sparkles } from '@lucide/svelte';
+	import { page } from '$app/state';
+	import { CountBadge, type IconComponent } from '$lib/components/ui';
+	import { assistant } from '$lib/features/assistant';
+	import { notifications } from '$lib/features/notifications/notifications.svelte';
+	import { isWriting } from '$lib/features/wiki/text';
+	import { areaOf, phoneView, type Area } from './layout';
+	import { t } from './messages';
+	import { phone } from './phone.svelte';
+
+	/** `null`: somebody without a project. */
+	let { projectKey }: { projectKey: string | null } = $props();
+
+	const icons: Record<Area, IconComponent> = {
+		project: FolderKanban,
+		wiki: BookOpen,
+		assistant: Sparkles,
+		more: Ellipsis
+	};
+	/** What the server said the last time holds until it answers, so the tabs do not move. */
+	const helps = $derived(assistant.status ? assistant.ready : phone.assistant.value === 'ready');
+	const areas = $derived<Area[]>([
+		'project',
+		'wiki',
+		...(helps ? ['assistant' as const] : []),
+		'more'
+	]);
+	/** The area of the page, over which the assistant may lie. */
+	const below = $derived(areaOf(page.url.pathname));
+	const current = $derived<Area>(assistant.open ? 'assistant' : below);
+
+	const more = $derived(projectKey ? `/m/${projectKey}/more` : '/m/more');
+	const hrefs = $derived({
+		project: projectKey ? `/m/${projectKey}/${phone.lastView(projectKey)}` : '/m',
+		// In the wiki the tab leads out of a page, to the overview.
+		wiki: (below !== 'wiki' && phone.wikiPath.value) || '/wiki',
+		more
+	});
+
+	/** On the first page of the area already: then a tap leads to its top. */
+	const atRoot = $derived(
+		below === 'project'
+			? phoneView(page.url.pathname) !== null
+			: below === 'wiki'
+				? isWriting(page.url) || /^\/wiki\/?$/.test(page.url.pathname)
+				: page.url.pathname === more
+	);
+	function onclick(e: MouseEvent, id: Area) {
+		if (id !== below || e.metaKey || e.ctrlKey) return;
+		if (assistant.open) {
+			// The page is still there as one left it.
+			e.preventDefault();
+			assistant.hide();
+		} else if (atRoot && !page.url.searchParams.has('task')) {
+			e.preventDefault();
+			for (const place of ['main', 'wiki-scroll'])
+				document.getElementById(place)?.scrollTo({ top: 0, behavior: 'smooth' });
+		}
+	}
+	const look = (on: boolean) =>
+		`group flex h-full w-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${on ? 'text-fg' : 'text-muted'}`;
+</script>
+
+{#snippet face(id: Area, on: boolean)}
+	{const Icon = $derived(icons[id])}
+	{const unread = $derived(id === 'more' ? notifications.unread : 0)}
+	<span
+		class="relative flex h-7 w-16 items-center justify-center rounded-full transition-colors duration-200 {on
+			? 'bg-accent text-on-accent'
+			: 'group-active:bg-hover'}"
+	>
+		<Icon size={21} strokeWidth={on ? 2.2 : 1.9} aria-hidden="true" />
+		{#if unread > 0}
+			<span class="absolute -top-1 left-9 rounded-full ring-2 ring-surface" aria-hidden="true">
+				<CountBadge count={unread} />
+			</span>
+		{/if}
+	</span>
+	<span class="max-w-full truncate px-0.5">{t(`area.${id}`)}</span>
+	{#if unread > 0}<span class="sr-only">, {t('tab.unread', { count: unread })}</span>{/if}
+{/snippet}
+
+<ul class="mx-auto grid h-14 max-w-lg auto-cols-fr grid-flow-col" aria-label={t('tab.label')}>
+	{#each areas as id (id)}
+		{const on = $derived(current === id)}
+		<li class="min-w-0">
+			{#if id === 'assistant'}
+				<button
+					type="button"
+					aria-current={on ? 'page' : undefined}
+					onclick={() => assistant.show({ from: 'tab', write: false })}
+					class={look(on)}
+				>
+					{@render face(id, on)}
+				</button>
+			{:else}
+				<a
+					href={hrefs[id]}
+					aria-current={on ? 'page' : undefined}
+					onclick={(e) => onclick(e, id)}
+					class={look(on)}
+				>
+					{@render face(id, on)}
+				</a>
+			{/if}
+		</li>
+	{/each}
+</ul>

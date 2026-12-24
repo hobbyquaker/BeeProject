@@ -1,0 +1,121 @@
+<script lang="ts">
+	/** Which project one is in, and the sheet to go to another, in the view it was left in. */
+	import { Check, ChevronDown, LayoutGrid, Plus, Search } from '@lucide/svelte';
+	import { page } from '$app/state';
+	import {
+		Button,
+		Countdown,
+		Dialog,
+		IconButton,
+		Logo,
+		ProjectTile,
+		Skeleton
+	} from '$lib/components/ui';
+	import { newProject } from '$lib/features/projects/new-project.svelte';
+	import { t as core } from '$lib/i18n/index.svelte';
+	import { currentProject, projects } from '$lib/stores/projects.svelte';
+	import { ui } from '$lib/stores/ui.svelte';
+	import { isProjectView, phoneView } from './layout';
+	import { t } from './messages';
+	import { phone } from './phone.svelte';
+
+	const project = $derived(currentProject.project);
+	/** Already known from the list while its details load. */
+	const shown = $derived(
+		project ?? (currentProject.key ? projects.byKey(currentProject.key) : undefined)
+	);
+	/** Under "More" one stays there: the notifications, the settings of the other project. */
+	const view = $derived(phoneView(page.url.pathname));
+	const hrefOf = (key: string) =>
+		`/m/${key}/${view && !isProjectView(view) ? view : phone.lastView(key)}`;
+	let open = $state(false);
+</script>
+
+<div
+	class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 [@media(min-width:35rem)_and_(max-height:31rem)]:max-w-1/2"
+>
+	{#if shown || projects.list.length > 0}
+		<button
+			type="button"
+			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover"
+			aria-haspopup="dialog"
+			aria-label={t('project.switch', { name: shown?.name ?? '–' })}
+			onclick={() => (open = true)}
+		>
+			{#if shown}
+				<ProjectTile project={shown} />
+				<span class="min-w-0">
+					<span class="block truncate text-base leading-5 font-semibold tracking-tight text-fg">
+						{shown.name}
+					</span>
+					{#if shown.target_date}
+						<Countdown
+							date={shown.target_date}
+							variant="text"
+							class="block truncate text-xs leading-4 text-muted"
+						/>
+					{/if}
+				</span>
+			{:else if currentProject.key}
+				<Skeleton class="size-8 rounded-lg" /><Skeleton class="h-4 w-32" />
+			{:else}
+				<Logo size={30} />
+				<span class="text-[1.0625rem] font-semibold tracking-tight text-fg">
+					{core('nav.projects')}
+				</span>
+			{/if}
+			<ChevronDown size={18} class="shrink-0 text-subtle" aria-hidden="true" />
+		</button>
+	{:else}
+		<span class="flex items-center gap-2.5 px-2"><Logo size={30} variant="wordmark" /></span>
+	{/if}
+	<span class="flex-1"></span>
+	<!-- The command palette (task 15) finds tasks, pages and places. -->
+	<IconButton
+		icon={Search}
+		label={core('common.search')}
+		tooltip={false}
+		onclick={() => (ui.paletteOpen = true)}
+	/>
+</div>
+
+<Dialog bind:open title={t('project.title')} size="sm">
+	<ul class="-mx-2 flex flex-col gap-0.5">
+		{#each projects.list as p (p.id)}
+			{const here = $derived(p.key === shown?.key)}
+			<li>
+				<a
+					href={hrefOf(p.key)}
+					aria-current={here ? 'true' : undefined}
+					onclick={() => (open = false)}
+					class="flex min-h-15 items-center gap-3.5 rounded-xl px-2.5 py-2 transition-colors active:bg-hover {here
+						? 'bg-accent-soft'
+						: ''}"
+				>
+					<ProjectTile project={p} size="lg" />
+					<span class="min-w-0 flex-1">
+						<span class="line-clamp-2 text-base leading-snug font-medium text-fg">{p.name}</span>
+						<span class="text-[0.8125rem] text-muted">
+							{core('nav.openTasks', { count: p.open_task_count })}
+						</span>
+					</span>
+					{#if here}<Check size={20} class="shrink-0 text-accent-text" aria-hidden="true" />{/if}
+				</a>
+			</li>
+		{/each}
+	</ul>
+	<div class="mt-4 grid grid-cols-1 gap-2">
+		<Button
+			icon={Plus}
+			onclick={() => {
+				open = false;
+				newProject.open();
+			}}
+		>
+			{core('nav.newProject')}
+		</Button>
+		<Button variant="ghost" icon={LayoutGrid} href="/m/projects" onclick={() => (open = false)}>
+			{t('project.all')}
+		</Button>
+	</div>
+</Dialog>

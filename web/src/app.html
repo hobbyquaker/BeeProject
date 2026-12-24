@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+		/>
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#131210" media="(prefers-color-scheme: dark)" />
+		<meta name="application-name" content="BeeProject" />
+		<meta name="apple-mobile-web-app-title" content="BeeProject" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="description" content="Plan your home projects, hobbies and celebrations." />
+		<meta property="og:site_name" content="BeeProject" />
+		<meta property="og:title" content="BeeProject" />
+		<meta property="og:type" content="website" />
+		<meta property="og:description" content="Plan your home projects, hobbies and celebrations." />
+		<!--
+			og:image must be an absolute URL for most scrapers. The SPA is static and does not know its
+			public URL, so the server (or the reverse proxy) has to rewrite this value from BEE_BASE_URL;
+			not done yet.
+		-->
+		<meta property="og:image" content="/og-image.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="/favicon.ico" sizes="32x32" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<script>
+			// Set theme and language before the first paint; the stores read the same keys.
+			(function () {
+				try {
+					var pref = localStorage.getItem('bee.theme') || 'system';
+					var dark =
+						pref === 'dark' ||
+						(pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+					document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+					document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+						m.content = dark ? '#131210' : '#fbfaf8';
+					});
+					var lang = localStorage.getItem('bee.locale');
+					if (lang) document.documentElement.lang = lang;
+				} catch (e) {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="false">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

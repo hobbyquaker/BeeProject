@@ -1,0 +1,218 @@
+import type { en } from './en';
+import type { Message } from './index.svelte';
+
+/** Shared German strings (informal "du", plain words; D-18). */
+export const de: Record<keyof typeof en, Message> = {
+	'app.name': 'BeeProject',
+	'app.tagline': 'Plane deine Projekte rund ums Zuhause, Hobbys und Feste',
+
+	'common.save': 'Speichern',
+	'common.cancel': 'Abbrechen',
+	'common.close': 'Schließen',
+	'common.delete': 'Löschen',
+	'common.remove': 'Entfernen',
+	'common.edit': 'Bearbeiten',
+	'common.add': 'Hinzufügen',
+	'common.create': 'Anlegen',
+	'common.confirm': 'Bestätigen',
+	'common.back': 'Zurück',
+	'common.next': 'Weiter',
+	'common.done': 'Fertig',
+	'common.undo': 'Rückgängig',
+	'common.retry': 'Nochmal versuchen',
+	'common.search': 'Suchen',
+	'common.loading': 'Lädt…',
+	'common.more': 'Mehr',
+	'common.all': 'Alle',
+	'common.none': 'Keine',
+	'common.yes': 'Ja',
+	'common.no': 'Nein',
+	'common.optional': 'optional',
+	'common.unassigned': 'Niemand',
+	'common.copy': 'Kopieren',
+	'common.copied': 'Kopiert',
+	'common.dismiss': 'Ausblenden',
+	'common.moreCount': '{count} weitere',
+
+	'color.custom': 'Eigene Farbe …',
+
+	'priority.urgent': 'Dringend',
+	'priority.high': 'Hoch',
+	'priority.medium': 'Mittel',
+	'priority.low': 'Niedrig',
+	'priority.label': 'Priorität',
+
+	'category.backlog': 'Später',
+	'category.ready': 'Bereit',
+	'category.active': 'In Arbeit',
+	'category.done': 'Erledigt',
+
+	'role.owner': 'Besitzer',
+	'role.member': 'Mitglied',
+	'role.viewer': 'Zuschauer',
+
+	'shoppingState.open': 'Zu kaufen',
+	'shoppingState.ordered': 'Bestellt',
+	'shoppingState.bought': 'Gekauft',
+
+	'decisionState.open': 'Offen',
+	'decisionState.decided': 'Entschieden',
+
+	'commissionState.planned': 'Jemanden finden',
+	'commissionState.requested': 'Angebot angefragt',
+	'commissionState.quoted': 'Angebot liegt vor',
+	'commissionState.commissioned': 'Beauftragt',
+	'commissionState.done': 'Arbeit erledigt',
+	'commissionState.rejected': 'Abgesagt',
+
+	'task.blocked': 'Blockiert',
+	'task.restricted': 'Eine Aufgabe in einem Projekt, das du nicht sehen kannst',
+
+	'date.today': 'Heute',
+	'date.tomorrow': 'Morgen',
+	'date.yesterday': 'Gestern',
+	'date.weekend': 'Samstag',
+	'date.week': 'In 7 Tagen',
+	'date.clear': 'Kein Datum',
+	'date.none': 'Kein Datum',
+	'date.placeholder': 'z. B. 24.12.',
+	'date.type': 'Datum eintippen',
+	'date.typePlaceholder': 'z. B. 24.12., Freitag, +3',
+	'date.calendar': 'Kalender öffnen',
+	'date.prevMonth': 'Vorheriger Monat',
+	'date.nextMonth': 'Nächster Monat',
+	'date.unknown':
+		'Das ist nicht eindeutig ein Datum. Versuch es mit 24.12., 24.12.2026, Freitag oder +3.',
+	'date.missing': 'Diesen Tag gibt es im Kalender nicht.',
+	'date.min': 'Nicht vor dem {date}.',
+	'date.max': 'Nicht nach dem {date}.',
+	'date.justNow': 'gerade eben',
+	'date.countdown.today': 'heute',
+	'date.countdown.future': { one: 'in {count} Tag', other: 'in {count} Tagen' },
+	'date.countdown.past': { one: 'vor {count} Tag', other: 'vor {count} Tagen' },
+
+	'nav.projects': 'Projekte',
+	'nav.allProjects': 'Alle Projekte',
+	'nav.newProject': 'Neues Projekt',
+	'nav.work': 'Arbeiten',
+	'nav.plan': 'Planen',
+	'nav.board': 'Board',
+	'nav.toBoard': 'Zum Board',
+	'nav.todo': 'Als Nächstes',
+	'nav.timeline': 'Zeitplan',
+	'nav.graph': 'Abhängigkeiten',
+	'nav.shopping': 'Einkaufen',
+	'nav.decisions': 'Entscheidungen',
+	'nav.contractors': 'Dienstleister',
+	'nav.settings': 'Einstellungen',
+	'nav.wiki': 'Wiki',
+	'nav.collapse': 'Seitenleiste einklappen',
+	'nav.expand': 'Seitenleiste ausklappen',
+	'nav.openMenu': 'Navigation öffnen',
+	'nav.main': 'Hauptnavigation',
+	'nav.project': 'Projektnavigation',
+	'nav.noProjects': 'Noch keine Projekte',
+	'nav.openTasks': { one: '{count} offene Aufgabe', other: '{count} offene Aufgaben' },
+	'nav.skip': 'Zum Inhalt springen',
+
+	'topbar.search': 'Suchen oder springen zu…',
+	'topbar.searchShort': 'Suchen',
+	'topbar.notifications': 'Benachrichtigungen',
+	'toast.region': 'Meldungen',
+	'topbar.noNotifications': 'Alles ruhig',
+	'topbar.noNotificationsHint':
+		'Wenn dir jemand eine Aufgabe gibt oder dir antwortet, taucht es hier auf.',
+	'topbar.account': 'Konto',
+
+	'user.theme': 'Darstellung',
+	'user.theme.system': 'System',
+	'user.theme.light': 'Hell',
+	'user.theme.dark': 'Dunkel',
+	'user.language': 'Sprache',
+	'user.source': 'Quelltext',
+	'user.licenses': 'Lizenzen',
+	'user.signOut': 'Abmelden',
+	'user.signOutAll': 'Überall abmelden',
+	'user.signOutAll.title': 'Überall abmelden?',
+	'user.signOutAll.body':
+		'Das beendet deine Sitzungen in allen Browsern und auf allen Geräten, auch hier. Anderswo offene Fenster merken es innerhalb einer halben Minute.',
+
+	'login.title': 'Willkommen im Bienenstock',
+	'login.subtitle': 'Plane deine Projekte rund ums Zuhause, Hobbys und Feste.',
+	'login.oidc': 'Anmelden',
+	'login.oidcHint': 'Du meldest dich mit deinem Konto bei deinem Identitätsanbieter an.',
+	'login.dev.title': 'Entwickler-Anmeldung',
+	'login.dev.hint':
+		'Nur auf diesem Entwicklungsserver. Die E-Mail ist frei wählbar; ohne Namen behält eine bekannte Person ihren.',
+	'login.dev.demo': 'Personen der Demodaten',
+	'login.dev.name': 'Name',
+	'login.dev.email': 'E-Mail',
+	'login.dev.submit': 'Als diese Person anmelden',
+	'login.unavailable': 'Die Anmeldung ist nicht eingerichtet',
+	'login.unavailableHint':
+		'Auf dem Server ist kein Identitätsanbieter konfiguriert. Setze BEE_OIDC_ISSUER und starte ihn neu.',
+	'login.error.oidc_disabled':
+		'Die Anmeldung über einen Identitätsanbieter ist auf diesem Server abgeschaltet.',
+	'login.error.oidc_unavailable':
+		'Der Identitätsanbieter antwortet gerade nicht. Bitte versuch es gleich nochmal.',
+	'login.error.oidc_state':
+		'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Tab begonnen. Bitte versuch es nochmal.',
+	'login.error.oidc_denied':
+		'Die Anmeldung wurde abgebrochen oder vom Identitätsanbieter abgelehnt.',
+	'login.error.oidc_signing_key':
+		'Der Identitätsanbieter signiert mit einem gemeinsamen Geheimnis (HS256), das nimmt BeeProject nicht an. Wer diesen Server betreibt, muss beim Anbieter einen Signaturschlüssel auswählen (in Authentik: „Signaturschlüssel“ des Providers).',
+	'login.error.oidc_failed':
+		'Der Identitätsanbieter hat geantwortet, aber die Anmeldung konnte nicht abgeschlossen werden.',
+	'login.error.internal':
+		'Der Server hatte bei der Anmeldung ein Problem. Bitte versuch es nochmal.',
+	'login.failed': 'Das hat nicht geklappt. Bitte versuch es nochmal.',
+	'login.unreachable': 'Der Server antwortet nicht',
+	'login.unreachableHint':
+		'Keine Verbindung. Bist du im WLAN? Sonst läuft BeeProject vielleicht gerade nicht.',
+
+	'project.notFound': 'Dieses Projekt gibt es hier nicht',
+	'project.notFoundHint': 'Vielleicht wurde es gelöscht, oder du bist kein Mitglied.',
+	'project.backToProjects': 'Zu deinen Projekten',
+	'project.archived': 'Archiviert',
+	'project.new.title': 'Neues Projekt',
+	'project.new.description': 'Ein Ort für alles rund um ein Vorhaben.',
+	'project.new.name': 'Name',
+	'project.new.namePlaceholder': 'Bad renovieren, Hochzeit planen, …',
+	'project.new.key': 'Kürzel',
+	'project.new.keyHint': '2–6 Buchstaben oder Ziffern. Aufgaben heißen dann {key}-1, {key}-2, …',
+	'project.new.keyInvalid': '2–6 Zeichen, A–Z und 0–9, beginnend mit einem Buchstaben',
+	'project.new.keyTaken': 'Dieses Kürzel ist schon vergeben',
+	'project.new.submit': 'Projekt anlegen',
+	'project.new.created': 'Projekt „{name}“ ist startklar',
+
+	'placeholder.title': 'Hier wird noch gebaut',
+	'placeholder.body': 'Diese Ansicht entsteht als Roadmap-Aufgabe {task}.',
+	'placeholder.badge': 'Aufgabe {task}',
+
+	'taskPanel.label': 'Aufgabendetails',
+
+	'live.reconnecting': 'Verbindung verloren. Verbinde neu…',
+	'live.offline': 'Du bist offline',
+
+	'error.title': 'Da ist etwas schiefgegangen',
+	'error.network': 'Der Server ist nicht erreichbar. Prüfe deine Verbindung.',
+	'error.forbidden': 'Das darfst du hier nicht.',
+	'error.not_found': 'Das wurde nicht gefunden. Vielleicht wurde es gelöscht.',
+	'error.conflict': 'Das geht gerade nicht, etwas anderes steht im Weg.',
+	'error.validation': 'Bitte prüfe deine Eingaben.',
+	'error.dependency_cycle': 'Dann würden die Aufgaben im Kreis aufeinander warten.',
+	'error.too_large': 'Die Datei ist zu groß.',
+	'error.internal': 'Der Server hatte ein Problem. Bitte versuch es nochmal.',
+	'error.unauthorized': 'Du bist abgemeldet. Bitte melde dich neu an.',
+	'error.bad_request': 'Der Server hat die Anfrage nicht verstanden.',
+	'error.page404': 'Hier ist nichts',
+	'error.page404Hint': 'Diese Seite gibt es nicht. Vielleicht ist der Link veraltet.',
+	'error.home': 'Zurück zum Anfang',
+
+	'confirm.title': 'Bist du sicher?',
+
+	'mobile.placeholderTitle': 'Die Handy-Ansicht ist unterwegs',
+	'mobile.placeholderBody':
+		'Aufgaben zum Abhaken, Einkaufslisten und schnelles Notieren, gemacht für eine Hand.',
+	'mobile.openDesktop': 'Zur vollen Ansicht'
+};

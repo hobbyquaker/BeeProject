@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BeeProject">
+  <defs>
+    <clipPath id="bee-body"><path d="M-112 0C-112-62-62-94-4-94C54-94 98-66 116-46Q134-30 118-15Q136 0 118 15Q134 30 116 46C98 66 54 94-4 94C-62 94-112 62-112 0Z"/></clipPath>
+    <clipPath id="bee-head"><circle cx="196" cy="196" r="118"/></clipPath>
+    <clipPath id="bee-mouth"><path d="M142 240C170 256 226 254 256 230C258 274 234 298 204 299C172 300 146 278 142 240Z"/></clipPath>
+  </defs>
+  <g transform="translate(17 13) scale(.945)" stroke="#2B1B12" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <!-- sticker edge: the silhouette in cream, so the outline holds on dark backgrounds -->
+    <g stroke="#FFF7E3" stroke-width="38" fill="#FFF7E3">
+      <path d="M322 232C352 150 432 108 474 142C514 176 470 262 350 270Z"/>
+      <path d="M296 214C272 120 312 34 370 34C432 36 428 142 336 236Z"/>
+      <path d="M-112 0C-112-62-62-94-4-94C54-94 98-66 116-46L206 0L116 46C98 66 54 94-4 94C-62 94-112 62-112 0Z" transform="translate(322 322) rotate(38)"/>
+      <path fill="none" d="M150 92C144 58 122 40 96 42M222 84C226 50 246 32 270 38"/>
+      <circle cx="90" cy="44" r="16"/><circle cx="276" cy="40" r="16"/>
+      <circle cx="196" cy="196" r="118"/>
+      <path d="M230 90L276 40L330 60L300 150ZM220 330L262 330L260 400L220 400Z"/>
+      <g transform="translate(140 392) rotate(-9)"><rect x="-76" y="-78" width="152" height="176" rx="18"/><rect x="-94" y="-12" width="188" height="58" rx="10"/></g>
+      <path fill="none" d="M318 420L312 462L296 466M368 440L374 474L358 480"/>
+    </g>
+    <!-- legs -->
+    <g fill="none"><path d="M318 420L312 462L296 466M368 440L374 474L358 480"/></g>
+    <!-- wings -->
+    <g fill="#D9F0F7">
+      <path d="M322 232C352 150 432 108 474 142C514 176 470 262 350 270Z"/>
+      <path d="M296 214C272 120 312 34 370 34C432 36 428 142 336 236Z"/>
+    </g>
+    <g fill="none" stroke="#fff" stroke-width="12">
+      <path d="M338 88C346 72 358 64 370 64"/>
+      <path d="M430 158C442 156 450 160 454 168"/>
+    </g>
+    <!-- abdomen, the stinger is a pencil tip -->
+    <g transform="translate(322 322) rotate(38)">
+      <path fill="#FCE4B6" d="M104-50L206 0L104 50Z"/>
+      <path fill="#2B1B12" stroke="none" d="M172-16Q179 0 172 16L206 0Z"/>
+      <path fill="#FFB61E" stroke="none" d="M-112 0C-112-62-62-94-4-94C54-94 98-66 116-46Q134-30 118-15Q136 0 118 15Q134 30 116 46C98 66 54 94-4 94C-62 94-112 62-112 0Z"/>
+      <g clip-path="url(#bee-body)" stroke="none">
+        <path fill="#F08A00" d="M-120 50C-40 78 60 62 130 14V110H-120Z"/>
+        <path fill="#2B1B12" d="M-26-100Q-2 0-26 100H12Q38 0 12-100Z"/>
+        <path fill="#2B1B12" d="M46-100Q70 0 46 100H78Q100 0 78-100Z"/>
+      </g>
+      <path fill="none" stroke-width="8" d="M116-46Q134-30 118-15Q136 0 118 15Q134 30 116 46"/>
+      <path fill="none" d="M116 46C98 66 54 94-4 94C-62 94-112 62-112 0C-112-62-62-94-4-94C54-94 98-66 116-46"/>
+    </g>
+    <!-- antennae -->
+    <path fill="none" d="M150 92C144 58 122 40 96 42M222 84C226 50 246 32 270 38"/>
+    <circle cx="90" cy="44" r="17" fill="#FFB61E" stroke-width="12"/>
+    <circle cx="276" cy="40" r="17" fill="#FFB61E" stroke-width="12"/>
+    <!-- head -->
+    <circle cx="196" cy="196" r="118" fill="#FFB61E"/>
+    <g clip-path="url(#bee-head)" stroke="none">
+      <path fill="#F08A00" d="M330 120C318 240 250 300 120 296L140 340H340Z"/>
+      <path fill="none" stroke="#FFE08A" stroke-width="13" d="M95 184C98 150 112 126 134 111M152 101L156 99.5"/>
+    </g>
+    <circle cx="196" cy="196" r="118" fill="none"/>
+    <!-- face -->
+    <g fill="#fff" stroke-width="11">
+      <ellipse cx="154" cy="184" rx="37" ry="42"/>
+      <ellipse cx="232" cy="181" rx="41" ry="45"/>
+    </g>
+    <g stroke="none">
+      <circle cx="160" cy="188" r="20" fill="#2B1B12"/><circle cx="224" cy="186" r="22" fill="#2B1B12"/>
+      <circle cx="167" cy="180" r="7" fill="#fff"/><circle cx="232" cy="177" r="8" fill="#fff"/>
+      <ellipse cx="112" cy="234" rx="17" ry="11" fill="#FF7A59"/><ellipse cx="284" cy="222" rx="17" ry="11" fill="#FF7A59"/>
+    </g>
+    <path fill="none" stroke-width="12" d="M118 133Q132 117 154 123M208 115Q226 99 247 111"/>
+    <path fill="#5B1F1A" stroke="none" d="M142 240C170 256 226 254 256 230C258 274 234 298 204 299C172 300 146 278 142 240Z"/>
+    <g clip-path="url(#bee-mouth)" stroke="none">
+      <ellipse cx="212" cy="300" rx="36" ry="24" fill="#FF7A59"/>
+      <path fill="#fff" d="M176 236H222V262Q199 270 176 264Z"/>
+    </g>
+    <path fill="none" stroke-width="11" d="M142 240C170 256 226 254 256 230C258 274 234 298 204 299C172 300 146 278 142 240Z"/>
+    <!-- clipboard -->
+    <g transform="translate(140 392) rotate(-9)">
+      <rect x="-76" y="-78" width="152" height="176" rx="18" fill="#B9692B"/>
+      <rect x="-56" y="-54" width="112" height="134" rx="6" fill="#fff" stroke="none"/>
+      <rect x="-32" y="-94" width="64" height="32" rx="10" fill="#C9D3D8" stroke-width="11"/>
+      <g fill="none" stroke-width="13">
+        <path stroke="#2E9E62" d="M-42-22L-31-10L-12-34M-42 20L-31 32L-12 8"/>
+        <path stroke="#D8C9B4" d="M12-22H40M12 20H40M12 60H34"/>
+        <rect x="-41" y="50" width="22" height="20" rx="4" stroke="#D8C9B4" stroke-width="7"/>
+      </g>
+    </g>
+    <!-- arm, fingers gripping the board -->
+    <path fill="none" d="M262 328C262 350 254 368 236 378"/>
+    <g transform="translate(140 392) rotate(-9)" fill="#FFB61E" stroke-width="9">
+      <rect x="56" y="-14" width="42" height="21" rx="10.5"/><rect x="54" y="7" width="44" height="21" rx="10.5"/><rect x="58" y="28" width="38" height="20" rx="10"/>
+      <rect x="-98" y="-14" width="38" height="21" rx="10.5"/><rect x="-98" y="7" width="40" height="21" rx="10.5"/><rect x="-96" y="28" width="35" height="20" rx="10"/>
+    </g>
+  </g>
+</svg>

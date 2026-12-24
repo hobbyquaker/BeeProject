@@ -1,0 +1,96 @@
+/**
+ * Quick capture: a task from just a title, with a picture if there is one. The text stays until the
+ * task is saved, so closing the sheet by accident loses nothing.
+ */
+import { api, type Id, type Status, type TaskSummary } from '$lib/api';
+import { createBefore } from '$lib/features/board/actions';
+import { currentProject } from '$lib/stores/projects.svelte';
+import { tasks } from '$lib/stores/tasks.svelte';
+
+/** A captured task should show up under "To do": the first ready column, else the first one. */
+export function captureStatus(statuses: readonly Status[]): Status | undefined {
+	return statuses.find((s) => s.category === 'ready') ?? statuses[0];
+}
+
+export interface Picture {
+	file: File;
+	/** An object URL for the preview. */
+	url: string;
+}
+
+/** The board says where a new task goes; without it, to the end of its column. */
+export interface CaptureFrom {
+	/** The card it should stand in front of, asked when it is saved. */
+	before?: (statusId: Id) => Id | null;
+	created?: (task: TaskSummary) => void;
+}
+
+class Capture {
+	open = $state(false);
+	title = $state('');
+	statusId = $state<Id | null>(null);
+	mine = $state(true);
+	pictures = $state.raw<Picture[]>([]);
+	saving = $state(false);
+
+	#from: CaptureFrom = {};
+
+	/** Open the sheet; `statusId` preselects a column (the one on screen). */
+	start(statusId?: Id, from: CaptureFrom = {}): void {
+		this.#from = from;
+		this.statusId = statusId ?? captureStatus(currentProject.statuses)?.id ?? null;
+		this.mine = true;
+		this.open = true;
+	}
+
+	add(files: Iterable<File>): void {
+		const next = [...files]
+			.filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))
+			.map((file) => ({ file, url: URL.createObjectURL(file) }));
+		this.pictures = [...this.pictures, ...next];
+	}
+	remove(picture: Picture): void {
+		URL.revokeObjectURL(picture.url);
+		this.pictures = this.pictures.filter((p) => p !== picture);
+	}
+
+	/**
+	 * Create the task, then attach the pictures. Throws if the task could not be created; a picture
+	 * that fails comes back in `failed`, the task is there all the same.
+	 */
+	async save(assigneeId: Id | null): Promise<{ task: TaskSummary; failed: unknown[] } | null> {
+		const projectId = currentProject.id;
+		const title = this.title.trim();
+		if (!title || projectId === null || this.saving) return null;
+		this.saving = true;
+		try {
+			const from = this.#from;
+			const before = this.statusId === null ? null : (from.before?.(this.statusId) ?? null);
+			const data = {
+				title,
+				status_id: this.statusId ?? undefined,
+				assignee_id: assigneeId ?? undefined
+			};
+			const task = await createBefore(projectId, data, before);
+			tasks.setDetail(task);
+			from.created?.(task);
+			const failed: unknown[] = [];
+			for (const p of this.pictures) {
+				try {
+					await api.attachments.upload(projectId, p.file, task.id);
+				} catch (e) {
+					failed.push(e);
+				}
+				URL.revokeObjectURL(p.url);
+			}
+			this.title = '';
+			this.pictures = [];
+			this.open = false;
+			return { task, failed };
+		} finally {
+			this.saving = false;
+		}
+	}
+}
+
+export const capture = new Capture();

@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "lang": "de",
+  "name": "BeeProject",
+  "short_name": "BeeProject",
+  "description": "Less buzz. More done. Plane deine Projekte rund ums Zuhause, Hobbys und Feste.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#FFB61E",
+  "background_color": "#FFF7E3",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Aufgaben", "url": "/m?to=todo" },
+    { "name": "Einkaufen", "url": "/m?to=shopping" },
+    { "name": "Wiki", "url": "/wiki" }
+  ]
+}

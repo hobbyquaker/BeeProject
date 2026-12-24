@@ -1,0 +1,147 @@
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Subject}}</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bee-bg { background: #1b1714 !important; }
+  .bee-card { background: #26211c !important; border-color: #3b342c !important; }
+  .bee-fg, .bee-fg a { color: #f4eee5 !important; }
+  .bee-muted { color: #b5aa9c !important; }
+  .bee-link { color: #ffc64a !important; }
+  .bee-rule { border-color: #3b342c !important; }
+  .bee-quote { background: #1f1b17 !important; color: #ddd4c8 !important; }
+  .bee-brand { color: #f4eee5 !important; }
+  .bee-hot { color: #ff9d8a !important; }
+}
+</style>
+</head>
+<body class="bee-bg" style="margin:0;padding:0;background:#f6f2eb;-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bee-bg" style="background:#f6f2eb;">
+<tr><td align="center" style="padding:24px 12px 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<tr><td class="bee-brand" style="padding:0 6px 14px;font-size:19px;font-weight:700;letter-spacing:-0.2px;color:#2b1b12;">Bee<span style="color:#e59400;">Project</span></td></tr>
+<tr><td class="bee-card" style="background:#ffffff;border:1px solid #e8e1d6;border-radius:14px;padding:24px 24px 26px;">
+<p class="bee-fg" style="margin:0 0 4px;font-size:16px;line-height:24px;color:#2b1b12;">{{.Greeting}}</p>
+{{if .Intro}}<p class="bee-fg" style="margin:0;font-size:16px;line-height:24px;color:#2b1b12;">{{.Intro}}</p>{{end}}
+{{end}}
+
+{{define "foot"}}
+</td></tr>
+<tr><td class="bee-muted" style="padding:18px 6px 0;font-size:13px;line-height:19px;color:#7a6f63;">
+<p style="margin:0 0 8px;">{{.Footer.Why}}</p>
+<p style="margin:0;"><a class="bee-link" href="{{.Footer.SettingsURL}}" style="color:#9a5200;">{{.Footer.SettingsLabel}}</a>{{if .Footer.UnsubscribeURL}} &nbsp;·&nbsp; <a class="bee-link" href="{{.Footer.UnsubscribeURL}}" style="color:#9a5200;">{{.Footer.UnsubscribeLabel}}</a>{{end}}</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+{{end}}
+
+{{define "button"}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0;"><tr><td style="background:#ffb61e;border-radius:9px;"><a href="{{.URL}}" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:600;color:#2b1b12;text-decoration:none;">{{.Text}}</a></td></tr></table>{{end}}
+
+{{define "project"}}<p class="bee-muted bee-rule" style="margin:26px 0 0;padding:0 0 7px;border-bottom:1px solid #e8e1d6;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.7px;text-transform:uppercase;color:#7a6f63;"><a class="bee-muted" href="{{.URL}}" style="color:#7a6f63;text-decoration:none;">{{.Name}}</a></p>{{end}}
+
+{{define "title"}}<a class="bee-fg" href="{{.URL}}" style="font-size:16px;line-height:22px;font-weight:600;color:#2b1b12;text-decoration:none;">{{if .Parent}}<span class="bee-muted" style="color:#7a6f63;font-weight:500;">{{.Parent}}: </span>{{end}}{{.Title}}</a>{{end}}
+
+{{define "bundle"}}{{template "head" .}}
+{{range .Projects}}
+{{template "project" .}}
+{{range .Tasks}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 0;"><tr>
+<td width="3" style="background:#ffb61e;border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
+<td style="padding:1px 0 2px 13px;">
+{{template "title" .}} <span class="bee-muted" style="font-size:12px;color:#9a9085;white-space:nowrap;">{{.Ref}}</span>
+{{range .Lines}}
+<p class="bee-fg" style="margin:6px 0 0;font-size:15px;line-height:22px;color:#3d3027;">{{.Text}}</p>
+{{if .Quote}}<p class="bee-quote" style="margin:6px 0 2px;padding:9px 12px;background:#f6f2eb;border-radius:8px;font-size:15px;line-height:22px;color:#3d3027;">{{.Quote}}</p>{{end}}
+{{end}}
+{{if .More}}<p class="bee-muted" style="margin:6px 0 0;font-size:14px;line-height:20px;color:#7a6f63;">{{.More}}</p>{{end}}
+</td></tr></table>
+{{end}}
+{{end}}
+{{if .More}}<p class="bee-muted" style="margin:22px 0 0;font-size:14px;line-height:20px;color:#7a6f63;">{{.More}}</p>{{end}}
+{{template "button" (link .Footer.OpenLabel .Footer.AppURL)}}
+{{template "foot" .}}{{end}}
+
+{{define "tasks"}}{{range .}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:9px 0 0;"><tr>
+<td width="18" valign="top" class="bee-muted" style="font-size:15px;line-height:22px;color:#c9bfb2;">&#9675;</td>
+<td>{{template "title" .}}{{if .Note}}<br><span class="{{if .Hot}}bee-hot{{else}}bee-muted{{end}}" style="font-size:14px;line-height:20px;color:{{if .Hot}}#c2410c{{else}}#7a6f63{{end}};">{{.Note}}</span>{{end}}</td>
+</tr></table>
+{{end}}{{end}}
+
+{{define "section"}}<p class="bee-fg" style="margin:18px 0 0;font-size:13px;line-height:18px;font-weight:700;color:#9a5200;">{{.}}</p>{{end}}
+
+{{define "more"}}{{if .}}<p class="bee-muted" style="margin:8px 0 0 18px;font-size:14px;line-height:20px;color:#7a6f63;">{{.}}</p>{{end}}{{end}}
+
+{{define "digest"}}{{template "head" .}}
+{{$labels := .Labels}}
+{{range .Projects}}
+{{template "project" .}}
+{{if .Target}}<p class="bee-muted" style="margin:10px 0 0;font-size:14px;line-height:20px;color:#7a6f63;">{{.Target}}</p>{{end}}
+{{if .Next}}{{template "section" $labels.Next}}{{template "tasks" .Next}}{{template "more" .NextMore}}{{end}}
+{{if .Due}}{{template "section" $labels.Due}}{{template "tasks" .Due}}{{template "more" .DueMore}}{{end}}
+{{if .Waiting}}{{template "section" $labels.Waiting}}{{template "tasks" .Waiting}}{{template "more" .WaitingMore}}{{end}}
+{{if .Also}}{{template "section" $labels.Also}}
+{{range .Also}}<p style="margin:7px 0 0 18px;font-size:15px;line-height:22px;"><a class="bee-link" href="{{.URL}}" style="color:#9a5200;">{{.Text}}</a></p>{{end}}{{end}}
+{{end}}
+{{if .News}}
+<p class="bee-muted bee-rule" style="margin:26px 0 0;padding:0 0 7px;border-bottom:1px solid #e8e1d6;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.7px;text-transform:uppercase;color:#7a6f63;">{{$labels.News}}</p>
+{{template "tasks" .News}}{{template "more" .NewsMore}}
+{{end}}
+{{template "button" (link .Footer.OpenLabel .Footer.AppURL)}}
+{{template "foot" .}}{{end}}
+
+{{define "test"}}{{template "head" .}}
+{{template "button" (link .Footer.OpenLabel .Footer.AppURL)}}
+{{template "foot" .}}{{end}}
+
+{{define "page"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}} – BeeProject</title>
+<style>
+body { margin: 0; background: #f6f2eb; color: #2b1b12; font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+main { max-width: 30rem; margin: 12vh auto 0; padding: 0 1.25rem; }
+.brand { font-size: 1.2rem; font-weight: 700; margin: 0 0 1rem .25rem; }
+.brand span { color: #e59400; }
+.card { background: #fff; border: 1px solid #e8e1d6; border-radius: 14px; padding: 1.5rem; }
+h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
+p { margin: 0 0 .75rem; }
+.muted { color: #7a6f63; font-size: .9rem; }
+button { font: inherit; font-weight: 600; background: #ffb61e; color: #2b1b12; border: 0; border-radius: 9px; padding: .7rem 1.25rem; cursor: pointer; }
+button:hover { background: #f7a700; }
+button:focus-visible, a:focus-visible { outline: 3px solid #e59400; outline-offset: 2px; }
+a { color: #9a5200; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1b1714; color: #f4eee5; }
+  .card { background: #26211c; border-color: #3b342c; }
+  .muted { color: #b5aa9c; }
+  a { color: #ffc64a; }
+}
+</style>
+</head>
+<body>
+<main>
+<p class="brand">Bee<span>Project</span></p>
+<div class="card">
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+{{if .Button}}<form method="post" action="{{.Action}}"><button type="submit">{{.Button}}</button></form>{{end}}
+{{if .Detail}}<p class="muted"{{if .Button}} style="margin-top:1rem"{{end}}>{{.Detail}}</p>{{end}}
+<p class="muted" style="margin:1rem 0 0"><a href="{{.SettingsURL}}">{{.SettingsLabel}}</a></p>
+</div>
+</main>
+</body>
+</html>
+{{end}}

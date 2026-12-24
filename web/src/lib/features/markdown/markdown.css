@@ -1,0 +1,546 @@
+/*
+ * Typography of rendered markdown. Everything is relative to the font size of `.md`, so `.md-sm`
+ * is the same page in small. Colours come from the design tokens and follow the theme.
+ */
+.md {
+	--md-gap: 0.9em;
+	font-size: 0.9375rem;
+	line-height: 1.65;
+	min-width: 0;
+	max-width: 46rem;
+	color: var(--fg);
+	overflow-wrap: break-word;
+	hyphens: manual;
+}
+.md-sm {
+	font-size: 0.875rem;
+	line-height: 1.6;
+	--md-gap: 0.7em;
+}
+
+.md > * {
+	margin-block: 0 var(--md-gap);
+}
+.md > :last-child {
+	margin-bottom: 0;
+}
+.md p {
+	margin-block: 0 var(--md-gap);
+	text-wrap: pretty;
+}
+.md :is(li, blockquote, td) > :last-child {
+	margin-bottom: 0;
+}
+
+/* Headings: size and space do the work, more room above than below. */
+.md :is(h1, h2, h3, h4, h5, h6) {
+	margin-block: 1.7em 0.5em;
+	font-weight: 650;
+	line-height: 1.3;
+	color: var(--fg);
+}
+.md > :is(h1, h2, h3, h4, h5, h6):first-child {
+	margin-top: 0;
+}
+.md :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+	margin-top: 0.7em;
+}
+.md h1 {
+	font-size: 1.5em;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+}
+.md h2 {
+	font-size: 1.25em;
+	letter-spacing: -0.015em;
+}
+.md h3 {
+	font-size: 1.08em;
+}
+.md :is(h4, h5, h6) {
+	font-size: 1em;
+}
+.md :is(h5, h6) {
+	color: var(--muted);
+}
+
+.md strong {
+	font-weight: 650;
+}
+.md s {
+	color: var(--muted);
+}
+.md hr {
+	border: 0;
+	border-top: 1px solid var(--line);
+	margin-block: 1.8em;
+}
+
+/* Links */
+.md a {
+	color: var(--accent-text);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklch, var(--accent-text) 35%, transparent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	border-radius: 2px;
+	overflow-wrap: anywhere;
+	transition: text-decoration-color 120ms;
+}
+.md a:hover {
+	text-decoration-color: currentColor;
+}
+.md .md-ref {
+	font-family: var(--font-mono);
+	font-size: 0.86em;
+	font-weight: 500;
+	letter-spacing: -0.02em;
+	white-space: nowrap;
+	text-decoration: none;
+	padding: 0.1em 0.35em;
+	border-radius: var(--radius-xs);
+	background: var(--accent-soft);
+}
+.md .md-ref:hover {
+	text-decoration: underline;
+}
+.md .md-mention {
+	font-weight: 600;
+	color: var(--info-text);
+	white-space: nowrap;
+}
+.md .md-mention-me {
+	padding: 0.05em 0.3em;
+	border-radius: var(--radius-xs);
+	background: var(--info-soft);
+}
+
+/* Lists */
+.md :is(ul, ol) {
+	padding-left: 1.5em;
+	margin-block: 0 var(--md-gap);
+}
+.md ul {
+	list-style: disc;
+}
+.md ul ul {
+	list-style: circle;
+}
+.md ol {
+	list-style: decimal;
+}
+.md li::marker {
+	color: var(--subtle);
+	font-variant-numeric: tabular-nums;
+}
+.md li + li {
+	margin-top: 0.3em;
+}
+.md li > :is(ul, ol) {
+	margin-block: 0.3em 0;
+}
+.md li > p + :is(ul, ol) {
+	margin-top: calc(var(--md-gap) * -0.4);
+}
+
+/* Checklists: the box hangs where the bullet would be. */
+.md .md-task {
+	list-style: none;
+	position: relative;
+}
+.md .md-check {
+	appearance: none;
+	position: absolute;
+	left: -1.5em;
+	top: calc((1lh - 1.07em) / 2);
+	width: 1.07em;
+	height: 1.07em;
+	margin: 0;
+	border: 1px solid var(--line-strong);
+	border-radius: 0.3125rem;
+	background: var(--surface) center / 80% no-repeat;
+	box-shadow: var(--shadow-xs);
+	transition:
+		background-color 100ms,
+		border-color 100ms;
+}
+.md .md-check:checked {
+	border-color: var(--accent);
+	/* The check mark of the Checkbox component, in --on-accent. */
+	background-color: var(--accent);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b12' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.md .md-check:enabled {
+	cursor: pointer;
+}
+.md .md-check:enabled:hover {
+	border-color: var(--ring);
+}
+/* A bigger target than the box itself. */
+.md .md-check:enabled::before {
+	content: '';
+	position: absolute;
+	inset: -0.4rem;
+}
+.md .md-task:has(> .md-check:checked, > p > .md-check:checked) {
+	color: var(--muted);
+}
+.md .md-task:has(> .md-check:checked, > p > .md-check:checked) > ul {
+	color: var(--fg);
+}
+@media (pointer: coarse) {
+	.md .md-task + .md-task {
+		margin-top: 0.6em;
+	}
+	.md .md-check {
+		width: 1.25rem;
+		height: 1.25rem;
+		left: -1.75rem;
+		top: calc((1lh - 1.25rem) / 2);
+	}
+	.md .md-check:enabled::before {
+		inset: -0.6rem;
+	}
+	.md :is(ul, ol):has(> .md-task) {
+		padding-left: 1.85rem;
+	}
+}
+
+.md blockquote {
+	margin-inline: 0;
+	padding: 0.1em 0 0.1em 1em;
+	border-left: 3px solid var(--accent);
+	color: var(--muted);
+}
+
+/* Code */
+.md code {
+	font-family: var(--font-mono);
+	font-size: 0.86em;
+	font-variant-ligatures: none;
+}
+.md :not(pre) > code {
+	padding: 0.15em 0.4em;
+	border-radius: var(--radius-xs);
+	background: var(--sunken);
+	box-shadow: inset 0 0 0 1px var(--line);
+	overflow-wrap: anywhere;
+}
+.md .md-code {
+	position: relative;
+}
+.md pre {
+	margin: 0;
+	padding: 0.9em 1.1em;
+	overflow-x: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--sunken);
+	line-height: 1.6;
+	tab-size: 4;
+}
+.md .md-copy {
+	position: absolute;
+	top: 0.4rem;
+	right: 0.4rem;
+	padding: 0.15rem 0.5rem;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	background: var(--raised);
+	color: var(--muted);
+	font-size: 0.75rem;
+	opacity: 0;
+	transition: opacity 120ms;
+}
+.md .md-copy:hover {
+	color: var(--fg);
+}
+.md .md-code:hover .md-copy,
+.md .md-copy:focus-visible {
+	opacity: 1;
+}
+@media (hover: none) {
+	.md .md-copy {
+		opacity: 1;
+		padding: 0.35rem 0.65rem;
+	}
+}
+.md :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+	color: var(--muted);
+	font-style: italic;
+}
+.md :is(.hljs-keyword, .hljs-selector-tag, .hljs-section, .hljs-name, .hljs-literal, .hljs-type) {
+	color: var(--accent-text);
+}
+.md :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-bullet) {
+	color: var(--success-text);
+}
+.md :is(.hljs-number, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-title, .hljs-symbol) {
+	color: var(--info-text);
+}
+.md .hljs-deletion {
+	color: var(--danger-text);
+}
+.md .hljs-strong {
+	font-weight: 700;
+}
+.md .hljs-emphasis {
+	font-style: italic;
+}
+.md kbd {
+	padding: 0.1em 0.45em;
+	border: 1px solid var(--line-strong);
+	border-bottom-width: 2px;
+	border-radius: var(--radius-xs);
+	background: var(--surface);
+	font-family: inherit;
+	font-size: 0.82em;
+	font-weight: 500;
+}
+.md mark {
+	padding: 0.05em 0.2em;
+	border-radius: 2px;
+	background: color-mix(in oklch, var(--accent) 32%, transparent);
+	color: inherit;
+}
+.md :is(sup, sub) {
+	font-size: 0.75em;
+	line-height: 0;
+}
+
+/*
+ * Tables. One that does not fit scrolls sideways on its own; the page does not. How wide the
+ * columns want to be comes from `tables.ts`: `--w`, the wish of the column, and `--cap`, what it may
+ * insist on where there is no room (more is given while every column gets its equal share).
+ */
+.md:has(.md-table) {
+	container-type: inline-size;
+}
+.md .md-table {
+	--edge: 1.75rem;
+	--picture: 10em;
+	position: relative;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--surface);
+}
+.md .md-scroll {
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	border-radius: calc(var(--radius-lg) - 1px);
+	scrollbar-width: thin;
+	scrollbar-color: var(--line-strong) transparent;
+}
+.md .md-scroll:focus-visible {
+	outline-offset: 2px;
+}
+/* There is more on this side. */
+.md .md-table::before,
+.md .md-table::after {
+	content: '';
+	position: absolute;
+	z-index: 2;
+	inset-block: 0;
+	width: var(--edge);
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 150ms;
+	--shade: color-mix(in oklch, var(--fg) 13%, transparent);
+}
+.md .md-table::before {
+	left: 0;
+	border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px);
+	background: linear-gradient(to right, var(--shade), transparent);
+}
+.md .md-table::after {
+	right: 0;
+	border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0;
+	background: linear-gradient(to left, var(--shade), transparent);
+}
+.md .md-table[data-more~='start']::before,
+.md .md-table[data-more~='end']::after {
+	opacity: 1;
+}
+[data-theme='dark'] .md .md-table::before,
+[data-theme='dark'] .md .md-table::after {
+	--shade: rgb(0 0 0 / 0.5);
+}
+
+.md table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 0.94em;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+}
+.md :is(th, td) {
+	--pad: 0.9em;
+	box-sizing: border-box;
+	min-width: min(
+		var(--w, 1) * 1ch + 2 * var(--pad),
+		max(var(--cap, 13) * 1ch + 2 * var(--pad), 100cqi / var(--cols, 1) - 1px)
+	);
+	padding: 0.55em var(--pad);
+	text-align: left;
+	vertical-align: top;
+	/* A word is never broken; what is no word (`tables.ts`: an address, a serial number) may be. */
+	overflow-wrap: normal;
+}
+.md .md-table :is(a, code) {
+	overflow-wrap: inherit;
+}
+.md .md-table .md-long {
+	overflow-wrap: anywhere;
+}
+.md th {
+	background: var(--sunken);
+	color: var(--muted);
+	font-size: 0.92em;
+	font-weight: 600;
+}
+.md tbody td {
+	border-top: 1px solid var(--line);
+}
+.md .md-right {
+	text-align: right;
+}
+.md .md-center {
+	text-align: center;
+}
+
+/* A table without column titles (facts in two columns) needs no empty bar on top. */
+.md thead:not(:has(th:not(:empty))) {
+	display: none;
+}
+.md thead:not(:has(th:not(:empty))) + tbody > tr:first-child > td {
+	border-top: 0;
+}
+
+/* The first column stays while the others scroll, where it leaves them enough room. */
+.md .md-pin-always tr > :first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+}
+.md .md-pin-always td:first-child {
+	background: var(--surface);
+}
+/* Its line says that something is behind it; no shade on top of it. */
+.md .md-table.md-pin-always::before {
+	display: none;
+}
+.md .md-pin-always[data-more~='start'] tr > :first-child {
+	box-shadow: 1px 0 0 var(--line-strong);
+}
+@container (max-width: 26rem) {
+	.md .md-table {
+		--picture: 7em;
+	}
+	.md .md-table :is(th, td) {
+		--pad: 0.65em;
+	}
+}
+@container (min-width: 36rem) {
+	.md .md-pin-wide tr > :first-child {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+	}
+	.md .md-pin-wide td:first-child {
+		background: var(--surface);
+	}
+	.md .md-table.md-pin-wide::before {
+		display: none;
+	}
+	.md .md-pin-wide[data-more~='start'] tr > :first-child {
+		box-shadow: 1px 0 0 var(--line-strong);
+	}
+}
+
+/* Pictures */
+.md img {
+	max-width: 100%;
+	max-height: 30rem;
+	height: auto;
+	border-radius: var(--radius-lg);
+}
+.md .md-image {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: top;
+	border-radius: var(--radius-lg);
+	cursor: zoom-in;
+	line-height: 0;
+}
+.md .md-image img {
+	/* Something to see and to scroll past before a lazy picture is there. */
+	min-width: 3rem;
+	min-height: 3rem;
+	background: var(--sunken);
+	box-shadow: 0 0 0 1px var(--line);
+	transition: filter 150ms;
+}
+.md .md-image:hover img {
+	filter: brightness(0.95);
+}
+/* In a table a picture has its size before it is there: columns and rows do not jump. */
+.md .md-table img:not(.ProseMirror-separator) {
+	box-sizing: border-box;
+	width: var(--picture);
+	max-width: none;
+	height: auto;
+	aspect-ratio: 4 / 3;
+	object-fit: contain;
+	border-radius: var(--radius-md);
+	background: var(--sunken);
+}
+.md .md-table .md-image {
+	max-width: none;
+	border-radius: var(--radius-md);
+}
+.md .md-gallery {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(12rem, 45%), 1fr));
+	gap: 0.6rem;
+}
+.md .md-gallery .md-image {
+	display: block;
+	aspect-ratio: 4 / 3;
+}
+.md .md-gallery img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.md :is(.md-pending, .md-broken) {
+	display: inline-block;
+	max-width: 100%;
+	padding: 0.5em 0.9em;
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--radius-md);
+	background: var(--sunken);
+	color: var(--muted);
+	font-size: 0.88em;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+/* Footnotes */
+.md .footnotes-sep {
+	margin-block: 1.8em 0.9em;
+}
+.md .footnotes {
+	color: var(--muted);
+	font-size: 0.88em;
+}
+.md .footnote-ref a,
+.md .footnote-backref {
+	text-decoration: none;
+	padding-inline: 0.15em;
+}
+.md :is(.footnote-item, .footnote-ref a):focus {
+	outline: none;
+	background: var(--accent-soft);
+	border-radius: var(--radius-xs);
+}

@@ -1,0 +1,16 @@
+# The image is built from these and nothing else.
+*
+!go.mod
+!go.sum
+!LICENSE
+!cmd
+!internal
+!web
+!docs/*.md
+!docs/docs.go
+**/node_modules
+web/build
+web/.svelte-kit
+**/*.db
+**/*.db-shm
+**/*.db-wal

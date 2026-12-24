@@ -1,0 +1,311 @@
+{
+ "Title": "Was steht an?",
+ "Lang": "de",
+ "ProviderID": "p-anthropic",
+ "ProviderLabel": "Test",
+ "ProviderKind": "anthropic",
+ "Model": "claude-opus-5-6",
+ "Seq": 24,
+ "State": "{\"usage\":{\"input\":3600,\"output\":133,\"cache_read\":18000,\"cache_write\":0,\"web_searches\":1},\"cost\":0.03066,\"cost_known\":true,\"approx\":true,\"context\":7247,\"data\":true,\"web\":true,\"searches\":1,\"pages\":[{\"url\":\"https://example.org/kleber\",\"title\":\"Kleber im Vergleich\"}]}",
+ "Transcript": "{\"v\":1,\"format\":\"anthropic\",\"messages\":[{\"content\":[{\"text\":\"\\u003ccontext\\u003e\\ntoday: 2026-12-23 (Wednesday)\\npage language: German\\nopen page: /p/BAD/todo\\nopen project: BAD \\\"Project BAD\\\" (this person's role: owner)\\n\\u003c/context\\u003e\\n\\nWas steht an?\",\"type\":\"text\"}],\"role\":\"user\"},{\"content\":[{\"signature\":\"sig-1\",\"thinking\":\"\",\"type\":\"thinking\"},{\"text\":\"Moment.\",\"type\":\"text\"},{\"id\":\"toolu_1_0\",\"input\":{\"project\":\"BAD\"},\"name\":\"get_todo\",\"type\":\"tool_use\"}],\"role\":\"assistant\"},{\"content\":[{\"tool_use_id\":\"toolu_1_0\",\"content\":[{\"text\":\"blocked:\\n  - task: BAD-3 \\\"Fugen ziehen\\\" | ready | medium | BLOCKED\\n    effective_priority: medium\\n    waiting_for:\\n      - BAD-2 \\\"Fliesen legen\\\" | ready | high | assignee Pia | due 2027-01-20\\n    parent: BAD-1 \\\"Bad renovieren\\\" | ready | medium\\nnext:\\n  - task: BAD-2 \\\"Fliesen legen\\\" | ready | high | assignee Pia | due 2027-01-20\\n    effective_priority: high\\n    unblocks_count: 1\\n    parent: BAD-1 \\\"Bad renovieren\\\" | ready | medium\",\"type\":\"text\"}],\"type\":\"tool_result\"}],\"role\":\"user\"},{\"content\":[{\"signature\":\"sig-2\",\"thinking\":\"\",\"type\":\"thinking\"},{\"text\":\"Fliesen legen ist dran.\",\"type\":\"text\"}],\"role\":\"assistant\"},{\"content\":[{\"text\":\"\\u003ccontext\\u003e\\ntoday: 2026-12-23 (Wednesday)\\npage language: German\\n\\u003c/context\\u003e\\n\\nWas kostet Fliesenkleber?\",\"type\":\"text\"}],\"role\":\"user\"},{\"content\":[{\"signature\":\"sig-3\",\"thinking\":\"\",\"type\":\"thinking\"},{\"id\":\"srvtoolu_3_0\",\"input\":{\"query\":\"Fliesenkleber flexibel Preis\"},\"name\":\"web_search\",\"caller\":{\"type\":\"direct\"},\"type\":\"server_tool_use\"},{\"content\":[{\"encrypted_content\":\"enc-3-0-0\",\"title\":\"Kleber im Vergleich\",\"url\":\"https://example.org/kleber\",\"page_age\":\"December 1, 2026\",\"type\":\"web_search_result\"}],\"tool_use_id\":\"srvtoolu_3_0\",\"caller\":{\"type\":\"direct\"},\"type\":\"web_search_tool_result\"},{\"text\":\"Flexkleber kostet etwa 20 Euro.\",\"citations\":[{\"title\":\"Kleber im Vergleich\",\"cited_text\":\"…\",\"encrypted_index\":\"enc-3-0-0\",\"url\":\"https://example.org/kleber\",\"type\":\"web_search_result_location\"}],\"type\":\"text\"}],\"role\":\"assistant\"}]}",
+ "Created": "2026-12-23T17:48:45.046Z",
+ "Updated": "2026-12-23T17:48:45.058Z",
+ "Events": [
+  {
+   "seq": 1,
+   "type": "user",
+   "data": {
+    "text": "Was steht an?",
+    "context": {
+     "path": "/p/BAD/todo",
+     "project": "BAD"
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.047Z"
+  },
+  {
+   "seq": 2,
+   "type": "state",
+   "data": {
+    "state": "thinking"
+   },
+   "created_at": "2026-12-23T17:48:45.049Z"
+  },
+  {
+   "seq": 3,
+   "type": "text",
+   "data": {
+    "text": "Moment"
+   },
+   "created_at": "2026-12-23T17:48:45.053Z"
+  },
+  {
+   "seq": 4,
+   "type": "text",
+   "data": {
+    "text": "."
+   },
+   "created_at": "2026-12-23T17:48:45.053Z"
+  },
+  {
+   "seq": 5,
+   "type": "state",
+   "data": {
+    "text": "get_todo",
+    "state": "calling"
+   },
+   "created_at": "2026-12-23T17:48:45.053Z"
+  },
+  {
+   "seq": 6,
+   "type": "usage",
+   "data": {
+    "usage": {
+     "step": {
+      "input": 1200,
+      "output": 41,
+      "cache_read": 6000,
+      "cache_write": 0
+     },
+     "total": {
+      "input": 1200,
+      "output": 41,
+      "cache_read": 6000,
+      "cache_write": 0
+     },
+     "cost": 0.00682,
+     "approx": true,
+     "context": 7241,
+     "budget": 150000,
+     "today": 7241
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.053Z"
+  },
+  {
+   "seq": 7,
+   "type": "tool",
+   "data": {
+    "tool": {
+     "id": "toolu_1_0",
+     "name": "get_todo",
+     "label": {
+      "de": "Liest „Als Nächstes“",
+      "en": "Reads the todo view"
+     },
+     "desc": "BAD",
+     "done": false
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.053Z"
+  },
+  {
+   "seq": 8,
+   "type": "tool",
+   "data": {
+    "tool": {
+     "id": "toolu_1_0",
+     "name": "get_todo",
+     "label": {
+      "de": "Liest „Als Nächstes“",
+      "en": "Reads the todo view"
+     },
+     "desc": "BAD",
+     "done": true,
+     "ms": 1
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.054Z"
+  },
+  {
+   "seq": 9,
+   "type": "state",
+   "data": {
+    "state": "thinking"
+   },
+   "created_at": "2026-12-23T17:48:45.054Z"
+  },
+  {
+   "seq": 10,
+   "type": "text",
+   "data": {
+    "text": "Fliese"
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 11,
+   "type": "text",
+   "data": {
+    "text": "n legen ist dran."
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 12,
+   "type": "usage",
+   "data": {
+    "usage": {
+     "step": {
+      "input": 1200,
+      "output": 45,
+      "cache_read": 6000,
+      "cache_write": 0
+     },
+     "total": {
+      "input": 2400,
+      "output": 86,
+      "cache_read": 12000,
+      "cache_write": 0
+     },
+     "cost": 0.01372,
+     "approx": true,
+     "context": 7245,
+     "budget": 150000,
+     "today": 14486
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 13,
+   "type": "state",
+   "data": {
+    "state": "done"
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 14,
+   "type": "state",
+   "data": {
+    "state": "idle"
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 15,
+   "type": "user",
+   "data": {
+    "text": "Was kostet Fliesenkleber?"
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 16,
+   "type": "state",
+   "data": {
+    "state": "thinking"
+   },
+   "created_at": "2026-12-23T17:48:45.056Z"
+  },
+  {
+   "seq": 17,
+   "type": "tool",
+   "data": {
+    "tool": {
+     "id": "srvtoolu_3_0",
+     "name": "web_search",
+     "label": {
+      "de": "Sucht im Web",
+      "en": "Searches the web"
+     },
+     "desc": "Fliesenkleber flexibel Preis",
+     "done": false
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 18,
+   "type": "tool",
+   "data": {
+    "tool": {
+     "id": "srvtoolu_3_0",
+     "name": "web_search",
+     "label": {
+      "de": "Sucht im Web",
+      "en": "Searches the web"
+     },
+     "desc": "Fliesenkleber flexibel Preis",
+     "done": true
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 19,
+   "type": "text",
+   "data": {
+    "text": "Flexkl"
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 20,
+   "type": "text",
+   "data": {
+    "text": "eber kostet etwa 20 Euro."
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 21,
+   "type": "usage",
+   "data": {
+    "usage": {
+     "step": {
+      "input": 1200,
+      "output": 47,
+      "cache_read": 6000,
+      "cache_write": 0,
+      "web_searches": 1
+     },
+     "total": {
+      "input": 3600,
+      "output": 133,
+      "cache_read": 18000,
+      "cache_write": 0,
+      "web_searches": 1
+     },
+     "cost": 0.03066,
+     "approx": true,
+     "context": 7247,
+     "budget": 150000,
+     "today": 21733,
+     "searches": 1
+    }
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 22,
+   "type": "sources",
+   "data": {
+    "sources": [
+     {
+      "url": "https://example.org/kleber",
+      "title": "Kleber im Vergleich"
+     }
+    ]
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 23,
+   "type": "state",
+   "data": {
+    "state": "done"
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  },
+  {
+   "seq": 24,
+   "type": "state",
+   "data": {
+    "state": "idle"
+   },
+   "created_at": "2026-12-23T17:48:45.058Z"
+  }
+ ]
+}

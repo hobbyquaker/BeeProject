@@ -1,0 +1,797 @@
+/**
+ * Types of the backend contract (docs/api.md). Keep in step with that file.
+ * JSON is snake_case and the types keep it, so no mapping layer is needed.
+ */
+
+import type { AssistantStatus } from './assistant';
+
+export type Id = number;
+/** RFC 3339 UTC timestamp. */
+export type Timestamp = string;
+/** `YYYY-MM-DD`. */
+export type DateString = string;
+
+export type Role = 'owner' | 'member' | 'viewer';
+export type Priority = 'urgent' | 'high' | 'medium' | 'low';
+export type StatusCategory = 'backlog' | 'ready' | 'active' | 'done';
+
+export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
+export const STATUS_CATEGORIES: readonly StatusCategory[] = ['backlog', 'ready', 'active', 'done'];
+export const ROLES: readonly Role[] = ['owner', 'member', 'viewer'];
+
+export interface User {
+	id: Id;
+	name: string;
+	email: string;
+	avatar_url: string | null;
+	/** Only on `/me`: may set up what holds for the whole instance (the assistant). */
+	admin?: boolean;
+}
+
+export interface Project {
+	id: Id;
+	key: string;
+	name: string;
+	description: string;
+	role: Role;
+	archived: boolean;
+	currency: string;
+	/** The day it is all for: the wedding, the move. */
+	target_date: DateString | null;
+	created_at: Timestamp;
+	open_task_count: number;
+	/** By name. Part of every `Project`, also in the list. */
+	members: Member[];
+	/** The caller watches every task of the project, new ones too (D-29). */
+	watching: boolean;
+}
+
+export interface Member {
+	user: User;
+	role: Role;
+}
+
+export interface Status {
+	id: Id;
+	project_id: Id;
+	name: string;
+	category: StatusCategory;
+	position: number;
+	color: string;
+}
+
+export interface Label {
+	id: Id;
+	project_id: Id;
+	name: string;
+	color: string;
+}
+
+export interface ProjectDetail extends Project {
+	statuses: Status[];
+	labels: Label[];
+}
+
+export interface TaskSummary {
+	id: Id;
+	ref: string;
+	project_id: Id;
+	number: number;
+	parent_id: Id | null;
+	title: string;
+	status_id: Id;
+	status_category: StatusCategory;
+	priority: Priority;
+	assignee: User | null;
+	label_ids: Id[];
+	/** The plan: when one intends to start. Editable. */
+	planned_start_date: DateString | null;
+	due_date: DateString | null;
+	/** Read-only: set by the server when the task enters an `active` status. */
+	started_at: Timestamp | null;
+	position: number;
+	subtask_count: number;
+	subtask_done_count: number;
+	blocked: boolean;
+	blocked_by_count: number;
+	blocks_count: number;
+	comment_count: number;
+	attachment_count: number;
+	open_decision_count: number;
+	commission_open_count: number;
+	shopping_open_count: number;
+	shopping_open_cents: number;
+	/** Who is on it or will come: the ordered commission with the next appointment. */
+	commissioned: CommissionedSummary | null;
+	created_at: Timestamp;
+	updated_at: Timestamp;
+	completed_at: Timestamp | null;
+}
+
+/** What a task's summary tells about a commission in state `commissioned`. */
+export interface CommissionedSummary {
+	title: string;
+	/** The name; `null` when nobody was entered. */
+	contractor: string | null;
+	appointment_start: DateString | null;
+	appointment_end: DateString | null;
+}
+
+/** A task in a project the caller cannot see: only its id and ref are known. */
+export interface RestrictedTask {
+	id: Id;
+	ref: string;
+	restricted: true;
+}
+
+export type TaskLink = TaskSummary | RestrictedTask;
+
+export function isRestricted(t: TaskLink): t is RestrictedTask {
+	return (t as RestrictedTask).restricted === true;
+}
+
+export interface Task extends TaskSummary {
+	description: string;
+	created_by: User;
+	parent: TaskSummary | null;
+	subtasks: TaskSummary[];
+	blocked_by: TaskLink[];
+	blocks: TaskLink[];
+	attachments: Attachment[];
+	/** Whether the caller watches the task, and why; everybody who does (D-29). */
+	watching: boolean;
+	watch_reason: WatchReason | null;
+	watchers: User[];
+}
+
+/** Why somebody watches a task: they chose to, were involved, or watch the whole project. */
+export type WatchReason = 'manual' | 'created' | 'assigned' | 'commented' | 'mentioned' | 'project';
+
+export interface WatchState {
+	watching: boolean;
+	reason?: WatchReason | null;
+}
+
+export interface Comment {
+	id: Id;
+	task_id: Id;
+	author: User;
+	body: string;
+	created_at: Timestamp;
+	updated_at: Timestamp;
+	edited: boolean;
+}
+
+export type ActivityKind =
+	| 'task_created'
+	| 'title_changed'
+	| 'description_changed'
+	| 'status_changed'
+	| 'priority_changed'
+	| 'assignee_changed'
+	| 'planned_start_changed'
+	| 'due_date_changed'
+	| 'label_added'
+	| 'label_removed'
+	| 'parent_changed'
+	| 'dependency_added'
+	| 'dependency_removed'
+	| 'subtask_added'
+	| 'attachment_added'
+	| 'attachment_removed'
+	| 'comment_added'
+	| 'shopping_item_added'
+	| 'shopping_item_changed'
+	| 'shopping_item_removed'
+	| 'decision_added'
+	| 'decision_decided'
+	| 'decision_reopened'
+	| 'decision_removed'
+	| 'commission_added'
+	| 'commission_changed'
+	| 'commission_moved'
+	| 'commission_removed';
+
+export interface ActivityData {
+	from?: string | null;
+	to?: string | null;
+	name?: string;
+	question?: string;
+	changes?: { field: string; from: string | null; to: string | null }[];
+	[key: string]: unknown;
+}
+
+export interface Activity {
+	id: Id;
+	task_id: Id;
+	actor: User;
+	kind: ActivityKind;
+	/**
+	 * Human-readable values (names, refs) that render without lookups: mostly `from` / `to`,
+	 * per kind also `name`, `question` or `changes` (see *Objects* in docs/api.md).
+	 */
+	data: ActivityData;
+	created_at: Timestamp;
+}
+
+export interface Attachment {
+	id: Id;
+	task_id: Id | null;
+	filename: string;
+	content_type: string;
+	size: number;
+	url: string;
+	is_image: boolean;
+	uploader: User;
+	created_at: Timestamp;
+}
+
+export type ShoppingState = 'open' | 'ordered' | 'bought';
+export const SHOPPING_STATES: readonly ShoppingState[] = ['open', 'ordered', 'bought'];
+
+export interface ShoppingItem {
+	id: Id;
+	task_id: Id;
+	name: string;
+	url: string | null;
+	vendor: string | null;
+	quantity: number;
+	unit_price_cents: number | null;
+	total_cents: number | null;
+	state: ShoppingState;
+	note: string | null;
+	position: number;
+	created_by: User;
+	created_at: Timestamp;
+	updated_at: Timestamp;
+	bought_at: Timestamp | null;
+}
+
+export interface ShoppingGroup {
+	task: TaskSummary;
+	parent: TaskSummary | null;
+	effective_priority: Priority;
+	/** The task is actionable or in progress per the todo rules. */
+	next: boolean;
+	items: ShoppingItem[];
+	open_cents: number;
+}
+
+export interface ShoppingOverview {
+	currency: string;
+	totals: {
+		open_cents: number;
+		ordered_cents: number;
+		bought_cents: number;
+		open_unpriced_count: number;
+		next_cents: number;
+	};
+	groups: ShoppingGroup[];
+}
+
+export type DecisionState = 'open' | 'decided';
+
+export interface DecisionOption {
+	id: Id;
+	title: string;
+	description: string | null;
+	/** What the option costs, in the project's currency. `null`: not known, which is not "free". */
+	price_cents: number | null;
+	position: number;
+}
+
+export interface Decision {
+	id: Id;
+	task_id: Id;
+	question: string;
+	context: string | null;
+	state: DecisionState;
+	options: DecisionOption[];
+	chosen_option_id: Id | null;
+	rationale: string | null;
+	decided_by: User | null;
+	decided_at: Timestamp | null;
+	created_by: User;
+	created_at: Timestamp;
+	updated_at: Timestamp;
+}
+
+export interface ProjectDecision {
+	decision: Decision;
+	task: TaskSummary;
+	effective_priority: Priority;
+}
+
+/**
+ * Anyone hired or booked: a tradesperson, a caterer, a venue, a band; shared by the whole
+ * instance. The UI calls them "Dienstleister" / "Service providers" (D-20).
+ */
+export interface Contractor {
+	id: Id;
+	name: string;
+	/** Free text: the kind of service (electrician, caterer, venue …). */
+	trade: string | null;
+	contact_person: string | null;
+	phone: string | null;
+	email: string | null;
+	website: string | null;
+	address: string | null;
+	note: string | null;
+	created_at: Timestamp;
+}
+
+export type CommissionState =
+	'planned' | 'requested' | 'quoted' | 'commissioned' | 'done' | 'rejected';
+export const COMMISSION_STATES: readonly CommissionState[] = [
+	'planned',
+	'requested',
+	'quoted',
+	'commissioned',
+	'done',
+	'rejected'
+];
+
+/** Money paid for a commission: a deposit, a part or all of it. */
+export interface Payment {
+	id: Id;
+	/** 0 says "settled" while the price is not known. */
+	amount_cents: number;
+	date: DateString;
+	note: string | null;
+	created_at: Timestamp;
+}
+
+export interface Commission {
+	id: Id;
+	task_id: Id;
+	/** `null` while nobody is found yet. */
+	contractor: Contractor | null;
+	/** Mostly empty: it is about getting its task done. Tells different jobs on one task apart. */
+	title: string;
+	state: CommissionState;
+	/** When it was created or its state last changed. */
+	state_since: Timestamp;
+	/** Requested, and no answer for so long that it is time to ask again. */
+	quote_overdue: boolean;
+	quote_cents: number | null;
+	final_cents: number | null;
+	/** By date. */
+	payments: Payment[];
+	/** The sum of the payments. */
+	paid_cents: number;
+	/** Still to be paid: 0 unless commissioned or done, `null` while the price is not known. */
+	open_cents: number | null;
+	/** Commissioned or done, and the payments cover the price. */
+	paid: boolean;
+	/** Only in the answer to `paid: true`: the payment that was added for it. */
+	added_payment_id?: Id;
+	appointment_start: DateString | null;
+	appointment_end: DateString | null;
+	note: string | null;
+	position: number;
+	created_by: User;
+	created_at: Timestamp;
+	updated_at: Timestamp;
+}
+
+export type CommissionAction =
+	'find' | 'wait_for_quote' | 'decide' | 'wait_for_appointment' | 'confirm_done' | 'pay';
+
+export interface CommissionOverview {
+	currency: string;
+	totals: {
+		quoted_cents: number;
+		commissioned_cents: number;
+		done_unpaid_cents: number;
+		paid_cents: number;
+	};
+	next_actions: {
+		action: CommissionAction;
+		commission: Commission;
+		task: TaskSummary;
+		effective_priority: Priority;
+	}[];
+	appointments: { commission: Commission; task: TaskSummary }[];
+	groups: { task: TaskSummary; parent: TaskSummary | null; commissions: Commission[] }[];
+}
+
+/** Where a contractor was commissioned before; amounts are in the currency of the task's project. */
+export interface ContractorCommission {
+	commission: Commission;
+	task: TaskSummary;
+}
+
+/** The project's money at a glance, from shopping lists and commissions. */
+export interface ProjectCosts {
+	currency: string;
+	materials: { open_cents: number; ordered_cents: number; bought_cents: number };
+	contractors: {
+		quoted_cents: number;
+		commissioned_cents: number;
+		done_unpaid_cents: number;
+		paid_cents: number;
+	};
+	/** bought + paid */
+	spent_cents: number;
+	/** ordered + commissioned + done unpaid */
+	committed_cents: number;
+	/** open + quoted */
+	planned_cents: number;
+}
+
+export type NotificationKind = 'assigned' | 'commented' | 'unblocked' | 'mentioned' | 'changed';
+export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
+	'assigned',
+	'mentioned',
+	'commented',
+	'unblocked',
+	'changed'
+];
+
+export interface Notification {
+	id: Id;
+	kind: NotificationKind;
+	task: TaskSummary;
+	actor: User | null;
+	/** The entry of the task's history it is about; always there for `changed`. */
+	activity?: Pick<Activity, 'kind' | 'data'> | null;
+	read: boolean;
+	created_at: Timestamp;
+}
+
+export type DigestInterval = 'off' | 'daily' | 'weekly';
+export const EMAIL_DELAYS = [0, 15, 60, 240] as const;
+
+/** The signed-in user's own settings (D-29). */
+export interface UserSettings {
+	/** Language of the e-mails. */
+	locale: 'de' | 'en';
+	/** IANA name. */
+	timezone: string;
+	/** False while language or time zone are the server's defaults: tell it the browser's. */
+	initialized: boolean;
+	email: string;
+	email_enabled: boolean;
+	email_kinds: Record<NotificationKind, boolean>;
+	/** How long notifications are collected for one mail. */
+	email_delay_minutes: number;
+	digest: DigestInterval;
+	/** `HH:MM` in `timezone`. */
+	digest_time: string;
+	/** 1 = Monday … 7 = Sunday; for `weekly`. */
+	digest_weekday: number;
+	/** False when the server cannot send e-mail. */
+	mail_available: boolean;
+}
+
+/** The summary as it would be sent now. */
+export interface SummaryPreview {
+	/** Nothing to report: no mail would be sent. */
+	empty: boolean;
+	subject: string;
+	text: string;
+	html: string;
+}
+
+export type UserSettingsUpdate = Partial<
+	Omit<UserSettings, 'email' | 'mail_available' | 'email_kinds' | 'initialized'>
+> & { email_kinds?: Partial<Record<NotificationKind, boolean>> };
+
+export interface NotificationList {
+	items: Notification[];
+	unread_count: number;
+}
+
+export interface TodoNext {
+	task: TaskSummary;
+	effective_priority: Priority;
+	/** The task whose priority was inherited, if higher than the own one. */
+	boosted_by: TaskLink | null;
+	unblocks_count: number;
+	parent: TaskSummary | null;
+	/** What the user has to do about a booking of the task, `null` for nothing. */
+	commission_action: { action: CommissionAction; commission: Commission } | null;
+}
+
+/** The task waits for somebody else: who is booked for it, or who was asked for a quote. */
+export interface TodoWaiting {
+	task: TaskSummary;
+	effective_priority: Priority;
+	unblocks_count: number;
+	parent: TaskSummary | null;
+	/** The booking it waits for, the one of `task.commissioned`; with nobody booked the quote requested first. */
+	commission: Commission;
+	/** How many requested quotes it waits for. */
+	requested_count: number;
+}
+
+export interface TodoBlocked {
+	task: TaskSummary;
+	effective_priority: Priority;
+	waiting_for: TaskLink[];
+	parent: TaskSummary | null;
+}
+
+export interface Todo {
+	next: TodoNext[];
+	/** By appointment, those without one after them, then those that only wait for quotes. */
+	waiting_for_provider: TodoWaiting[];
+	blocked: TodoBlocked[];
+}
+
+/** `from` blocks `to`. */
+export interface DependencyEdge {
+	from: Id;
+	to: Id;
+}
+
+export interface Graph {
+	nodes: TaskLink[];
+	edges: DependencyEdge[];
+}
+
+export interface Timeline {
+	tasks: TaskSummary[];
+	edges: DependencyEdge[];
+}
+
+export interface AuthConfig {
+	dev_auth: boolean;
+	oidc: boolean;
+	/** The people of the demo data, to sign in as with one click; only with the dev login. */
+	demo_users?: { name: string; email: string }[];
+	/** Where the source of this version is (`BEE_SOURCE_URL`); absent when not configured. */
+	source_url?: string;
+}
+
+// ── request payloads ────────────────────────────────────────────────────────
+
+export interface ProjectCreate {
+	key: string;
+	name: string;
+	description?: string;
+	currency?: string;
+	target_date?: DateString | null;
+	/** Language of the default columns' names; English if absent. */
+	locale?: 'de' | 'en';
+}
+export interface ProjectUpdate {
+	name?: string;
+	description?: string;
+	archived?: boolean;
+	currency?: string;
+	target_date?: DateString | null;
+}
+export interface StatusCreate {
+	name: string;
+	category: StatusCategory;
+	color?: string;
+}
+export type StatusUpdate = Partial<StatusCreate>;
+export interface LabelCreate {
+	name: string;
+	color: string;
+}
+export type LabelUpdate = Partial<LabelCreate>;
+
+export interface TaskCreate {
+	title: string;
+	description?: string;
+	status_id?: Id;
+	priority?: Priority;
+	assignee_id?: Id | null;
+	planned_start_date?: DateString | null;
+	due_date?: DateString | null;
+	label_ids?: Id[];
+	parent_id?: Id | null;
+	/** The task of the same column (or parent) it goes in front of; else it goes to the end. */
+	before_task_id?: Id | null;
+}
+/** Partial: only present keys change, `null` clears. */
+export type TaskUpdate = Partial<Omit<TaskCreate, 'before_task_id'>>;
+
+export interface TaskMove {
+	/** Optional only for subtasks (ordering inside the parent). */
+	status_id?: Id;
+	before_task_id: Id | null;
+}
+
+export interface ShoppingItemCreate {
+	name: string;
+	url?: string | null;
+	vendor?: string | null;
+	quantity?: number;
+	unit_price_cents?: number | null;
+	note?: string | null;
+	state?: ShoppingState;
+}
+export type ShoppingItemUpdate = Partial<ShoppingItemCreate>;
+
+export interface DecisionOptionInput {
+	title: string;
+	description?: string | null;
+	price_cents?: number | null;
+}
+export interface DecisionCreate {
+	question: string;
+	context?: string | null;
+	options?: DecisionOptionInput[];
+}
+export interface DecisionUpdate {
+	question?: string;
+	context?: string | null;
+}
+
+export interface ContractorCreate {
+	name: string;
+	trade?: string | null;
+	contact_person?: string | null;
+	phone?: string | null;
+	email?: string | null;
+	website?: string | null;
+	address?: string | null;
+	note?: string | null;
+}
+export type ContractorUpdate = Partial<ContractorCreate>;
+
+export interface CommissionCreate {
+	/** Without one it stands for its task. */
+	title?: string | null;
+	contractor_id?: Id | null;
+	state?: CommissionState;
+	quote_cents?: number | null;
+	final_cents?: number | null;
+	paid?: boolean;
+	appointment_start?: DateString | null;
+	appointment_end?: DateString | null;
+	note?: string | null;
+}
+export type CommissionUpdate = Partial<CommissionCreate> & {
+	/** Moves it to another task of the same project. */
+	task_id?: Id;
+};
+
+export interface PaymentCreate {
+	amount_cents: number;
+	/** Today by default. */
+	date?: DateString;
+	note?: string | null;
+}
+export type PaymentUpdate = Partial<PaymentCreate>;
+
+// ── wiki ────────────────────────────────────────────────────────────────────
+
+/** A page in the tree. `path` is its slug path ("haus/heizung") and changes with the title. */
+export interface WikiNode {
+	path: string;
+	title: string;
+	children: WikiNode[];
+	updated_at: Timestamp;
+}
+export interface WikiPageRef {
+	path: string;
+	title: string;
+}
+export interface WikiPage extends WikiPageRef {
+	/** Markdown without the title. */
+	body: string;
+	/** The last change of this page: the `base_revision` of an edit that starts from here. */
+	revision: string;
+	updated_at: Timestamp;
+	updated_by: User | null;
+	breadcrumbs: WikiPageRef[];
+	backlinks: WikiPageRef[];
+}
+/** The answer to a save: `merged` when it contains changes others made meanwhile. */
+export interface WikiSaved extends WikiPage {
+	merged: boolean;
+}
+/** The body of the 409 to a save (`ApiError.body`); `current` is null when the page was deleted. */
+export interface WikiConflict {
+	current: WikiPage | null;
+}
+export type WikiChange = 'added' | 'changed' | 'moved' | 'deleted';
+export interface WikiRevision {
+	revision: string;
+	message: string;
+	/** The message was generated, in English: show a text made from `change` and `title` instead. */
+	automatic: boolean;
+	author: User | null;
+	author_name: string;
+	created_at: Timestamp;
+}
+export interface WikiPageRevision extends WikiRevision {
+	path: string;
+	title: string;
+	change: WikiChange;
+}
+export interface WikiDiff {
+	from: WikiRevision | null;
+	to: WikiRevision;
+	old_title: string;
+	new_title: string;
+	old: string;
+	new: string;
+}
+export interface WikiRecentChange {
+	revision: WikiRevision;
+	pages: (WikiPageRef & { old_path: string | null; change: WikiChange })[];
+}
+export interface WikiHit extends WikiPageRef {
+	/** Plain text; matches are between U+0002 and U+0003. */
+	snippet: string;
+}
+export interface WikiMedia {
+	url: string;
+	filename: string;
+	content_type: string;
+	size: number;
+	is_image: boolean;
+}
+export interface WikiMirror {
+	enabled: boolean;
+	remote: string | null;
+	last_push_at: Timestamp | null;
+	last_error: string | null;
+	pending: boolean;
+}
+export interface WikiPageCreate {
+	/** "" for the top level. */
+	parent_path: string;
+	title: string;
+	body?: string;
+}
+export interface WikiPageUpdate {
+	title?: string;
+	body?: string;
+	base_revision: string;
+	message?: string;
+}
+
+// ── live events (SSE) ───────────────────────────────────────────────────────
+
+interface EventBase {
+	project_id: Id;
+	actor_id: Id | null;
+}
+
+export interface LiveEvents {
+	'task.created': EventBase & { task: TaskSummary };
+	'task.updated': EventBase & { task: TaskSummary };
+	'task.deleted': EventBase & { task_id: Id; parent_id: Id | null };
+	'task.detail_changed': EventBase & { task_id: Id };
+	'project.updated': EventBase;
+	'project.deleted': EventBase;
+	'notification.created': Partial<EventBase> & { notification: Notification };
+	/** Read in one of the person's own sessions, perhaps this one. */
+	'notification.read': { actor_id: Id; ids: Id[] };
+	/** A user changed their picture; goes to everybody. */
+	'user.updated': { actor_id: Id; user: User };
+	'wiki.updated': {
+		path: string;
+		old_path: string | null;
+		revision: string;
+		deleted: boolean;
+		actor_id: Id | null;
+	};
+	'wiki.tree_changed': { actor_id: Id | null };
+	/** An admin changed whether the assistant is there, or what it may do; goes to everybody. */
+	'assistant.status': AssistantStatus;
+}
+
+export type LiveEventType = keyof LiveEvents;
+
+export const LIVE_EVENT_TYPES: readonly LiveEventType[] = [
+	'task.created',
+	'task.updated',
+	'task.deleted',
+	'task.detail_changed',
+	'project.updated',
+	'project.deleted',
+	'notification.created',
+	'notification.read',
+	'user.updated',
+	'wiki.updated',
+	'wiki.tree_changed',
+	'assistant.status'
+];

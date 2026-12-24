@@ -1,0 +1,208 @@
+/**
+ * The caller's projects (active ones) and the project that is open.
+ *
+ *   projects.list / projects.byKey('BEE')
+ *   currentProject.project / .statuses / .labels / .members / .canEdit / .isOwner
+ *
+ * Both are kept fresh by live events (see live.svelte.ts); after a change of your own, call
+ * `projects.upsert(p)` or `currentProject.refresh()`.
+ */
+import { api, type Id, type Label, type Member, type Project, type ProjectDetail } from '$lib/api';
+import type { Status, User } from '$lib/api';
+import { isApiError } from '$lib/api/http';
+
+let list = $state<Project[]>([]);
+let loaded = $state(false);
+let loading = $state(false);
+let listError = $state<unknown>(null);
+let pendingList: Promise<void> | null = null;
+
+function sort(items: Project[]): Project[] {
+	return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const projects = {
+	/** Active projects, by name. */
+	get list(): readonly Project[] {
+		return list;
+	},
+	get loaded(): boolean {
+		return loaded;
+	},
+	get loading(): boolean {
+		return loading;
+	},
+	get error(): unknown {
+		return listError;
+	},
+	byKey(key: string): Project | undefined {
+		const k = key.toUpperCase();
+		return list.find((p) => p.key === k);
+	},
+	byId(id: Id): Project | undefined {
+		return list.find((p) => p.id === id);
+	},
+	load(force = false): Promise<void> {
+		if (pendingList && !force) return pendingList;
+		loading = true;
+		const p = api.projects
+			.list()
+			.then((items) => {
+				list = sort(items.filter((x) => !x.archived));
+				loaded = true;
+				listError = null;
+			})
+			.catch((e) => {
+				listError = e;
+				pendingList = null;
+			})
+			.finally(() => {
+				loading = false;
+			});
+		pendingList = p;
+		return p;
+	},
+	/** Insert or replace a project (after create or update). Archived ones leave the list. */
+	upsert(p: Project) {
+		const rest = list.filter((x) => x.id !== p.id);
+		list = sort(p.archived ? rest : [...rest, p]);
+		if (detail && detail.id === p.id) detail = { ...detail, ...p };
+	},
+	remove(id: Id) {
+		list = list.filter((x) => x.id !== id);
+	},
+	reset() {
+		list = [];
+		loaded = false;
+		pendingList = null;
+	}
+};
+
+let detail = $state<ProjectDetail | null>(null);
+let detailKey = $state<string | null>(null);
+let detailLoading = $state(false);
+let detailError = $state<unknown>(null);
+let notFound = $state(false);
+let seq = 0;
+
+async function resolveId(key: string): Promise<Id | null> {
+	await projects.load();
+	const active = projects.byKey(key);
+	if (active) return active.id;
+	// Not among the active ones: it may be archived.
+	const archived = await api.projects.list({ archived: true });
+	return archived.find((p) => p.key === key.toUpperCase())?.id ?? null;
+}
+
+export const currentProject = {
+	/** The open project with statuses, labels and members; `null` while loading or outside a project. */
+	get project(): ProjectDetail | null {
+		return detail;
+	},
+	/** The key in the URL, set before the project has loaded. */
+	get key(): string | null {
+		return detailKey;
+	},
+	get id(): Id | null {
+		return detail?.id ?? null;
+	},
+	/** By position: the board's columns. */
+	get statuses(): readonly Status[] {
+		return detail?.statuses ?? [];
+	},
+	get labels(): readonly Label[] {
+		return detail?.labels ?? [];
+	},
+	get members(): readonly Member[] {
+		return detail?.members ?? [];
+	},
+	/** The members as plain users (assignee pickers, mentions). */
+	get users(): User[] {
+		return (detail?.members ?? []).map((m) => m.user);
+	},
+	get currency(): string {
+		return detail?.currency ?? 'EUR';
+	},
+	get loading(): boolean {
+		return detailLoading;
+	},
+	get error(): unknown {
+		return detailError;
+	},
+	get notFound(): boolean {
+		return notFound;
+	},
+	/** Owner or member: may change tasks. */
+	get canEdit(): boolean {
+		return detail !== null && detail.role !== 'viewer';
+	},
+	get isOwner(): boolean {
+		return detail?.role === 'owner';
+	},
+	status(id: Id): Status | undefined {
+		return detail?.statuses.find((s) => s.id === id);
+	},
+	label(id: Id): Label | undefined {
+		return detail?.labels.find((l) => l.id === id);
+	},
+	member(userId: Id): Member | undefined {
+		return detail?.members.find((m) => m.user.id === userId);
+	},
+	/** Open the project with this key (called by the project layout). */
+	async load(key: string): Promise<void> {
+		const k = key.toUpperCase();
+		const mine = ++seq;
+		if (detailKey !== k) detail = null;
+		detailKey = k;
+		detailLoading = true;
+		detailError = null;
+		notFound = false;
+		try {
+			const id = await resolveId(k);
+			if (mine !== seq) return;
+			if (id === null) {
+				notFound = true;
+				return;
+			}
+			const d = await api.projects.get(id);
+			if (mine !== seq) return;
+			d.statuses.sort((a, b) => a.position - b.position);
+			detail = d;
+		} catch (e) {
+			if (mine !== seq) return;
+			if (isApiError(e, 'not_found')) notFound = true;
+			else detailError = e;
+		} finally {
+			if (mine === seq) detailLoading = false;
+		}
+	},
+	/** Fetch the open project again (after changing statuses, labels, members or settings). */
+	async refresh(): Promise<void> {
+		if (!detail) return;
+		const id = detail.id;
+		try {
+			const d = await api.projects.get(id);
+			if (detail?.id !== id) return;
+			d.statuses.sort((a, b) => a.position - b.position);
+			detail = d;
+		} catch (e) {
+			if (isApiError(e, 'not_found') && detail?.id === id) {
+				detail = null;
+				notFound = true;
+			}
+		}
+	},
+	/** Replace parts of the open project locally (optimistic updates in the settings). */
+	patch(part: Partial<ProjectDetail>) {
+		if (detail) detail = { ...detail, ...part };
+	},
+	/** Leave the project (called when navigating away from /p/…). */
+	clear() {
+		seq++;
+		detail = null;
+		detailKey = null;
+		detailLoading = false;
+		detailError = null;
+		notFound = false;
+	}
+};
