@@ -23,7 +23,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   assignees (shown with their pictures; a project can limit it to one person per task), labels, planned start and
   due date. The actual start is recorded when a task goes to in progress.
 - Subtasks are full tasks, one level deep. Where a subtask stands alone (lists, search, notifications) it is shown as
-  "Parent: Subtask".
+  "Parent: Subtask". A task with subtasks takes its status from them: done when all are done, in progress as soon as
+  one has begun.
 - Dependencies ("blocked by"), also across projects; cycles are refused.
 - Comments and an activity log. File attachments.
 - Decisions: a question with options on a task, decided later, with the rationale kept.
@@ -45,8 +46,9 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 **Views**
 - Board: Kanban with status columns, drag and drop, filters (assignee, label, priority, text).
   Default columns Idea, To be refined, Ready, In Progress, Done; adjustable per project, each with
-  a category (backlog, ready, active, done). A card lists its subtasks with their status, changeable right there;
-  a switch shows them as cards of their own instead, or hides them. New tasks are added at the top of a
+  a category (backlog, ready, active, done). Subtasks are cards of their own, named "Task: Subtask", in the
+  column of their status, and stand in for their task's card; a switch shows the task's card instead, with its
+  subtasks listed on it (their status changeable right there) or only counted. New tasks are added at the top of a
   column; cards move by drag and drop or with the keyboard.
 - Todo view per project: what to do next, ranked by priority and dependencies (rules in api.md),
   with a "mine" filter; blocked tasks listed below with what they wait for, and work that only waits for a

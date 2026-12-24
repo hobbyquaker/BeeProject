@@ -2,7 +2,8 @@
 	/**
 	 * The Kanban board of the open project: one column per status, cards that can be dragged
 	 * (mouse, finger, keyboard), filters kept in the URL, and live updates from the task cache.
-	 * Subtasks show in a list on their task's card, as cards of their own, or not at all.
+	 * Subtasks show as cards of their own (instead of their task's card), in a list on their task's
+	 * card, or not at all.
 	 */
 	import { Plus } from '@lucide/svelte';
 	import { tick, untrack } from 'svelte';
@@ -28,7 +29,7 @@
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { toast } from '$lib/stores/toasts.svelte';
 	import { errorMessage } from '$lib/utils/errors';
-	import { tickTarget } from '../task/status';
+	import { followsSubtasks, newSubtaskStatus, tickTarget } from '../task/status';
 	import { changeStatus as setStatus, createBefore } from './actions';
 	import { forgetBlockers } from './blockers';
 	import BoardColumn from './BoardColumn.svelte';
@@ -37,6 +38,7 @@
 	import { createDrag, type Moving, type Place } from './drag.svelte';
 	import {
 		activeCount,
+		assigneesOf,
 		hasText,
 		matchesFilters,
 		NO_FILTERS,
@@ -108,11 +110,11 @@
 	const subtasks = $derived(
 		(last.subtasks = groupSubtasks(statuses, all, mover.overrides, last.subtasks))
 	);
+	const parentOf = (task: TaskSummary) =>
+		task.parent_id === null ? undefined : tasks.get(task.parent_id);
 	const NONE: readonly TaskSummary[] = [];
 	/** Every card there is, before filtering. */
-	const cards = $derived(
-		own ? withSubtasks(columns, subtasks) : { columns, loose: new Set<Id>() as ReadonlySet<Id> }
-	);
+	const cards = $derived(own ? withSubtasks(columns, subtasks) : columns);
 	const accents = $derived(own ? familyColors(subtasks) : new Map<Id, string>());
 
 	// ── filters (kept in the URL) ───────────────────────────────────────────
@@ -170,13 +172,13 @@
 				meId,
 				// With cards of their own, every card speaks for itself.
 				subtasks: own ? undefined : subtasks.get(x.id),
-				parent: x.parent_id === null ? undefined : tasks.get(x.parent_id)
+				parent: parentOf(x)
 			});
 	});
 	const visible = $derived.by(() => {
-		if (!filtering) return cards.columns;
+		if (!filtering) return cards;
 		const out = new Map<Id, TaskSummary[]>();
-		for (const [id, list] of cards.columns) out.set(id, list.filter(passes));
+		for (const [id, list] of cards) out.set(id, list.filter(passes));
 		return out;
 	});
 	/** The visible cards of tasks: what a task can be dropped between. */
@@ -190,10 +192,10 @@
 			);
 		return out;
 	});
-	const cardCount = $derived(topLevelCount + (own ? subtaskCount : 0));
+	const cardCount = $derived([...cards.values()].reduce((n, l) => n + l.length, 0));
 	const visibleCount = $derived([...visible.values()].reduce((n, l) => n + l.length, 0));
 	const hasUnassigned = $derived(
-		all.some((x) => (own || x.parent_id === null) && x.assignees.length === 0)
+		[...cards.values()].some((l) => l.some((x) => assigneesOf(x, parentOf(x)).length === 0))
 	);
 
 	// ── moving cards ────────────────────────────────────────────────────────
@@ -220,7 +222,7 @@
 		};
 	}
 	function find(id: Id): TaskSummary | null {
-		for (const list of cards.columns.values()) {
+		for (const list of cards.values()) {
 			const hit = list.find((x) => x.id === id);
 			if (hit) return hit;
 		}
@@ -233,6 +235,9 @@
 		const column = columns.get(statusId);
 		if (!column) return;
 		const rest = column.filter((x) => x.id !== task.id);
+		// Back where it was among what is on screen: what is not on screen does not matter.
+		if (respectFilters && visibleTops.get(statusId)?.findIndex((x) => x.id === task.id) === index)
+			return;
 		const seen = respectFilters
 			? (visibleTops.get(statusId) ?? []).filter((x) => x.id !== task.id)
 			: rest;
@@ -249,7 +254,8 @@
 		changeStatus(task, status.id);
 	}
 
-	function describe(e: 'pickup' | 'move' | 'drop' | 'cancel', mv: Moving) {
+	function describe(e: 'pickup' | 'move' | 'refused' | 'drop' | 'cancel', mv: Moving) {
+		if (e === 'refused') return void (announcement = m('board.statusFollows'));
 		const task = find(mv.id);
 		if (!task) return;
 		const at = {
@@ -274,6 +280,10 @@
 		enabled: () => canEdit,
 		locate,
 		snaps: isSubtask,
+		fixed(id) {
+			const task = tasks.get(id);
+			return !!task && followsSubtasks(task);
+		},
 		columns: () => statuses.map((s) => s.id),
 		size: sizeWithout,
 		commit(id, to) {
@@ -284,6 +294,8 @@
 		},
 		onEvent(e, mv) {
 			describe(e, mv);
+			if (e === 'drop' && mv.mode === 'pointer' && mv.refused)
+				toast.info(t('error.status_from_subtasks'));
 			if (mv.mode !== 'keyboard') return;
 			// Keep the picked-up card in view, and the focus on it when it lands in another column.
 			void tick().then(() => {
@@ -309,7 +321,7 @@
 			status_id: statusId,
 			position: movingTask.position
 		});
-		const list = withSubtasks(columns, groupSubtasks(statuses, all, there)).columns.get(statusId);
+		const list = withSubtasks(columns, groupSubtasks(statuses, all, there)).get(statusId);
 		return {
 			task: movingTask,
 			statusId,
@@ -337,14 +349,34 @@
 		return mv ? `${s}#${mv.task.id}@${mv.statusId}:${mv.index}${mv.slot === false ? '-' : ''}` : s;
 	});
 	let before: Rects | null = null;
+	/** Where the focus is on a card, and whether it shows: a card that changes its column is built anew. */
+	let held: { card: string; row?: string; shown: boolean } | null = null;
 	$effect.pre(() => {
 		void layout;
 		before = root ? measure(root) : null;
+		const el = document.activeElement;
+		const card = el && root?.contains(el) && el.closest<HTMLElement>('[data-card-id]');
+		held = card
+			? {
+					card: card.dataset.cardId!,
+					row: el.closest<HTMLElement>('[data-row]')?.dataset.row,
+					shown: el.matches(':focus-visible')
+				}
+			: null;
 	});
 	$effect(() => {
 		void layout;
 		if (root && before) play(root, before);
 		before = null;
+		// Ticking a subtask off can take its task, with the list on it, to another column.
+		if (held && document.activeElement === document.body) {
+			const card = root?.querySelector<HTMLElement>(`[data-card-id="${held.card}"]`);
+			const row =
+				held.row && card?.querySelector<HTMLElement>(`[data-row="${held.row}"] [data-stop]`);
+			(row || card?.querySelector<HTMLElement>('a'))?.focus({ preventScroll: true });
+			if (held.shown) card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		}
+		held = null;
 	});
 
 	// ── opening, focus and keys ─────────────────────────────────────────────
@@ -362,6 +394,7 @@
 	let menuFor = $state<Id | null>(null);
 	let subtaskMenu = $state<Id | null>(null);
 	let addingIn = $state<Id | null>(null);
+	let addingTo = $state.raw<TaskSummary | null>(null);
 	let pending = $state<PendingCard[]>([]);
 	let pendingKey = 0;
 
@@ -458,7 +491,7 @@
 			case 'N':
 				if (!canEdit) return;
 				e.preventDefault();
-				addingIn = task.status_id;
+				addTo(task.status_id);
 				return;
 		}
 	}
@@ -488,10 +521,29 @@
 	let sending: Promise<unknown> = Promise.resolve();
 	$effect(() => {
 		void addingIn;
+		void addingTo;
 		untrack(() => (run = { last: null }));
 	});
 
-	function send(statusId: Id, title: string, after: Id | null) {
+	function addTo(statusId: Id | null, parent: TaskSummary | null = null) {
+		addingIn = statusId;
+		addingTo = parent;
+	}
+	function addSubtask(task: TaskSummary) {
+		const parent = task.parent_id === null ? task : tasks.get(task.parent_id);
+		if (!parent) return;
+		openedFromMenu = true; // the focus goes into the field, not back to the card
+		menuFor = null;
+		// Once the menu is gone, or it would take the focus out of the field again.
+		void tick().then(() =>
+			requestAnimationFrame(() => addTo(newSubtaskStatus(parent, statuses) ?? null, parent))
+		);
+	}
+
+	function send(statusId: Id, title: string, after: Id | null, parentId: Id | null) {
+		// A subtask goes to the end of its task's list.
+		if (parentId !== null)
+			return api.tasks.create(projectId, { title, status_id: statusId, parent_id: parentId });
 		const column = columns.get(statusId) ?? [];
 		const next = column[column.findIndex((x) => x.id === after) + 1];
 		return createBefore(projectId, { title, status_id: statusId }, next?.id ?? null);
@@ -500,11 +552,12 @@
 	async function create(statusId: Id, title: string): Promise<boolean> {
 		const key = ++pendingKey;
 		const mine = run;
-		pending.push({ key, statusId, title, run: mine });
+		const parentId = addingTo?.id ?? null;
+		pending.push({ key, statusId, title, parentId, run: mine });
 		// One after another: each needs to know the one before it.
 		const before = sending;
 		const sent = before.then(async () => {
-			const task = await send(statusId, title, mine.last);
+			const task = await send(statusId, title, mine.last, parentId);
 			if (filtering) pinned.add(task.id);
 			tasks.setDetail(task);
 			mine.last = task.id;
@@ -543,7 +596,10 @@
 			return addingIn;
 		},
 		set addingIn(id) {
-			addingIn = id;
+			addTo(id);
+		},
+		get addingTo() {
+			return addingTo;
 		},
 		get pending() {
 			return pending;
@@ -555,11 +611,8 @@
 			return view;
 		},
 		subtasksOf: (id) => subtasks.get(id) ?? NONE,
-		parentOf: (task) => (task.parent_id === null ? undefined : tasks.get(task.parent_id)),
+		parentOf,
 		matchesText: (task) => needle !== '' && hasText(task, needle),
-		get loose() {
-			return cards.loose;
-		},
 		accent: (id) => accents.get(id) ?? 'var(--line-strong)',
 		get family() {
 			return family;
@@ -586,6 +639,7 @@
 			place(task, statusId, where === 'top' ? 0 : size, false);
 		},
 		pickUp,
+		addSubtask,
 		create,
 		focusCard
 	});
@@ -593,8 +647,9 @@
 	const count = $derived.by(() => {
 		if (!loaded || topLevelCount === 0) return null;
 		if (filtering) return m('board.countOf', { shown: visibleCount, count: cardCount });
-		const main = m('board.count', { count: topLevelCount });
-		return own ? `${main} · ${m('board.countSubtasks', { count: subtaskCount })}` : main;
+		return own
+			? m('board.countCards', { count: cardCount })
+			: m('board.count', { count: topLevelCount });
 	});
 
 	// Dependencies changed somewhere: what the "waiting" tooltips know may be stale.
@@ -669,7 +724,7 @@
 					/>
 				{/if}
 				{#if canEdit && statuses.length > 0}
-					<Button variant="primary" icon={Plus} onclick={() => (addingIn = statuses[0].id)}>
+					<Button variant="primary" icon={Plus} onclick={() => addTo(statuses[0].id)}>
 						{m('board.empty.action')}
 					</Button>
 				{/if}
@@ -700,7 +755,7 @@
 				<BoardColumn
 					{status}
 					cards={visible.get(status.id) ?? []}
-					total={cards.columns.get(status.id)?.length ?? 0}
+					total={cards.get(status.id)?.length ?? 0}
 					moved={movingCard}
 				/>
 			{/each}
@@ -712,7 +767,7 @@
 	<p id="bee-board-kbd-help" class="sr-only">{canEdit ? m('board.kbd.help') : ''}</p>
 	<p id="bee-board-rows-help" class="sr-only">{canEdit ? m('board.rows.help') : ''}</p>
 	<div class="sr-only" aria-live="assertive" aria-atomic="true">{announcement}</div>
-	{#if drag.moving && (drag.moving.mode === 'keyboard' || drag.moving.snap)}
+	{#if drag.moving && (drag.moving.mode === 'keyboard' || drag.moving.snap || drag.moving.refused)}
 		<div
 			class="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 pb-safe"
 			aria-hidden="true"
@@ -720,7 +775,9 @@
 			<span
 				class="animate-pop-in rounded-full bg-[oklch(0.25_0.02_60)] px-3.5 py-1.5 text-xs font-medium text-[oklch(0.97_0.01_85)] shadow-lg dark:bg-[oklch(0.32_0.012_70)]"
 			>
-				{#if !drag.moving.snap}
+				{#if drag.moving.refused}
+					{m('board.statusFollows')}
+				{:else if !drag.moving.snap}
 					{m('board.kbd.moving')}
 				{:else}
 					{m(drag.moving.mode === 'keyboard' ? 'board.kbd.movingSubtask' : 'board.drop.hint')}

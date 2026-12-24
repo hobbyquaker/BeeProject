@@ -14,6 +14,7 @@ export type ApiErrorCode =
 	| 'conflict'
 	| 'validation'
 	| 'one_assignee'
+	| 'status_from_subtasks'
 	| 'dependency_cycle'
 	| 'too_large'
 	| 'internal'

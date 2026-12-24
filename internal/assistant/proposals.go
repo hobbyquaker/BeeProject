@@ -452,7 +452,7 @@ func opSchema(wiki bool) map[string]any {
 		"parent":             str("create_task: the ref (or as-name) of the parent, to create a subtask; subtasks are one level deep"),
 		"title":              str("a task's title; a booking's title (optional)"),
 		"description":        str("a task's description, markdown: the whole text as it should be"),
-		"status":             str("a status of the task's project by its name (get_project lists them)"),
+		"status":             str("a status of the task's project by its name (get_project lists them); not for a task with subtasks, whose status follows from theirs. A new subtask needs none: it starts where its task stands"),
 		"done":               boolean("update_task: true moves the task to the project's done status (\"Als erledigt markieren\")"),
 		"priority":           enum("a task's priority", "urgent", "high", "medium", "low"),
 		"assignees":          strs("who does the task: members of the project by name, \"me\" for the person; the whole list as it should be, empty to clear. Some projects allow one person per task (get_project says so)"),

@@ -1,6 +1,19 @@
 /** Ticking a task off and on again (the panel, its subtasks, the board's cards). */
 import type { Id, Status, TaskSummary } from '$lib/api';
 
+/** A task with subtasks takes its status from them (the server does that): nobody can set it. */
+export const followsSubtasks = (task: Pick<TaskSummary, 'subtask_count'>): boolean =>
+	task.subtask_count > 0;
+
+/**
+ * Where a new subtask of this task starts: in the task's own status, so that the task stays where it
+ * is; under a done task it is ready. The server's default, for places that show it beforehand.
+ */
+export function newSubtaskStatus(parent: TaskSummary, statuses: readonly Status[]): Id | undefined {
+	if (parent.status_category !== 'done') return parent.status_id;
+	return (statuses.find((s) => s.category === 'ready') ?? statuses[0])?.id;
+}
+
 /** The status a task had before it was set to done in this tab. */
 const before = new Map<Id, Id>();
 

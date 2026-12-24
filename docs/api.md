@@ -75,8 +75,8 @@ docs/                  this contract
 
 - JSON, snake_case. Timestamps RFC 3339 UTC. Dates (`planned_start_date`, `due_date`) `YYYY-MM-DD`; a planned start after the due date is a `validation` error. IDs are integers.
 - Errors: `{"error": {"code": "not_found", "message": "…"}}` with a fitting HTTP status.
-  Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `validation` (with `fields: {name: message}`), `one_assignee` (with `fields`, see *Tasks*), `dependency_cycle`, `too_large`, `internal`.
-  Statuses: `validation` and `one_assignee` are 422, `conflict` and `dependency_cycle` 409, `too_large` 413; a wrong method on a known path is 405 with code `bad_request`.
+  Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `validation` (with `fields: {name: message}`), `one_assignee` and `status_from_subtasks` (with `fields`, see *Tasks*), `dependency_cycle`, `too_large`, `internal`.
+  Statuses: `validation`, `one_assignee` and `status_from_subtasks` are 422, `conflict` and `dependency_cycle` 409, `too_large` 413; a wrong method on a known path is 405 with code `bad_request`.
 - `PATCH` is partial: only keys that are present change. `null` clears nullable fields.
 - There are no quotas, and some lists and texts are bounded only by the size of a request; wiki uploads are held in memory. An instance is for people who trust each other: [deployment.md](deployment.md), *Known limits*.
 - Roles per project: `owner` (everything incl. settings, members, delete), `member` (all task work), `viewer` (read only). Non-members get 404 for the project and everything in it.
@@ -159,6 +159,7 @@ docs/                  this contract
 // data carries human-readable from/to values (names, refs), so the UI can render without lookups.
 // task_created: {"title"}; title_, status_, priority_, planned_start_, due_date_ and parent_changed: {"from", "to"}
 //   (status names, priority names, dates, parent refs; null for "none"); description_changed: {};
+//   status_changed carries "automatic": true where the status followed the subtasks (see Tasks); the actor is who changed those;
 //   assignee_changed: {"from": [name], "to": [name]}, everybody assigned before and after ([] for nobody);
 //   label_added/_removed: {"label": name}; subtask_added (on the parent): {"subtask": ref, "title"};
 //   dependency_added/_removed: {"blocked_by": ref} on the waiting task and {"blocks": ref} on the blocker (the ref only,
@@ -264,6 +265,8 @@ docs/                  this contract
 - `DELETE /statuses/{id}?move_to={status_id}` → 204. `move_to` is required while tasks use the status. At least one status per project must remain, and at least one of category `done` (409; also when a `PATCH` would change the last one).
   A missing or wrong `move_to` is a `validation` error on that field. Moved top-level tasks go to the end of the target column.
   Tasks whose status category changes this way, or by a `PATCH` of the status, follow the `started_at`/`completed_at` rules under *Tasks*.
+  Tasks with subtasks are not moved to `move_to`: they get the status that follows from their subtasks. All four calls can
+  change it, as the rule looks at the categories and the order of the columns; each task it moves gets a `task.updated`.
 
 ### Labels (member)
 - `POST /projects/{id}/labels` `{name, color}` → `Label` (201); names are unique per project (409)
@@ -273,13 +276,25 @@ docs/                  this contract
 ### Tasks
 - `GET /projects/{id}/tasks?include_subtasks=false&include_done=true` → `[TaskSummary]` (board data; top-level tasks unless `include_subtasks=true`)
 - `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
-  Default status: the first by position. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
+  Default status: the first by position; for a subtask see below. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
   Labels and status must be the project's (`validation` otherwise).
   **Assignees:** `assignee_ids` is the whole list, in order; `[]` or `null` is nobody. Whoever is new on it must be a member
   of the project (`validation` on `assignee_ids`); people who left the project stay on their tasks until they are taken off.
   In a project with `multiple_assignees: false` nobody can be added to a list that then has more than one: 422 with code
   `one_assignee` (replacing the one person, and taking people off a task that has several from before, both work).
   `assignee_id: id | null` is accepted as short for a list of one or of nobody, not together with `assignee_ids`.
+  **Status of a task with subtasks:** it follows from the subtasks and cannot be set. All of them in a `done` status: the
+  project's first `done` status. At least one `active`, or some done and some not: the first `active` status. Otherwise the
+  status of the least advanced subtask (the one furthest to the left on the board). In a project without an `active` status a
+  task that is partly done takes the status of its least advanced open subtask. It is worked out again whenever a subtask is
+  created, moved, deleted, attached or detached and when the project's statuses change; the task then goes to the end of its
+  new column, `started_at`, `completed_at` and "unblocked" follow as if somebody had moved it, and the activity row says
+  `"automatic": true`. A `PATCH` or `move` with another `status_id` is a 422 with code `status_from_subtasks` (the status it
+  has is accepted, so `move` still orders within the column). A task that loses its last subtask keeps its status and can be
+  moved again. A subtask created without `status_id` starts in the status its task has at that moment, so the task stays
+  where it is; under a task that is done it starts in the first `ready` status (without one, the project's first).
+  At the start of the server, tasks from before this rule are brought in line, without notifications and with the dates of
+  their subtasks.
 - `GET /tasks/{id}` → `Task`. Also `GET /tasks/by-ref/{ref}` → `Task`.
 - `PATCH /tasks/{id}` `{title?, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?}` → `Task`.
   `parent_id` can turn a task into a subtask (only if it has no subtasks itself) or back (`null`).
@@ -346,8 +361,11 @@ Rules (implemented in `internal/todo`):
    a blocker that is a subtask of the same parent or that itself waits for this subtask (both would wait forever).
    `TaskSummary.blocked` only knows the task's own blockers, so a subtask in `blocked` may carry `false` there.
 3. A top-level task is not listed itself while subtasks of it are listed; they stand in for it. If none of its open
-   subtasks is listed (all still in the backlog), the task stays in the list, so started work does not vanish.
-4. **Actionable** (`next`): not blocked and own status category is `ready` or `active`. A subtask additionally needs its parent's category to be `ready` or `active`.
+   subtasks is listed (all still in the backlog), the task stays in the list, so started work does not vanish. A task
+   whose subtasks are all done is done itself. As its status cannot be set, a client offers no "start" or "done" on a task
+   with subtasks.
+4. **Actionable** (`next`): not blocked and own status category is `ready` or `active`. The parent's status does not matter
+   for a subtask: it only follows from the subtasks, and one that is still an idea must not hide the ready ones.
    Tasks in `backlog` are not listed at all unless they hold up real work: a backlog task that a `ready` or `active` task
    waits for, directly or through others, is listed in `next` so the blocker becomes visible (in `blocked` if it is
    blocked itself). Ideas that only block other ideas stay out.
@@ -625,7 +643,8 @@ the task, unless the watcher did it, or already gets a more specific notificatio
   decisions, bookings. Reordering writes no activity and tells nothing. One change that logs something on more than 10 tasks
   (deleting a column moves all its tasks) is a reorganisation and tells nothing at all. A new subtask is one piece of news:
   who watches the project hears `task_created` on the subtask, who watches only the parent hears `subtask_added` on it.
-  Likewise a dependency and a moved booking, which are logged on two tasks: who watches both hears of it on the first (the
+  A task whose status follows its subtasks is told only to who hears nothing else of the same change, unless the task is
+  done with it: that is always told. Likewise a dependency and a moved booking, which are logged on two tasks: who watches both hears of it on the first (the
   waiting task; the task the booking left).
 - A user starts watching a task **automatically** when they create it, are assigned to it, comment on it or are mentioned in
   it (`watch_reason` says which; who watches already keeps the reason they have). Tasks from before 2026-12-23 are watched

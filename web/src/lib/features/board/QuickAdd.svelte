@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The quick-add below the head of a column: type a title, Enter creates the task at the top,
-	 * and the field stays open for the next one.
+	 * and the field stays open for the next one. From a card's menu it writes subtasks of a task.
 	 */
 	import { CornerDownLeft, Plus } from '@lucide/svelte';
 	import { tick } from 'svelte';
@@ -14,6 +14,7 @@
 
 	const board = getBoard();
 	const open = $derived(board.addingIn === status.id);
+	const parent = $derived(open ? board.addingTo : null);
 	let title = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 	let opener = $state<HTMLElement | null>(null);
@@ -54,10 +55,17 @@
 
 <div class="shrink-0 px-2 pb-1.5" data-no-drag>
 	{#if open}
+		{#if parent}
+			<p class="mb-1.5 line-clamp-2 px-1 text-xs text-muted">
+				{m('board.add.subtaskOf', { title: parent.title })}
+			</p>
+		{/if}
 		<Input
 			bind:value={title}
 			bind:ref={input}
-			aria-label={m('board.add.in', { status: status.name })}
+			aria-label={parent
+				? m('board.add.subtaskOf', { title: parent.title })
+				: m('board.add.in', { status: status.name })}
 			placeholder={m('board.add.placeholder')}
 			autocomplete="off"
 			enterkeyhint="done"
@@ -71,7 +79,7 @@
 				<button
 					type="button"
 					tabindex="-1"
-					aria-label={m('board.add.submit')}
+					aria-label={m(parent ? 'board.add.submitSubtask' : 'board.add.submit')}
 					class="flex size-6 items-center justify-center rounded text-subtle hover:bg-hover hover:text-fg touch:size-8 {title.trim()
 						? ''
 						: 'invisible'}"

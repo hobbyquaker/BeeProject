@@ -25,10 +25,11 @@ import {
 	pickRows,
 	planMove,
 	renderItems,
+	waitingTask,
 	withSubtasks
 } from './model';
 import { createMover } from './moves.svelte';
-import { readView, saveView } from './view';
+import { readView, saveView, type SubtaskView } from './view';
 
 vi.mock('$app/state', async () => (await import('../../../test/app-mocks')).state);
 vi.mock('$app/navigation', async () => (await import('../../../test/app-mocks')).navigation);
@@ -239,37 +240,59 @@ describe('subtasks on the board', () => {
 		expect(next.get(2)![0]).toMatchObject({ status_id: 20, status_category: 'active' });
 	});
 
-	it('own cards: below their task, else at the end of the column by the place of their task', () => {
+	it('own cards: no card for their task; below the tasks, by the place of their task', () => {
 		const list = [
 			task(1, { position: 2000 }),
 			task(2, { position: 1000 }),
 			task(3, { status_id: 20 }),
+			task(4, { position: 3000 }),
 			sub(11, 1),
 			sub(12, 1, { status_id: 20 }),
 			sub(21, 2, { status_id: 20, position: 9999999 }),
 			sub(22, 2),
 			sub(31, 3, { status_id: 30 }),
-			sub(91, 9)
+			sub(91, 9),
+			sub(92, 9, { status_id: 77 })
 		];
-		const { columns, loose } = withSubtasks(
-			buildColumns(statuses, list),
-			groupSubtasks(statuses, list)
-		);
-		expect(ids(columns.get(10))).toEqual([2, 22, 1, 11, 91]);
-		expect(ids(columns.get(20))).toEqual([3, 21, 12]);
+		const columns = withSubtasks(buildColumns(statuses, list), groupSubtasks(statuses, list));
+		expect(ids(columns.get(10))).toEqual([4, 22, 11, 91, 92]);
+		expect(ids(columns.get(20))).toEqual([21, 12]);
 		expect(ids(columns.get(30))).toEqual([31]);
-		expect([...loose].sort((a, b) => a - b)).toEqual([12, 21, 31, 91]);
 	});
 
-	it('own cards: a task lands before or behind the family of another one, never inside', () => {
-		const list = [task(1), sub(11, 1), task(2), sub(21, 2), task(3), sub(91, 9)];
+	it('own cards: a task lands among the tasks, never between subtasks', () => {
+		const list = [task(1), task(2), task(3), sub(41, 4), sub(42, 4)];
 		const kinds = (index: number) =>
-			renderItems(list, { task: list[2], statusId: 10, index }, 10, new Set([91])).map((i) =>
+			renderItems(list, { task: list[1], statusId: 10, index }, 10).map((i) =>
 				i.kind === 'slot' ? 'slot' : `${i.task.id}${i.source ? '*' : ''}`
 			);
-		expect(kinds(0)).toEqual(['slot', '1', '11', '2*', '21', '3', '91']);
-		expect(kinds(1)).toEqual(['1', '11', '2*', 'slot', '21', '3', '91']);
-		expect(kinds(2)).toEqual(['1', '11', '2*', '21', '3', 'slot', '91']);
+		expect(kinds(0)).toEqual(['slot', '1', '2*', '3', '41', '42']);
+		expect(kinds(1)).toEqual(['1', '2*', 'slot', '3', '41', '42']);
+		expect(kinds(2)).toEqual(['1', '2*', '3', 'slot', '41', '42']);
+	});
+
+	it('own cards: a subtask waits with its task, and nothing that is done waits', () => {
+		const parent = task(1, { blocked: true });
+		const done = { status_category: 'done' } as const;
+		expect(waitingTask(sub(11, 1), parent)?.id).toBe(1);
+		expect(waitingTask(sub(11, 1, { blocked: true }), parent)?.id).toBe(11);
+		expect(waitingTask(sub(11, 1, done), parent)).toBeNull();
+		expect(waitingTask(sub(11, 1), task(1, { blocked: true, ...done }))).toBeNull();
+		expect(waitingTask(sub(11, 1))).toBeNull();
+	});
+
+	it('own cards: what the task says counts for its subtasks in the filters', () => {
+		const parent = task(1, { label_ids: [7], assignees: [user(1)], blocked: true });
+		const ctx = { meId: 1, parent };
+		const f = (part: Partial<BoardFilters>) => ({ ...NO_FILTERS, ...part });
+		expect(matchesFilters(sub(11, 1), f({ labels: [7] }), ctx)).toBe(true);
+		expect(matchesFilters(sub(11, 1), f({ blocked: true }), ctx)).toBe(true);
+		expect(matchesFilters(sub(11, 1), f({ mine: true }), ctx)).toBe(true);
+		expect(matchesFilters(sub(11, 1), f({ assignees: ['none'] }), ctx)).toBe(false);
+		// Somebody else has taken the subtask itself.
+		expect(matchesFilters(sub(11, 1, { assignees: [user(2)] }), f({ mine: true }), ctx)).toBe(
+			false
+		);
 	});
 
 	it('own cards: no slot while a subtask is carried over another column', () => {
@@ -330,9 +353,9 @@ describe('subtasks on the board', () => {
 
 	it('remembers the view per user and project', () => {
 		localStorage.clear();
-		expect(readView(1, 1)).toBe('card');
-		saveView(1, 1, 'own');
-		expect([readView(1, 1), readView(1, 2), readView(2, 1)]).toEqual(['own', 'card', 'card']);
+		expect(readView(1, 1)).toBe('own');
+		saveView(1, 1, 'card');
+		expect([readView(1, 1), readView(1, 2), readView(2, 1)]).toEqual(['card', 'own', 'own']);
 	});
 });
 
@@ -447,7 +470,9 @@ describe('Board', () => {
 	const view = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 	const link = (ref: string) => screen.getByRole('link', { name: new RegExp(`^${ref},`) });
 
-	async function open(url = '/p/BAD/board') {
+	/** Most of these are about the tasks' own cards: with the lists on them, unless `view` says else. */
+	async function open(url = '/p/BAD/board', chosen: SubtaskView | null = 'card') {
+		if (chosen) for (const p of mock.data.projects) saveView(session.user?.id, p.id, chosen);
 		setUrl(url, { key: 'BAD' });
 		await currentProject.load('BAD');
 		const view = render(Board);
@@ -470,8 +495,8 @@ describe('Board', () => {
 
 	it('shows the statuses as columns with their cards, subtasks listed on them', async () => {
 		await open();
-		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-3', 'BAD-7']);
-		expect(cardsIn('In Progress')).toEqual(['BAD-1']);
+		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-7']);
+		expect(cardsIn('In Progress')).toEqual(['BAD-1', 'BAD-3']);
 		expect(cardsIn('Done')).toEqual(['BAD-4']);
 		expect(rowsOf('BAD-3')).toEqual(['BAD-8', 'BAD-9']);
 		const dusche = link('BAD-3');
@@ -497,14 +522,14 @@ describe('Board', () => {
 		expect(screen.getByText('1 of 7')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-3', 'BAD-7']);
+		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-7']);
 		expect(goto).toHaveBeenLastCalledWith('/p/BAD/board?task=BAD-1', {
 			replace: true,
 			reset: false
 		});
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Blocked' }));
-		expect(cardsIn('Ready')).toEqual(['BAD-3']);
+		expect(cardsIn('In Progress')).toEqual(['BAD-3']);
 		expect(goto).toHaveBeenLastCalledWith('/p/BAD/board?task=BAD-1&blocked=1', expect.anything());
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Blocked' }));
@@ -519,7 +544,7 @@ describe('Board', () => {
 		await open();
 		const input = screen.getByRole('searchbox', { name: 'Filter tasks' });
 		await fireEvent.input(input, { target: { value: 'silikon' } });
-		expect(cardsIn('Ready')).toEqual(['BAD-3']);
+		expect(cardsIn('In Progress')).toEqual(['BAD-3']);
 		await fireEvent.input(input, { target: { value: 'gibt es nicht' } });
 		expect(screen.getByText('No task matches these filters.')).toBeInTheDocument();
 	});
@@ -530,7 +555,7 @@ describe('Board', () => {
 		const input = screen.getByRole('textbox', { name: 'Add a task to “Ready”' });
 		await fireEvent.input(input, { target: { value: '  Armaturen bestellen ' } });
 		await fireEvent.keyDown(input, { key: 'Enter' });
-		await waitFor(() => expect(cardsIn('Ready')).toEqual(['BAD-10', 'BAD-2', 'BAD-3', 'BAD-7']));
+		await waitFor(() => expect(cardsIn('Ready')).toEqual(['BAD-10', 'BAD-2', 'BAD-7']));
 		expect(mock.data.tasks.at(-1)).toMatchObject({ title: 'Armaturen bestellen' });
 		expect(input).toHaveValue('');
 		// Two more, faster than the server: in the order typed, below the first one.
@@ -539,7 +564,7 @@ describe('Board', () => {
 			await fireEvent.keyDown(input, { key: 'Enter' });
 		}
 		await waitFor(() =>
-			expect(cardsIn('Ready')).toEqual(['BAD-10', 'BAD-11', 'BAD-12', 'BAD-2', 'BAD-3', 'BAD-7'])
+			expect(cardsIn('Ready')).toEqual(['BAD-10', 'BAD-11', 'BAD-12', 'BAD-2', 'BAD-7'])
 		);
 		expect(tasks.byRef('BAD-12')?.title).toBe('Dritte');
 		// Opened anew, it starts at the top again.
@@ -575,20 +600,20 @@ describe('Board', () => {
 		await fireEvent.keyDown(bad7, { key: 'ArrowUp' });
 		await fireEvent.keyDown(bad7, { key: 'ArrowUp' });
 		await fireEvent.keyDown(bad7, { key: 'ArrowUp' });
-		expect(screen.getByText('Ready, place 1 of 3')).toBeInTheDocument();
+		expect(screen.getByText('Ready, place 1 of 2')).toBeInTheDocument();
 		await fireEvent.keyDown(bad7, { key: 'ArrowRight' });
-		expect(screen.getByText('In Progress, place 1 of 2')).toBeInTheDocument();
+		expect(screen.getByText('In Progress, place 1 of 3')).toBeInTheDocument();
 		await fireEvent.keyDown(bad7, { key: ' ' });
 		// at once, before the server has answered
-		expect(cardsIn('In Progress')).toEqual(['BAD-7', 'BAD-1']);
-		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-3']);
+		expect(cardsIn('In Progress')).toEqual(['BAD-7', 'BAD-1', 'BAD-3']);
+		expect(cardsIn('Ready')).toEqual(['BAD-2']);
 		const inProgress = currentProject.statuses.find((s) => s.name === 'In Progress')!;
 		const bad1 = tasks.byRef('BAD-1')!;
 		await waitFor(() =>
 			expect(moves).toEqual([{ status_id: inProgress.id, before_task_id: bad1.id }])
 		);
 		await waitFor(() => expect(tasks.byRef('BAD-7')?.status_id).toBe(inProgress.id));
-		expect(cardsIn('In Progress')).toEqual(['BAD-7', 'BAD-1']);
+		expect(cardsIn('In Progress')).toEqual(['BAD-7', 'BAD-1', 'BAD-3']);
 	});
 
 	it('puts the card back and says so when the server refuses the move', async () => {
@@ -610,7 +635,7 @@ describe('Board', () => {
 		await fireEvent.keyDown(bad1, { key: 'ArrowRight' });
 		await fireEvent.keyDown(bad1, { key: 'Enter' });
 		expect(cardsIn('Done')).toEqual(['BAD-1', 'BAD-4']);
-		await waitFor(() => expect(cardsIn('In Progress')).toEqual(['BAD-1']));
+		await waitFor(() => expect(cardsIn('In Progress')).toEqual(['BAD-1', 'BAD-3']));
 		expect(cardsIn('Done')).toEqual(['BAD-4']);
 		expect(toast.items.at(-1)).toMatchObject({
 			kind: 'error',
@@ -627,7 +652,7 @@ describe('Board', () => {
 		await fireEvent.keyDown(bad2, { key: ' ' });
 		await fireEvent.keyDown(bad2, { key: 'ArrowRight' });
 		await fireEvent.keyDown(bad2, { key: 'Escape' });
-		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-3', 'BAD-7']);
+		expect(cardsIn('Ready')).toEqual(['BAD-2', 'BAD-7']);
 		expect(spy).not.toHaveBeenCalled();
 	});
 
@@ -643,11 +668,13 @@ describe('Board', () => {
 		const bad2 = link('BAD-2');
 		bad2.focus();
 		await fireEvent.keyDown(bad2, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(link('BAD-7'));
+		await waitFor(() => expect(tabStops()).toEqual(['BAD-7']));
+		await fireEvent.keyDown(link('BAD-7'), { key: 'ArrowRight' });
 		expect(document.activeElement).toBe(link('BAD-3'));
-		await waitFor(() => expect(tabStops()).toEqual(['BAD-3']));
-		await fireEvent.keyDown(link('BAD-3'), { key: 'ArrowRight' });
-		expect(document.activeElement).toBe(link('BAD-1'));
-		await fireEvent.keyDown(link('BAD-1'), { key: 'ArrowLeft' });
+		await fireEvent.keyDown(link('BAD-3'), { key: 'ArrowLeft' });
+		expect(document.activeElement).toBe(link('BAD-7'));
+		await fireEvent.keyDown(link('BAD-7'), { key: 'Home' });
 		expect(document.activeElement).toBe(link('BAD-2'));
 		await fireEvent.keyDown(link('BAD-2'), { key: 'End' });
 		expect(document.activeElement).toBe(link('BAD-7'));
@@ -665,9 +692,9 @@ describe('Board', () => {
 		});
 		await waitFor(() => expect(cardsIn('Done')).toEqual(['BAD-2', 'BAD-4']));
 		tasks.remove(tasks.byRef('BAD-7')!.id);
-		await waitFor(() => expect(cardsIn('Ready')).toEqual(['BAD-3']));
+		await waitFor(() => expect(cardsIn('Ready')).toEqual([]));
 		tasks.set(task(999, { ref: 'BAD-99', project_id: bad2.project_id, status_id: bad2.status_id }));
-		await waitFor(() => expect(cardsIn('Ready')).toEqual(['BAD-3', 'BAD-99']));
+		await waitFor(() => expect(cardsIn('Ready')).toEqual(['BAD-99']));
 	});
 
 	it('ticks a subtask off on the card and back, and changes its status from the menu', async () => {
@@ -682,7 +709,38 @@ describe('Board', () => {
 		await waitFor(() => expect(tasks.get(sub.id)?.status_category).toBe('done'));
 		await fireEvent.click(tick());
 		await waitFor(() => expect(tasks.get(sub.id)?.status_id).toBe(wasDone ? sub.status_id : start));
-		expect(cardsIn('Ready')).toContain('BAD-3');
+		// The task went along: done with its last subtask, and in progress again.
+		await waitFor(() => expect(cardsIn('In Progress')).toContain('BAD-3'));
+	});
+
+	it('keeps the focus on the subtask when its task goes to another column', async () => {
+		await open();
+		const sub = [tasks.byRef('BAD-8')!, tasks.byRef('BAD-9')!].find(
+			(x) => x.status_category !== 'done'
+		)!;
+		link(sub.ref).focus();
+		await fireEvent.keyDown(link(sub.ref), { key: ' ' });
+		await waitFor(() => expect(cardsIn('Done')).toContain('BAD-3'));
+		await waitFor(() => expect(document.activeElement?.closest('[data-card-id]')).not.toBeNull());
+		expect(link('BAD-3').parentElement).toContainElement(document.activeElement as HTMLElement);
+	});
+
+	it('leaves a task with subtasks in its column: menu, keys', async () => {
+		await open();
+		const bad3 = link('BAD-3');
+		await fireEvent.keyDown(bad3, { key: 'm' });
+		expect(await screen.findByText('The status follows from the subtasks')).toBeInTheDocument();
+		expect(screen.queryByRole('menuitem', { name: /Ready/ })).toBeNull();
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'To the top of the column' }));
+		await waitFor(() => expect(cardsIn('In Progress')).toEqual(['BAD-3', 'BAD-1']));
+		link('BAD-3').focus();
+		await fireEvent.keyDown(link('BAD-3'), { key: ' ' });
+		await fireEvent.keyDown(link('BAD-3'), { key: 'ArrowRight' });
+		expect(screen.getAllByText('The status follows from the subtasks').length).toBeGreaterThan(0);
+		await fireEvent.keyDown(link('BAD-3'), { key: 'ArrowDown' });
+		await fireEvent.keyDown(link('BAD-3'), { key: ' ' });
+		await waitFor(() => expect(cardsIn('In Progress')).toEqual(['BAD-1', 'BAD-3']));
+		expect(cardsIn('Done')).toEqual(['BAD-4']);
 	});
 
 	it('reaches the subtasks from the focused card: one stop, arrows, Space, S, Escape', async () => {
@@ -700,26 +758,56 @@ describe('Board', () => {
 		expect(document.activeElement).toBe(link('BAD-3'));
 	});
 
-	it('shows subtasks as cards of their own, or not at all, and remembers it', async () => {
-		const first = await open();
-		await view('Own cards');
-		expect(rowsOf('BAD-3')).toEqual([]);
+	it('shows subtasks as cards instead of their task by default, and remembers another choice', async () => {
+		const first = await open('/p/BAD/board', null);
+		expect(screen.getByRole('radio', { name: 'Own cards' })).toBeChecked();
 		const bad8 = tasks.byRef('BAD-8')!;
 		const column8 = currentProject.status(bad8.status_id)!.name;
 		expect(cardsIn(column8)).toContain('BAD-8');
+		expect(screen.queryByRole('link', { name: /^BAD-3,/ })).toBeNull();
+		expect(cardsIn('Ready')).toEqual(expect.arrayContaining(['BAD-2', 'BAD-7']));
 		expect(link('BAD-8')).toHaveAccessibleName(/Subtask of BAD-3/);
 		expect(link('BAD-8')).toHaveTextContent(`${tasks.byRef('BAD-3')!.title}: ${bad8.title}`);
-		first.unmount();
-		await open();
-		expect(cardsIn(column8)).toContain('BAD-8');
+		const cards = document.querySelectorAll('[data-card]').length;
+		expect(screen.getByText(`${cards} cards`)).toBeInTheDocument();
 		await view('Off');
 		expect(screen.queryByRole('link', { name: /^BAD-8,/ })).toBeNull();
 		expect(link('BAD-3')).toHaveAccessibleName(/1 of 2 subtasks done/);
+		first.unmount();
+		await open('/p/BAD/board', null);
+		expect(screen.queryByRole('link', { name: /^BAD-8,/ })).toBeNull();
+		expect(cardsIn('In Progress')).toContain('BAD-3');
+	});
+
+	it('adds another subtask from the menu of a subtask card, and opens their task', async () => {
+		await open('/p/BAD/board', null);
+		const parent = tasks.byRef('BAD-3')!;
+		const sub = tasks.byRef('BAD-8')!;
+		await fireEvent.keyDown(link('BAD-8'), { key: 'm' });
+		expect(await screen.findByText(`${parent.title} · 1 of 2 done`)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Add another subtask' }));
+		const field = await screen.findByRole('textbox', {
+			name: `New subtask of “${parent.title}”`
+		});
+		await fireEvent.input(field, { target: { value: 'One more step' } });
+		await fireEvent.keyDown(field, { key: 'Enter' });
+		const added = await waitFor(() => {
+			const hit = tasks.inProject(sub.project_id).find((x) => x.title === 'One more step');
+			expect(hit).toBeDefined();
+			return hit!;
+		});
+		expect(added).toMatchObject({ parent_id: parent.id, status_id: parent.status_id });
+		await waitFor(() =>
+			expect(cardsIn(currentProject.status(parent.status_id)!.name)).toContain(added.ref)
+		);
+		// The next opening writes tasks again.
+		await fireEvent.keyDown(field, { key: 'Escape' });
+		await fireEvent.keyDown(link('BAD-8'), { key: 'n' });
+		expect(await screen.findByRole('textbox', { name: /^Add a task to/ })).toBeInTheDocument();
 	});
 
 	it('moves the card of a subtask by keyboard: only its status', async () => {
-		await open();
-		await view('Own cards');
+		await open('/p/BAD/board', 'own');
 		const sent: [string, unknown][] = [];
 		const real = mock.fetch;
 		vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {

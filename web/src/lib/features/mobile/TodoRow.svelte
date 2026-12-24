@@ -4,19 +4,20 @@
 	 * the row opens it, a swipe does the same as the circle and the "start" button. The first one
 	 * has its buttons in the open.
 	 */
-	import { Check, ChevronDown, Play, UserPlus } from '@lucide/svelte';
+	import { Check, ChevronDown, ListChecks, Play, UserPlus } from '@lucide/svelte';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Id, TaskSummary, TodoNext } from '$lib/api';
 	import { Assignees, Avatar, Button, PriorityIcon, StatusDot, toast } from '$lib/components/ui';
 	import { settleStatus } from '$lib/features/contractors/taskdone';
-	import { toggleTarget } from '$lib/features/task/status';
+	import { followsSubtasks, toggleTarget } from '$lib/features/task/status';
 	import DoneIcon from '$lib/features/todo/DoneIcon.svelte';
 	import DueLabel from '$lib/features/todo/DueLabel.svelte';
 	import TaskHints from '$lib/features/todo/TaskHints.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import { t as todo } from '$lib/features/todo/messages';
 	import type { TodoList } from '$lib/features/todo/todo.svelte';
+	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
@@ -38,6 +39,8 @@
 	const busy = $derived(list.busy(task.id));
 	const ticked = $derived(busy === 'finish');
 	const active = $derived(task.status_category === 'active');
+	/** With subtasks it is them that are ticked off. */
+	const follows = $derived(followsSubtasks(task));
 	const canEdit = $derived(currentProject.canEdit);
 	const status = $derived(currentProject.status(task.status_id));
 	const reason = $derived(shortReason(entry, status?.name));
@@ -67,10 +70,10 @@
 
 <SwipeRow
 	class="rounded-2xl"
-	right={canEdit && !busy
+	right={canEdit && !follows && !busy
 		? { icon: Check, label: t('todo.finish'), tone: 'success', run: () => void list.finish(task) }
 		: null}
-	left={canEdit && !busy && !active
+	left={canEdit && !follows && !busy && !active
 		? { icon: Play, label: todo('todo.start'), tone: 'accent', run: () => void list.start(task) }
 		: null}
 >
@@ -88,7 +91,16 @@
 			></div>
 		{/if}
 		<div class="relative flex items-start">
-			{#if canEdit}
+			{#if follows}
+				<span class="flex w-14 shrink-0 justify-center pt-3.5" title={core('status.follows')}>
+					<StatusDot
+						category={task.status_category}
+						color={status?.color}
+						size={28}
+						label={status?.name}
+					/>
+				</span>
+			{:else if canEdit}
 				<Tick
 					class="z-10"
 					{ticked}
@@ -97,7 +109,11 @@
 					onclick={() => void list.finish(task)}
 				/>
 			{/if}
-			<div class="min-w-0 flex-1 py-3.5 {canEdit ? '' : 'pl-4'} {ticked ? 'opacity-55' : ''}">
+			<div
+				class="min-w-0 flex-1 py-3.5 {canEdit || follows ? '' : 'pl-4'} {ticked
+					? 'opacity-55'
+					: ''}"
+			>
 				{#if first}
 					<p class="mb-0.5 text-xs font-semibold text-accent-text">
 						{active ? t('todo.running') : t('todo.now')}
@@ -167,7 +183,17 @@
 
 		{#if first && canEdit}
 			<div class="relative z-10 flex flex-wrap gap-2 px-4 pb-4">
-				{#if active}
+				{#if follows}
+					<Button
+						variant="primary"
+						class="flex-auto"
+						icon={ListChecks}
+						aria-expanded={open}
+						onclick={() => (open = !open)}
+					>
+						{t(open ? 'todo.foldSubtasks' : 'todo.openSubtasks')}
+					</Button>
+				{:else if active}
 					<Button
 						variant="primary"
 						class="group/done flex-auto"

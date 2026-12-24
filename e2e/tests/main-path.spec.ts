@@ -55,8 +55,10 @@ test('sign in, create a project, tasks, subtasks, drag, dependency, todo order',
 		await expect(panel(page).getByRole('progressbar', { name: '1 of 2 done' })).toBeVisible();
 		await panel(page).getByRole('button', { name: 'Close' }).click();
 		await expect(panel(page)).toBeHidden();
-		// The parent's card shows the progress.
-		await expect(column(page, 'Ready').getByRole('link', { name: /Paint the walls.*1 of 2 subtasks done/ })).toBeVisible();
+		// The subtasks stand on the board in place of their task, each in the column of its status.
+		await expect(column(page, 'Ready').getByRole('link', { name: /Mask the windows, Subtask of .*Paint the walls/ })).toBeVisible();
+		await expect(column(page, 'Done').getByRole('link', { name: /Buy paint, Subtask of .*Paint the walls/ })).toBeVisible();
+		await expect(page.getByRole('link', { name: new RegExp(`^${key}-1,`) })).toHaveCount(0);
 	});
 
 	await test.step('drag a card into another column', async () => {

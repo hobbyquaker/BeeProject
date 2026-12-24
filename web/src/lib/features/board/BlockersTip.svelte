@@ -5,7 +5,14 @@
 	import { openBlockers } from './blockers';
 	import { m } from './messages';
 
-	let { task }: { task: TaskSummary } = $props();
+	let {
+		task,
+		inherited = false
+	}: {
+		task: TaskSummary;
+		/** It is the task of the subtask on the card that waits: say so. */
+		inherited?: boolean;
+	} = $props();
 
 	let list = $state<TaskLink[] | null>(null);
 	let failed = $state(false);
@@ -25,7 +32,7 @@
 <div class="flex max-w-64 flex-col gap-1 py-0.5 text-left">
 	{#if list && list.length > 0}
 		<span class="text-[0.6875rem] font-semibold tracking-wide uppercase opacity-70">
-			{m('board.card.waitsFor')}
+			{inherited ? m('board.card.taskWaitsFor', { title: task.title }) : m('board.card.waitsFor')}
 		</span>
 		{#each list as b (b.id)}
 			<span class="flex items-baseline gap-1.5">

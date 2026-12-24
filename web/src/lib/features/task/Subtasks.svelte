@@ -169,7 +169,11 @@
 				<div
 					class="flex min-h-9 items-center gap-2.5 border-t border-line px-3 text-sm text-muted opacity-60 touch:min-h-12"
 				>
-					<StatusDot category="backlog" size={17} label="" />
+					<StatusDot
+						category={task.status_category === 'done' ? 'ready' : task.status_category}
+						size={17}
+						label=""
+					/>
 					<span class="truncate">{entry.title}</span>
 				</div>
 			{/each}

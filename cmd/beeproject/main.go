@@ -107,6 +107,12 @@ func run(log *slog.Logger) error {
 
 	hub := events.NewHub()
 	st := store.New(database, hub)
+	// Tasks with subtasks take their status from them; databases from before that are brought in line.
+	if refs, err := st.AlignParents(ctx); err != nil {
+		return fmt.Errorf("status of tasks with subtasks: %w", err)
+	} else if len(refs) > 0 {
+		log.Info("tasks with subtasks took over the status that follows from them", "count", len(refs), "tasks", refs)
+	}
 	authSvc := auth.New(cfg, st, log)
 	if err := authSvc.EndDevSessions(ctx); err != nil {
 		return err

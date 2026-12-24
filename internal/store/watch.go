@@ -32,6 +32,8 @@ type txActivity struct {
 	ID, TaskID, ActorID int64
 	Kind                string
 	Data                []byte
+	// Automatic: a status that followed the subtasks (parents.go). Finished: to done.
+	Automatic, Finished bool
 }
 
 // txNotified is a notification a transaction created through Notify.
@@ -192,6 +194,10 @@ func (s *Store) applyWatching(ctx context.Context, tx *Tx) error {
 	// The watchers hear of the rest.
 	gotCreated := map[int64]bool{}
 	gotPair := map[int64]map[string]bool{} // user → kinds of twoSided already told
+	gotAny := map[int64]bool{}
+	for _, n := range w.notified {
+		gotAny[n.UserID] = true
+	}
 	for _, a := range w.activities {
 		if !toldToWatchers[a.Kind] {
 			continue
@@ -209,6 +215,11 @@ func (s *Store) applyWatching(ctx context.Context, tx *Tx) error {
 			if covered || (a.Kind == ActSubtaskAdded && gotCreated[userID]) {
 				continue
 			}
+			// A task that follows its subtasks is no second piece of news for who hears of the subtask,
+			// unless it is done with that.
+			if a.Automatic && !a.Finished && gotAny[userID] {
+				continue
+			}
 			// The same goes for what is logged on two tasks at once: who watches both hears it on
 			// the first, which is the task it was done to.
 			if twoSided[a.Kind] {
@@ -223,6 +234,7 @@ func (s *Store) applyWatching(ctx context.Context, tx *Tx) error {
 			if _, err := s.insertNotification(ctx, tx, userID, NotifyChanged, a.TaskID, a.ActorID, a.ID, commentOf[a.ID]); err != nil {
 				return err
 			}
+			gotAny[userID] = true
 			if a.Kind == ActTaskCreated {
 				gotCreated[userID] = true
 			}

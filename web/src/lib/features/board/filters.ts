@@ -3,7 +3,7 @@
  * so a filtered board can be bookmarked and survives a reload.
  */
 import type { Id, Priority, TaskSummary } from '$lib/api';
-import { isAssigned } from '$lib/utils/assignees';
+import { waitingTask } from './model';
 
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
 
@@ -88,6 +88,11 @@ export function hasText(t: Pick<TaskSummary, 'title' | 'ref'>, needle: string): 
 	return t.title.toLowerCase().includes(needle) || t.ref.toLowerCase().includes(needle);
 }
 
+/** Who has it: its own people, or those of its task as long as nobody has taken the subtask itself. */
+export function assigneesOf(task: TaskSummary, parent?: TaskSummary): TaskSummary['assignees'] {
+	return task.assignees.length ? task.assignees : (parent?.assignees ?? []);
+}
+
 /**
  * Does a card pass? Different kinds of filter narrow each other down; several values of one
  * kind widen it ("Maja or Willi", "urgent or high"). "Mine" counts as one more person.
@@ -99,7 +104,11 @@ export function matchesFilters(
 		meId: Id | null;
 		/** Listed on the card: a text in one of them counts too. */
 		subtasks?: readonly TaskSummary[];
-		/** A subtask's card names its task: that text counts too. */
+		/**
+		 * The task of a subtask, which has no card of its own then. What it says holds for the subtask
+		 * too: its name (it is on the card), its labels, that it waits, and who has it as long as
+		 * nobody has taken the subtask itself (as in the todo view).
+		 */
 		parent?: TaskSummary;
 	}
 ): boolean {
@@ -112,14 +121,19 @@ export function matchesFilters(
 	)
 		return false;
 	if (f.assignees.length || f.mine) {
-		const byList = task.assignees.length
-			? task.assignees.some((u) => f.assignees.includes(u.id))
+		const who = assigneesOf(task, ctx.parent);
+		const byList = who.length
+			? who.some((u) => f.assignees.includes(u.id))
 			: f.assignees.includes('none');
-		const byMine = f.mine && isAssigned(task, ctx.meId);
+		const byMine = f.mine && who.some((u) => u.id === ctx.meId);
 		if (!byList && !byMine) return false;
 	}
-	if (f.labels.length && !f.labels.some((id) => task.label_ids.includes(id))) return false;
+	if (
+		f.labels.length &&
+		!f.labels.some((id) => task.label_ids.includes(id) || ctx.parent?.label_ids.includes(id))
+	)
+		return false;
 	if (f.priorities.length && !f.priorities.includes(task.priority)) return false;
-	if (f.blocked && !task.blocked) return false;
+	if (f.blocked && !task.blocked && !waitingTask(task, ctx.parent)) return false;
 	return true;
 }

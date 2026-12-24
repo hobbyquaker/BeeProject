@@ -277,6 +277,7 @@ type opCheck struct {
 
 	book             []store.Contractor // the address book, once it was read
 	providers        map[string]string  // the existing providers the operation being checked names
+	gained           map[int64]bool     // existing tasks that get a subtask in this batch
 	newProviders     []newProvider
 	changedProviders []int64
 }
@@ -570,6 +571,9 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 		if cur != nil {
 			from = p.statusName(cur.StatusID)
 		}
+		if cur != nil && id != cur.StatusID && (cur.SubtaskCount > 0 || c.gained[cur.ID]) {
+			return nil, nil, nil, refusal("status: %s has subtasks, so its status follows from theirs and cannot be set. Leave it out; change the status of the subtasks if that is what is meant", cur.Ref)
+		}
 		set("status_id", "status", id, from, status)
 	}
 	if args.has("priority") {
@@ -753,6 +757,12 @@ func (c *opCheck) createTask(args opArgs) (*assistant.Item, *plannedOp, error) {
 	op := &plannedOp{Op: "create_task", Method: http.MethodPost, Path: fmt.Sprintf("/projects/%d/tasks", p.ID), Body: body}
 	if parent != nil {
 		body["parent_id"] = parentValue(parent)
+		if parent.state != nil {
+			if c.gained == nil {
+				c.gained = map[int64]bool{}
+			}
+			c.gained[parent.state.ID] = true
+		}
 		item.Target = parent.target()
 	}
 	if as := args.str("as"); as != "" {
@@ -1492,6 +1502,10 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			return "", err
 		}
 		back, changed := takeBack(op, cur.field)
+		if _, ok := back["status_id"]; ok && cur.SubtaskCount > 0 {
+			delete(back, "status_id")
+			changed = strings.TrimPrefix(changed+"; the status follows from the task's subtasks now", "; ")
+		}
 		if len(back) > 0 {
 			if err := r.do(http.MethodPatch, fmt.Sprintf("/tasks/%d", op.TaskID), back, nil); err != nil {
 				return "", err

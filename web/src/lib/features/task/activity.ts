@@ -178,6 +178,7 @@ function describeText(a: Happened, currency: string): string {
 		case 'title_changed':
 			return sentence('a.title_changed', { who, from: from ?? '–', to: to ?? '–' });
 		case 'status_changed':
+			if (d.automatic) return sentence('a.status_followed', { from: from ?? '–', to: to ?? '–' });
 			return from
 				? sentence('a.status_changed', { who, from, to: to ?? '–' })
 				: sentence('a.status_set', { who, to: to ?? '–' });

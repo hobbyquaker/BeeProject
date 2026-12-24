@@ -286,8 +286,8 @@ export function taskDates(
 
 /**
  * The subtask for a job that gets one of its own. Booked work is under way, or ready while its
- * day is ahead, and is planned for that day. Without anybody booked it is as far as its parent:
- * something to look after now, or an idea.
+ * day is ahead, and is planned for that day. Without anybody booked the server gives it a status that
+ * leaves the parent where it is.
  */
 export function subtaskFor(
 	title: string,
@@ -296,13 +296,13 @@ export function subtaskFor(
 	statuses: readonly Status[]
 ): TaskCreate {
 	const booked = job.find((c) => c.state === 'commissioned') ?? job.find((c) => c.state === 'done');
-	let category: StatusCategory;
+	let category: StatusCategory | undefined;
 	if (booked?.state === 'done') category = 'done';
 	else if (booked) {
 		const start = booked.appointment_start;
 		category = start && daysFromToday(start) > 0 ? 'ready' : 'active';
-	} else category = parent.status_category === 'backlog' ? 'backlog' : 'ready';
-	const status = statuses.find((s) => s.category === category);
+	}
+	const status = category && statuses.find((s) => s.category === category);
 	return {
 		title,
 		parent_id: parent.id,
@@ -335,8 +335,8 @@ export function suggestionFor(
 	const others = siblings.filter((c) => c.id !== after.id);
 	if (after.state === 'done') {
 		const last = others.every((c) => c.state === 'done' || c.state === 'rejected');
-		const alone = task.subtask_done_count >= task.subtask_count;
-		return before?.state !== 'done' && last && alone ? { kind: 'finish' } : null;
+		// With subtasks the task is done when they are.
+		return before?.state !== 'done' && last && task.subtask_count === 0 ? { kind: 'finish' } : null;
 	}
 	if (after.state === 'commissioned' && after.appointment_start) {
 		const news =
@@ -355,7 +355,7 @@ export function suggestionFor(
 /** Whether the question still makes sense: somebody may have changed something meanwhile. */
 export function fitsStill(s: Suggestion, c: Commission, task: TaskSummary): boolean {
 	if (task.status_category === 'done') return false;
-	if (s.kind === 'finish') return c.state === 'done';
+	if (s.kind === 'finish') return c.state === 'done' && task.subtask_count === 0;
 	return (
 		c.state === 'commissioned' &&
 		c.appointment_start === s.start &&

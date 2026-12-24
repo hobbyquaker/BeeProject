@@ -80,7 +80,9 @@ number is worse than an empty field.
   member (all task work) or viewer (read only). A project may have a target date (the wedding day, the move).
 - **Tasks** have a title, a description (markdown), a status, a priority (urgent, high, medium, low), one or
   several assignees (a project can be limited to one per task), labels, a planned start and a due date. **Subtasks**
-  are full tasks one level below a task; outside their parent they are shown as "Parent: Subtask".
+  are full tasks one level below a task; outside their parent they are shown as "Parent: Subtask". A task with
+  subtasks takes its status from them (all done: done; one begun: in progress; else that of the least advanced one):
+  nobody can set it, so to finish such a task, finish its subtasks.
 - **Statuses** are the columns of the board, named freely per project; each has a category: backlog (an idea, not
   ready), ready, active (in progress), done. A new project starts with Idee, Zu klären, Bereit, In Arbeit, Erledigt
   (Idea, To be refined, Ready, In Progress, Done). "Done" means a status of the category done.

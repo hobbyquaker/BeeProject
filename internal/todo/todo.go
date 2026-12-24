@@ -315,17 +315,12 @@ func (g *graph) reach(start int64) (order []int64, waiting map[int64]bool) {
 	}
 }
 
-// committed reports whether the task is up for work by its status: ready or active, and for a
-// subtask the parent as well.
+// committed reports whether the task is up for work by its status: ready or active. The parent
+// of a subtask has no say: its status follows from its subtasks, and one of them that is still an
+// idea must not hide the others.
 func (g *graph) committed(id int64) bool {
-	up := func(t *Task) bool { return t.Category == categoryReady || t.Category == categoryActive }
-	t := g.tasks[id]
-	if t.ParentID != 0 {
-		if parent := g.tasks[t.ParentID]; parent == nil || !up(parent) {
-			return false
-		}
-	}
-	return up(t)
+	c := g.tasks[id].Category
+	return c == categoryReady || c == categoryActive
 }
 
 // rank fills in the entry of an open task.

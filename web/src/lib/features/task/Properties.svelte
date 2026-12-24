@@ -21,6 +21,7 @@
 	import LabelsField from './LabelsField.svelte';
 	import { t } from './messages';
 	import { usePanel } from './panel.svelte';
+	import { followsSubtasks } from './status';
 	import StatusMenu from './StatusMenu.svelte';
 	import { propButton } from './styles';
 
@@ -84,7 +85,12 @@
 {/snippet}
 
 {#snippet statusField()}
-	{#if panel.canEdit}
+	{#if followsSubtasks(task)}
+		<div class="pb-1">
+			<span class="flex h-8 items-center gap-2 text-sm">{@render statusValue()}</span>
+			<p class="text-xs text-muted">{core('status.follows')}</p>
+		</div>
+	{:else if panel.canEdit}
 		<StatusMenu value={task.status_id} bind:open={panel.menus.status} onchange={setStatus}>
 			{#snippet trigger(props)}
 				<button

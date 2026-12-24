@@ -10,46 +10,78 @@ async function refs(col: Locator): Promise<string[]> {
 
 const subtaskMode = (page: Page, index: number) => page.getByRole('radiogroup', { name: 'Subtasks' }).getByRole('radio').nth(index);
 
-test('subtasks on the card, as cards of their own, and off', async ({ page, context, baseURL }) => {
+test('subtasks as cards of their own, on the card, and off', async ({ page, context, baseURL }) => {
 	const errors = watchForErrors(page);
 	const api = await signIn(context, baseURL!);
 	const project = await api.project('Modes');
 	const parent = await api.task(project, 'Tile the floor');
 	const sub = await api.task(project, 'Buy the tiles', { parent_id: parent.id });
-	await api.task(project, 'Mix the grout', { parent_id: parent.id });
+	const second = await api.task(project, 'Mix the grout', { parent_id: parent.id });
+	const plain = await api.task(project, 'Hang the lamp');
 
 	await page.goto(`/p/${project.key}/board`);
 	const ready = column(page, 'Ready');
-	const card = ready.getByRole('article').filter({ has: page.locator(`a[href*="task=${parent.ref}"]`) });
+	const mode = (index: number) => subtaskMode(page, index);
 
-	// On the card (the default): the subtasks are listed, and the status changes right there.
-	await expect(page.getByRole('radiogroup', { name: 'Subtasks' }).getByRole('radio').first()).toBeChecked();
-	const rows = card.getByRole('list').getByRole('listitem');
-	await expect(rows).toHaveCount(2);
-	await rows.first().getByRole('button').click();
-	await page.getByRole('menuitemradio', { name: 'In Progress' }).click();
+	// Own cards (the default): the subtasks stand in for their task, below the tasks without any.
+	await expect(mode(0)).toBeChecked();
+	await expect(mode(0)).toHaveAccessibleName('Own cards');
+	await expect.poll(() => refs(ready)).toEqual([plain.ref, sub.ref, second.ref]);
+	await expect(ready.getByRole('article').nth(1).getByRole('paragraph')).toHaveText('Tile the floor: Buy the tiles');
+
+	// Keyboard: a subtask card goes to the next column, and only its status changes.
+	await ready.locator(`a[href$="task=${sub.ref}"]`).focus();
+	await page.keyboard.press('Space');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Space');
+	await expect.poll(() => refs(column(page, 'In Progress'))).toEqual([sub.ref]);
 	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).toBe(project.status['In Progress']);
+
+	// The card's menu stands in for the task's card: one more subtask. It starts where the task is, in progress by now …
+	await ready.locator(`a[href$="task=${second.ref}"]`).focus();
+	await page.keyboard.press('m');
+	await expect(page.getByRole('menu')).toContainText('Tile the floor · 0 of 2 done');
+	await page.getByRole('menuitem', { name: 'Add another subtask' }).click();
+	const active = column(page, 'In Progress');
+	const field = active.getByRole('textbox', { name: 'New subtask of “Tile the floor”' });
+	await expect(field).toBeFocused();
+	await page.keyboard.type('Lay the tiles');
+	await page.keyboard.press('Enter');
+	const third = `${project.key}-5`;
+	await expect.poll(() => refs(ready)).toEqual([plain.ref, second.ref]);
+	await expect.poll(() => refs(active)).toEqual([sub.ref, third]);
+	expect((await api.get(`/tasks/${parent.id}`)).subtask_count).toBe(3);
+	await expect(field).toBeFocused();
+	await page.keyboard.press('Escape');
+	// … and the way to the task itself.
+	await ready.locator(`a[href$="task=${second.ref}"]`).focus();
+	await page.keyboard.press('m');
+	await page.getByRole('menuitem', { name: 'Open the task' }).click();
+	await expect(page).toHaveURL(new RegExp(`task=${parent.ref}$`));
+	await page.goto(`/p/${project.key}/board`);
+
+	// On the card: the subtasks are listed, and the status changes right there.
+	await mode(1).click();
+	const card = active.getByRole('article').filter({ has: page.locator(`a[href*="task=${parent.ref}"]`) });
+	const rows = card.getByRole('list').getByRole('listitem');
+	await expect(rows).toHaveCount(3);
+	await expect(page.getByRole('article')).toHaveCount(2);
+	await rows.nth(1).getByRole('button').click();
+	await page.getByRole('menuitemradio', { name: 'In Progress' }).click();
+	await expect.poll(async () => (await api.get(`/tasks/${second.id}`)).status_id).toBe(project.status['In Progress']);
 	// Ticking one off sets it to done; the card's count follows.
 	await rows.nth(1).getByRole('checkbox').click();
-	await expect(card.getByRole('link').first()).toHaveAccessibleName(/1 of 2/);
-	await expect.poll(() => refs(ready)).toEqual([parent.ref]);
-
-	// Own cards: each subtask stands in the column of its status, named with its parent.
-	await subtaskMode(page, 1).click();
-	const own = column(page, 'In Progress').getByRole('article');
-	await expect(own).toHaveCount(1);
-	await expect(own.getByRole('paragraph')).toHaveText('Tile the floor: Buy the tiles');
-	await expect(column(page, 'Done').getByRole('article')).toHaveCount(1);
-	await expect(card.getByRole('list')).toHaveCount(0);
+	await expect(card.getByRole('link').first()).toHaveAccessibleName(/1 of 3/);
 
 	// Off: only the parent with its count.
-	await subtaskMode(page, 2).click();
-	await expect(page.getByRole('article')).toHaveCount(1);
-	await expect(card.getByRole('link').first()).toHaveAccessibleName(/1 of 2/);
+	await mode(2).click();
+	await expect(page.getByRole('article')).toHaveCount(2);
+	await expect(card.getByRole('list')).toHaveCount(0);
+	await expect(card.getByRole('link').first()).toHaveAccessibleName(/1 of 3/);
 	// The choice is remembered.
 	await page.reload();
-	await expect(page.getByRole('radiogroup', { name: 'Subtasks' }).getByRole('radio').nth(2)).toBeChecked();
-	await expect(page.getByRole('article')).toHaveCount(1);
+	await expect(mode(2)).toBeChecked();
+	await expect(page.getByRole('article')).toHaveCount(2);
 	expect(errors).toEqual([]);
 });
 

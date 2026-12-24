@@ -86,23 +86,41 @@ test('the board on the phone: columns as tabs, subtasks, moving a card', async (
 	// It opens on the first column that has something in it.
 	await expect(columns.nth(2)).toHaveAttribute('aria-selected', 'true');
 	const ready = main.getByRole('tabpanel').nth(2);
-	await expect(ready.locator(`a[href$="task=${parent.ref}"]`)).toBeVisible();
+	// Subtasks as cards of their own (the default): their task has none.
+	await expect(ready.locator(`a[href$="task=${sub.ref}"]`)).toBeVisible();
+	await expect(ready.getByText('Paint the hall: Buy paint')).toBeVisible();
+	await expect(ready.locator(`a[href$="task=${parent.ref}"]`)).toHaveCount(0);
+	// The sheet of a card stands in for the task's card: one more subtask, and the way to the task.
+	await ready.getByRole('button', { name: 'Move Paint the hall: Buy paint' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Add another subtask' }).click();
+	const sheet = page.getByRole('dialog', { name: 'New subtask' });
+	await expect(sheet).toContainText('Belongs to “Paint the hall”');
+	await sheet.getByRole('textbox').fill('Buy brushes');
+	await sheet.getByRole('button', { name: 'Add subtask' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(ready.getByText('Paint the hall: Buy brushes')).toBeVisible();
+	expect((await api.get(`/tasks/${parent.id}`)).subtask_count).toBe(2);
+	await ready.getByRole('button', { name: 'Move Paint the hall: Buy paint' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Go to “Paint the hall”' }).click();
+	await expect(page).toHaveURL(new RegExp(`task=${parent.ref}`));
+	await page.goto(`/m/${project.key}/board`);
 
-	// Subtasks on the card (the default): ticked off right there.
-	const rows = ready.getByRole('list', { name: new RegExp(parent.ref) });
-	await rows.getByRole('checkbox').click();
-	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).toBe(project.status['Done']);
-	await rows.getByRole('checkbox').click();
-	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).not.toBe(project.status['Done']);
-
-	// As cards of their own (item 51).
+	// On the card: ticked off right there.
 	const mode = main.getByRole('button', { name: /^Show subtasks/ });
 	await mode.click();
 	await page.getByRole('dialog').getByRole('radio').nth(1).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await expect(ready.getByRole('list', { name: new RegExp(parent.ref) })).toHaveCount(0);
-	await expect(ready.locator(`a[href$="task=${sub.ref}"]`)).toBeVisible();
-	await expect(ready.getByText('Paint the hall: Buy paint')).toBeVisible();
+	const rows = ready.getByRole('list', { name: new RegExp(parent.ref) });
+	const first = rows.getByRole('checkbox').first();
+	await first.click();
+	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).toBe(project.status['Done']);
+	// The task goes to "In Progress" with it, and the board says so.
+	await expect(page.getByText('“Paint the hall” is now in “In Progress”')).toBeVisible();
+	await expect(rows).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).toBe(project.status['Ready']);
+	await expect(rows).toHaveCount(1);
+
 	// Off.
 	await mode.click();
 	await page.getByRole('dialog').getByRole('radio').nth(2).click();

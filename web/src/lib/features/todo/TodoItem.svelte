@@ -4,7 +4,7 @@
 	 * and its actions as buttons; the others are rows. It stays one component, so a row that
 	 * moves up to the top turns into the large card in place.
 	 */
-	import { Play, UserPlus } from '@lucide/svelte';
+	import { ListChecks, Play, UserPlus } from '@lucide/svelte';
 	import type { TodoNext } from '$lib/api';
 	import {
 		Assignees,
@@ -16,6 +16,8 @@
 		StatusDot,
 		TaskRef
 	} from '$lib/components/ui';
+	import { followsSubtasks } from '$lib/features/task/status';
+	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import DoneButton from './DoneButton.svelte';
@@ -39,6 +41,8 @@
 	const busy = $derived(list.busy(task.id));
 	const ticked = $derived(busy === 'finish');
 	const active = $derived(task.status_category === 'active');
+	/** With subtasks it is them that are started and ticked off. */
+	const follows = $derived(followsSubtasks(task));
 	const canEdit = $derived(currentProject.canEdit);
 	const status = $derived(currentProject.status(task.status_id));
 	const done = () => void list.finish(task);
@@ -101,7 +105,11 @@
 			</div>
 			{#if canEdit}
 				<div class="relative z-10 flex flex-wrap items-center gap-2 self-start">
-					{#if active}
+					{#if follows}
+						<Button variant="primary" icon={ListChecks} href={taskPanel.href(task.ref)}>
+							{t('todo.openSubtasks')}
+						</Button>
+					{:else if active}
 						<Button
 							variant="primary"
 							class="group/done"
@@ -164,7 +172,16 @@
 		>
 			{rank}
 		</span>
-		{#if canEdit}
+		{#if follows}
+			<span class="flex" title={core('status.follows')}>
+				<StatusDot
+					category={task.status_category}
+					color={status?.color}
+					size={20}
+					label={status?.name}
+				/>
+			</span>
+		{:else if canEdit}
 			<span class="relative z-10 flex">
 				<DoneButton
 					label={t('todo.doneLabel', { ref: task.ref })}
@@ -190,7 +207,7 @@
 			</div>
 		</div>
 		<div class="relative z-10 flex shrink-0 items-center gap-1 self-center">
-			{#if canEdit && !active}
+			{#if canEdit && !active && !follows}
 				<IconButton
 					icon={Play}
 					size="sm"

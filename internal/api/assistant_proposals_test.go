@@ -220,6 +220,33 @@ func TestAssistantUndoKeepsWhatOthersChanged(t *testing.T) {
 	}
 }
 
+// A task that got subtasks since its status was changed by a proposal: undo leaves the status to them.
+func TestAssistantUndoLeavesStatusToSubtasks(t *testing.T) {
+	r := newAssistantRig(t)
+	h := newHousehold(t, r)
+	garden := dbtest.Task(t, r.db, dbtest.TaskSpec{ProjectID: h.p.ID, Title: "Garten", StatusID: h.p.Idea})
+	conv := h.olga.conversation(t)
+	r.propose(t, h.olga, conv, "Anfangen", `{"op":"update_task","task":"BAD-4","status":"Ready","title":"Hof"}`,
+		`{"op":"create_task","project":"BAD","parent":"BAD-4","title":"Hecke"}`)
+	h.olga.proposalAction(t, conv, "p1", "apply", 200)
+	h.pia.post("/projects/1/tasks", map[string]any{"title": "Beet", "parent_id": garden}).ok(t, 201, nil)
+	p := h.olga.proposalAction(t, conv, "p1", "undo", 200)
+	if it := p.Items[0]; it.State != "kept" || it.Note != "the status follows from the task's subtasks now" {
+		t.Errorf("item: %+v", it)
+	}
+	var task store.Task
+	h.olga.get(taskPath(garden)).ok(t, 200, &task)
+	if task.Title != "Garten" || task.StatusID != h.p.Ready || len(task.Subtasks) != 1 {
+		t.Errorf("task: %q %d", task.Title, task.StatusID)
+	}
+	// In one batch: once the task gets a subtask, its status is not to be set.
+	h.olga.delete(taskPath(task.Subtasks[0].ID)).ok(t, 204, nil)
+	evs := r.propose(t, h.olga, conv, "Test", `{"op":"create_task","project":"BAD","parent":"BAD-4","title":"Zaun"}`, `{"op":"update_task","task":"BAD-4","done":true}`)
+	if e := toolEvent(evs, "propose_changes"); !e.Failed || !strings.Contains(e.Error, "BAD-4 has subtasks") {
+		t.Errorf("status of a task that gets a subtask: %q", e.Error)
+	}
+}
+
 // When a request of a batch is refused, what was written before it is taken back and the card
 // says why.
 func TestAssistantApplyRollsBack(t *testing.T) {
@@ -325,6 +352,7 @@ func TestAssistantProposalChecks(t *testing.T) {
 		{`{"op":"update_task","task":"BAD-2","due_date":"20.01.2027"}`, `due_date must be a date as YYYY-MM-DD`},
 		{`{"op":"update_task","task":"BAD-2","planned_start_date":"2027-02-01"}`, `planned_start_date 2027-02-01 is after due_date 2027-01-20`},
 		{`{"op":"update_task","task":"BAD-2","priority":"high"}`, `BAD-2 is like that already: nothing to change`},
+		{`{"op":"update_task","task":"BAD-1","done":true}`, `BAD-1 has subtasks, so its status follows from theirs and cannot be set`},
 		{`{"op":"update_task","task":"BAD-77","priority":"high"}`, `there is no task BAD-77 among what this person can see`},
 		{`{"op":"create_task","project":"BAD","title":"` + strings.Repeat("x", 301) + `"}`, `title is too long`},
 		{`{"op":"create_task","title":"ohne Projekt"}`, `project is missing`},

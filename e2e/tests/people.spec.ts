@@ -181,6 +181,7 @@ test('project settings: columns, labels, people; a viewer can look but not touch
 		const v = vera.page;
 		await v.goto(`/p/${project.key}/board`);
 		const board = v.getByRole('main');
+		await v.getByRole('radio', { name: 'On the card' }).click();
 		const card = column(v, 'Ready').getByRole('article');
 		await expect(card).toHaveCount(1);
 		// No "add a task", no move menu, no checkbox on the subtasks, no status button.

@@ -1,6 +1,7 @@
 /** The keys that work while the task panel is open (also for the shortcut help, task 15). */
 import type { Panel } from './panel.svelte';
 import { t } from './messages';
+import { followsSubtasks } from './status';
 
 export interface TaskShortcut {
 	key: string;
@@ -50,6 +51,7 @@ export function runShortcut(
 			// On a row of the subtasks it means that one.
 			const row = (e.target as Element).closest<HTMLElement>('[data-subtask]');
 			if (row) panel.subtaskMenu = Number(row.dataset.subtask);
+			else if (!panel.detail.task || followsSubtasks(panel.detail.task)) return false;
 			else panel.menus.status = true;
 			break;
 		}

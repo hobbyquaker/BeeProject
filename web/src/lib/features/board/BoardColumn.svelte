@@ -22,12 +22,23 @@
 
 	const board = getBoard();
 	const moving = $derived(board.drag.moving);
-	const items = $derived(renderItems(cards, moved, status.id, board.loose));
+	const items = $derived(renderItems(cards, moved, status.id));
 	const pending = $derived(board.pending.filter((p) => p.statusId === status.id));
-	/** What is being created stands where it will be: below the one before it, or at the top. */
-	const pendingAfter = $derived(
-		items.findIndex((i) => i.kind === 'card' && i.task.id === pending[0]?.run.last)
-	);
+	/**
+	 * What is being created stands where it will be: a task below the one before it, or at the
+	 * top; a subtask below its siblings.
+	 */
+	const pendingAfter = $derived.by(() => {
+		const p = pending[0];
+		if (!p) return -1;
+		return items.findLastIndex(
+			(i) =>
+				i.kind === 'card' &&
+				(p.parentId === null
+					? i.task.id === p.run.last
+					: i.task.parent_id === p.parentId || i.task.id === p.parentId)
+		);
+	});
 	const target = $derived(moving?.statusId === status.id);
 	/** A subtask is carried over this column: a drop gives it this status, wherever it is. */
 	const setsStatus = $derived(target && moved?.slot === false);
@@ -37,7 +48,7 @@
 	const empty = $derived(items.length === 0 && pending.length === 0);
 
 	let body = $state<HTMLElement>();
-	const adding = $derived(board.addingIn === status.id);
+	const adding = $derived(board.addingIn === status.id && !board.addingTo);
 	$effect(() => {
 		if (adding && body) body.scrollTop = 0;
 	});

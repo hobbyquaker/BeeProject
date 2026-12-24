@@ -102,9 +102,9 @@ func TestLists(t *testing.T) {
 		{name: "a blocked parent with backlog subtasks stays too",
 			tasks: []Task{tk(1, "ready", medium), tk(2, "backlog", medium, sub(1)), tk(3, "ready", medium)},
 			deps:  []Dependency{dep(3, 1)}, next: "3", blocked: "1"},
-		// Rule 4: a subtask needs its parent to be up for work.
-		{name: "ready subtask of a backlog parent",
-			tasks: []Task{tk(1, "backlog", medium), tk(2, "ready", medium, sub(1))}},
+		// Rule 4: the parent's status follows from its subtasks (here from the idea) and hides none.
+		{name: "ready subtask next to one in the backlog",
+			tasks: []Task{tk(1, "backlog", medium), tk(2, "ready", medium, sub(1)), tk(3, "backlog", medium, sub(1))}, next: "2"},
 		// Rule 4: backlog blockers surface.
 		{name: "backlog blocker of a ready task",
 			tasks: []Task{tk(1, "backlog", medium), tk(2, "ready", medium)},

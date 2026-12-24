@@ -96,7 +96,6 @@ describe('the status of a subtask', () => {
 
 	it('is chosen from a menu with the S key on its row, and then stands on the row', async () => {
 		const sub = await open();
-		const parentStatus = (await api.tasks.byRef('BAD-1')).status_id;
 		const row = await screen.findByRole('link', { name: /Prime the wall/ });
 		row.focus();
 		await fireEvent.keyDown(row, { key: 's' });
@@ -108,9 +107,15 @@ describe('the status of a subtask', () => {
 		await fireEvent.click(item);
 		expect(await trigger(active().name)).toBeInTheDocument();
 		await waitFor(async () => expect((await api.tasks.byRef(sub.ref)).status_id).toBe(active().id));
-		// The key meant the row, not the task of the panel.
 		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-		expect((await api.tasks.byRef('BAD-1')).status_id).toBe(parentStatus);
+		// The task follows, and has no menu of its own: the key does nothing on it.
+		expect((await api.tasks.byRef('BAD-1')).status_id).toBe(active().id);
+		expect(await screen.findByText('Follows from the subtasks')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Status: / })).toBeNull();
+		expect(screen.queryByRole('checkbox', { name: 'Mark as done' })).toBeNull();
+		(document.activeElement as HTMLElement | null)?.blur();
+		await fireEvent.keyDown(document.body, { key: 's' });
+		expect(screen.queryByRole('menu')).toBeNull();
 	});
 	it('goes to done with one click, and back to where it was', async () => {
 		const sub = await open('active');

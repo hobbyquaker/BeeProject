@@ -23,6 +23,8 @@ export interface CaptureFrom {
 	/** The card it should stand in front of, asked when it is saved. */
 	before?: (statusId: Id) => Id | null;
 	created?: (task: TaskSummary) => void;
+	/** It becomes a subtask of this task, at the end of its list. */
+	parent?: TaskSummary;
 }
 
 class Capture {
@@ -32,12 +34,15 @@ class Capture {
 	mine = $state(true);
 	pictures = $state.raw<Picture[]>([]);
 	saving = $state(false);
+	/** The task it will be a subtask of. */
+	parent = $state.raw<TaskSummary | null>(null);
 
 	#from: CaptureFrom = {};
 
 	/** Open the sheet; `statusId` preselects a column (the one on screen). */
 	start(statusId?: Id, from: CaptureFrom = {}): void {
 		this.#from = from;
+		this.parent = from.parent ?? null;
 		this.statusId = statusId ?? captureStatus(currentProject.statuses)?.id ?? null;
 		this.mine = true;
 		this.open = true;
@@ -69,6 +74,7 @@ class Capture {
 			const data = {
 				title,
 				status_id: this.statusId ?? undefined,
+				parent_id: from.parent?.id,
 				assignee_ids: assigneeId === null ? undefined : [assigneeId]
 			};
 			const task = await createBefore(projectId, data, before);

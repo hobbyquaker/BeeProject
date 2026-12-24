@@ -3,7 +3,7 @@
 	 * The board on the phone: one column fills the screen, swipe or tap a name for the next. A card
 	 * moves through a sheet that asks where to; dragging across columns is for larger screens.
 	 * Columns, placing and rollback are the board's (task 12), and so is the choice where subtasks
-	 * show: on their task's card, as cards of their own, or not at all.
+	 * show: as cards of their own instead of their task's card, on that card, or not at all.
 	 */
 	import {
 		ArrowDownToLine,
@@ -12,7 +12,8 @@
 		CornerLeftUp,
 		FolderInput,
 		GitFork,
-		ListChecks
+		ListChecks,
+		ListPlus
 	} from '@lucide/svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -43,7 +44,7 @@
 	import { createMover } from '$lib/features/board/moves.svelte';
 	import { readView, saveView, SUBTASK_VIEWS, type SubtaskView } from '$lib/features/board/view';
 	import { graphHref } from '$lib/features/graph/links';
-	import { tickTarget } from '$lib/features/task/status';
+	import { followsSubtasks, newSubtaskStatus, tickTarget } from '$lib/features/task/status';
 	import { titleOf } from '$lib/features/task/title';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
@@ -77,7 +78,10 @@
 		send: (id, data) => api.tasks.move(id, data),
 		apply: (task) => tasks.set(task),
 		current: (id) => tasks.get(id),
-		settled: (before, after) => void settleStatus(before, after),
+		settled(before, after) {
+			void settleStatus(before, after);
+			parentMoved(before, after);
+		},
 		onError: (e) => toast.error(t('board.moveFailed'), { description: errorMessage(e) })
 	});
 	const all = $derived(tasks.inProject(projectId));
@@ -93,7 +97,7 @@
 	const own = $derived(view === 'own');
 	let choosing = $state(false);
 	/** Everything that has a card, in the order of the screen. */
-	const cards = $derived(own ? withSubtasks(columns, subtasks).columns : columns);
+	const cards = $derived(own ? withSubtasks(columns, subtasks) : columns);
 	const colors = $derived(own ? familyColors(subtasks) : new Map<Id, string>());
 	const parentOf = (task: TaskSummary) =>
 		task.parent_id === null ? undefined : tasks.get(task.parent_id);
@@ -123,9 +127,9 @@
 	);
 	/** Where work happens: what is running, else what can start, else the first with something in it. */
 	const best = () =>
-		statuses.find((s) => s.category === 'active' && columns.get(s.id)?.length) ??
-		statuses.find((s) => s.category === 'ready' && columns.get(s.id)?.length) ??
-		statuses.find((s) => columns.get(s.id)?.length) ??
+		statuses.find((s) => s.category === 'active' && cards.get(s.id)?.length) ??
+		statuses.find((s) => s.category === 'ready' && cards.get(s.id)?.length) ??
+		statuses.find((s) => cards.get(s.id)?.length) ??
 		statuses[0];
 
 	/**
@@ -213,6 +217,27 @@
 			created: showTop
 		});
 	}
+	/** One more subtask for the task of this card. */
+	function writeSubtask(task: TaskSummary) {
+		const parent = task.parent_id === null ? task : tasks.get(task.parent_id);
+		moving = null;
+		if (!parent) return;
+		capture.start(newSubtaskStatus(parent, statuses), { parent, created: showCard });
+	}
+	/** Scrolls the column only: `scrollIntoView` would push the pager sideways, too. */
+	function showCard(task: TaskSummary) {
+		const column = statuses.findIndex((s) => s.id === task.status_id);
+		if (column < 0) return;
+		if (column !== current) show(column);
+		void tick().then(() => {
+			const column = document.getElementById(`column-${task.status_id}`);
+			const card = column?.querySelector(`[data-card="${task.ref}"]`);
+			if (!column || !card) return;
+			const c = column.getBoundingClientRect();
+			const top = card.getBoundingClientRect().top - c.top + column.scrollTop;
+			column.scrollTo({ top: top - c.height / 3, behavior: behavior() });
+		});
+	}
 	/** A fresh project: the bee instead of five empty columns. */
 	const nothing = $derived(all.length === 0);
 
@@ -265,6 +290,27 @@
 			const now = columns.get(statusId)?.find((x) => x.id === task.id) ?? tasks.get(task.id);
 			if (now) place(now, from.status, from.index);
 		});
+	}
+	/** The task of a list on a card went to another column with its subtask: say where it is now. */
+	function parentMoved(before: TaskSummary, after: TaskSummary) {
+		const parent = after.parent_id === null ? undefined : tasks.get(after.parent_id);
+		if (!parent || view !== 'card' || before.status_id === after.status_id) return;
+		if (parent.status_id === statuses[current]?.id) return;
+		toast.info(
+			t('board.parentMoved', {
+				title: parent.title,
+				status: currentProject.status(parent.status_id)?.name ?? ''
+			}),
+			{
+				action: {
+					label: core('common.undo'),
+					run() {
+						const now = tasks.get(after.id);
+						if (now) changeStatus(mover, now, before.status_id);
+					}
+				}
+			}
+		);
 	}
 	function moved(statusId: Id, undo: () => void) {
 		toast.success(t('board.moved', { status: currentProject.status(statusId)?.name ?? '' }), {
@@ -375,7 +421,7 @@
 						<ul class="flex flex-col gap-2.5">
 							{#each column as task (task.id)}
 								{const small = $derived(task.parent_id !== null)}
-								{const color = $derived(colors.get(task.parent_id ?? task.id))}
+								{const color = $derived(small ? colors.get(task.parent_id!) : undefined)}
 								<li
 									data-card={task.ref}
 									class="relative overflow-clip rounded-2xl border border-line bg-surface shadow-xs {small
@@ -383,9 +429,9 @@
 										: ''}"
 								>
 									{#if color}
-										<!-- The colour a task shares with its subtasks. -->
+										<!-- The colour the subtasks of one task share. -->
 										<span
-											class="absolute inset-y-0 left-0 {small ? 'w-[3px]' : 'w-[5px]'}"
+											class="absolute inset-y-0 left-0 w-[3px]"
 											style="background: {color}"
 											aria-hidden="true"
 										></span>
@@ -445,28 +491,39 @@
 	description={sheetTask ? titleOf(sheetTask) : undefined}
 	onclose={() => (moving = null)}
 >
-	<ul class="-mx-2 flex flex-col gap-0.5">
-		{#each statuses as s (s.id)}
-			{const here = $derived(s.id === sheetTask?.status_id)}
-			<li>
-				<button
-					type="button"
-					disabled={here}
-					class="flex min-h-13 w-full items-center gap-3.5 rounded-xl px-3 text-left text-base transition-colors active:bg-hover {here
-						? 'bg-sunken text-muted'
-						: 'text-fg'}"
-					onclick={() => void moveTo(s.id, 'bottom')}
-				>
-					<StatusDot category={s.category} color={s.color} size={19} label="" />
-					<span class="min-w-0 flex-1 truncate font-medium">{s.name}</span>
-					{#if here}
-						<span class="text-[0.8125rem]">{t('board.here')}</span>
-						<Check size={18} aria-hidden="true" />
-					{/if}
-				</button>
-			</li>
-		{/each}
-	</ul>
+	{#if sheetTask && followsSubtasks(sheetTask)}
+		{const status = $derived(currentProject.status(sheetTask.status_id))}
+		<p class="flex items-center gap-3.5 rounded-xl bg-sunken px-3 py-3 text-base text-fg">
+			<StatusDot category={sheetTask.status_category} color={status?.color} size={19} label="" />
+			<span class="min-w-0">
+				<span class="block truncate font-medium">{status?.name}</span>
+				<span class="block text-[0.8125rem] text-muted">{core('status.follows')}</span>
+			</span>
+		</p>
+	{:else}
+		<ul class="-mx-2 flex flex-col gap-0.5">
+			{#each statuses as s (s.id)}
+				{const here = $derived(s.id === sheetTask?.status_id)}
+				<li>
+					<button
+						type="button"
+						disabled={here}
+						class="flex min-h-13 w-full items-center gap-3.5 rounded-xl px-3 text-left text-base transition-colors active:bg-hover {here
+							? 'bg-sunken text-muted'
+							: 'text-fg'}"
+						onclick={() => void moveTo(s.id, 'bottom')}
+					>
+						<StatusDot category={s.category} color={s.color} size={19} label="" />
+						<span class="min-w-0 flex-1 truncate font-medium">{s.name}</span>
+						{#if here}
+							<span class="text-[0.8125rem]">{t('board.here')}</span>
+							<Check size={18} aria-hidden="true" />
+						{/if}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if sheetTask && parentOf(sheetTask)}
 		{const parent = $derived(parentOf(sheetTask)!)}
 		<!-- A subtask has its place in its task's list, so there is no top and bottom here. -->
@@ -497,6 +554,12 @@
 				{t('board.bottom')}
 			</Button>
 		</div>
+	{/if}
+	{#if sheetTask && own}
+		{const task = $derived(sheetTask)}
+		<Button block icon={ListPlus} onclick={() => writeSubtask(task)} class="mt-2">
+			{m(task.parent_id === null ? 'board.menu.addSubtask' : 'board.menu.addSibling')}
+		</Button>
 	{/if}
 	{#if ordered}
 		<Button block variant="ghost" icon={GitFork} href={graphHref(ordered.ref)} class="mt-2">

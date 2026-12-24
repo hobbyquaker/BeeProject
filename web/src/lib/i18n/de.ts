@@ -189,6 +189,7 @@ export const de: Record<keyof typeof en, Message> = {
 	'placeholder.body': 'Diese Ansicht entsteht als Roadmap-Aufgabe {task}.',
 	'placeholder.badge': 'Aufgabe {task}',
 
+	'status.follows': 'Ergibt sich aus den Teilaufgaben',
 	'taskPanel.label': 'Aufgabendetails',
 
 	'live.reconnecting': 'Verbindung verloren. Verbinde neu…',
@@ -201,6 +202,8 @@ export const de: Record<keyof typeof en, Message> = {
 	'error.conflict': 'Das geht gerade nicht, etwas anderes steht im Weg.',
 	'error.validation': 'Bitte prüfe deine Eingaben.',
 	'error.one_assignee': 'In diesem Projekt macht jede Aufgabe nur eine Person.',
+	'error.status_from_subtasks':
+		'Dieser Status ergibt sich aus den Teilaufgaben. Ändere stattdessen diese.',
 	'error.dependency_cycle': 'Dann würden die Aufgaben im Kreis aufeinander warten.',
 	'error.too_large': 'Die Datei ist zu groß.',
 	'error.internal': 'Der Server hatte ein Problem. Bitte versuch es nochmal.',

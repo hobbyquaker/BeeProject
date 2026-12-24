@@ -488,7 +488,8 @@ func checkDates(plannedStart, due *string) error {
 }
 
 // CreateTask creates a task (or, with ParentID, a subtask) before the task BeforeID of its list,
-// or at the end, and returns its id. Title must be set. Events: task.created, for a subtask
+// or at the end, and returns its id. Title must be set. A subtask without a status gets the one
+// of newSubtaskStatus, any other task the project's first. Events: task.created, for a subtask
 // task.updated and task.detail_changed for the parent, and after a rebalance of the positions
 // task.updated for every task of the list.
 func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in TaskFields) (int64, error) {
@@ -498,8 +499,19 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 			return invalidTask("title", "is required")
 		}
 		var statusID int64
+		var parent *taskRow
+		var err error
+		if in.ParentID.Value != nil {
+			if parent, err = s.checkParent(ctx, tx, projectID, *in.ParentID.Value); err != nil {
+				return err
+			}
+		}
 		if in.StatusID.Value != nil {
 			statusID = *in.StatusID.Value
+		} else if parent != nil {
+			if statusID, err = s.newSubtaskStatus(ctx, tx, parent); err != nil {
+				return err
+			}
 		}
 		st, err := s.projectStatus(ctx, tx, projectID, statusID)
 		if err != nil {
@@ -508,12 +520,6 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 				return ErrNotFound // no such project (a project always has a status)
 			}
 			return err
-		}
-		var parent *taskRow
-		if in.ParentID.Value != nil {
-			if parent, err = s.checkParent(ctx, tx, projectID, *in.ParentID.Value); err != nil {
-				return err
-			}
 		}
 		var labelIDs []int64
 		if in.LabelIDs.Value != nil {
@@ -588,6 +594,11 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 			if err != nil {
 				return err
 			}
+			more, err := s.followSubtasks(ctx, tx, actorID, parent.ID)
+			if err != nil {
+				return err
+			}
+			touched = append(touched, more...)
 		}
 		for _, userID := range assigned {
 			if err := s.Notify(ctx, tx, userID, NotifyAssigned, id, actorID); err != nil {
@@ -733,6 +744,9 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 
 		statusChanged := in.StatusID.Value != nil && *in.StatusID.Value != cur.StatusID
 		if statusChanged {
+			if err := checkStatusIsFree(ctx, tx, taskID); err != nil {
+				return err
+			}
 			if err := s.changeStatus(ctx, tx, &next, *in.StatusID.Value, actorID, now); err != nil {
 				return err
 			}
@@ -775,6 +789,18 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 			return err
 		}
 		touched = append(touched, more...)
+		if parentChanged || statusChanged {
+			var parents []int64
+			for _, p := range []*int64{next.ParentID, cur.ParentID} {
+				if p != nil {
+					parents = append(parents, *p)
+				}
+			}
+			if more, err = s.followSubtasks(ctx, tx, actorID, parents...); err != nil {
+				return err
+			}
+			touched = append(touched, more...)
+		}
 		tx.AfterCommit(func() {
 			s.PublishTaskUpdated(ctx, actorID, append([]int64{taskID}, touched...)...)
 			for _, id := range uniqueIDs(detail) {
@@ -840,7 +866,7 @@ func (s *Store) setTaskLabels(ctx context.Context, tx *Tx, t *taskRow, want []in
 
 // MoveTask places a task before another one of its list, or at the end (beforeID nil). The
 // list of a top-level task is its board column, and statusID (if not nil) moves it to another
-// column first, with everything a status change means. The list of a subtask is its parent's
+// column first, with everything a status change means (refused for a task with subtasks). The list of a subtask is its parent's
 // subtasks; statusID then only changes the status.
 //
 // Events: task.updated for the task, for every task whose derived fields changed and, after a
@@ -854,6 +880,9 @@ func (s *Store) MoveTask(ctx context.Context, actorID, taskID int64, statusID, b
 		}
 		next := *cur
 		if statusID != nil && *statusID != cur.StatusID {
+			if err := checkStatusIsFree(ctx, tx, taskID); err != nil {
+				return err
+			}
 			if err := s.changeStatus(ctx, tx, &next, *statusID, actorID, Now()); err != nil {
 				return err
 			}
@@ -872,6 +901,12 @@ func (s *Store) MoveTask(ctx context.Context, actorID, taskID int64, statusID, b
 			return err
 		}
 		touched = append(touched, more...)
+		if next.ParentID != nil && next.StatusID != cur.StatusID {
+			if more, err = s.followSubtasks(ctx, tx, actorID, *next.ParentID); err != nil {
+				return err
+			}
+			touched = append(touched, more...)
+		}
 		tx.AfterCommit(func() {
 			s.PublishTaskUpdated(ctx, actorID, append([]int64{taskID}, touched...)...)
 			if next.ParentID != nil {
@@ -938,12 +973,17 @@ func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
 		if err := s.notifyNowUnblocked(ctx, tx, actorID, wereBlocked); err != nil {
 			return err
 		}
+		var updated []int64
+		if cur.ParentID != nil {
+			if updated, err = s.followSubtasks(ctx, tx, actorID, *cur.ParentID); err != nil {
+				return err
+			}
+		}
 		tx.AfterCommit(func() {
 			for _, id := range subtasks {
 				s.PublishTaskDeleted(cur.ProjectID, actorID, id, &taskID)
 			}
 			s.PublishTaskDeleted(cur.ProjectID, actorID, taskID, cur.ParentID)
-			var updated []int64
 			if cur.ParentID != nil {
 				updated = append(updated, *cur.ParentID)
 				s.PublishTaskDetailChanged(cur.ProjectID, actorID, *cur.ParentID)

@@ -205,6 +205,8 @@ export interface ActivityData {
 	to?: string | string[] | null;
 	name?: string;
 	question?: string;
+	/** `status_changed`: the status followed the subtasks. */
+	automatic?: boolean;
 	changes?: { field: string; from: string | null; to: string | null }[];
 	[key: string]: unknown;
 }

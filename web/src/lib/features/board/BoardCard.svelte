@@ -2,7 +2,7 @@
 	/**
 	 * A card on the board: a link that opens the task (so it can also be opened in a new tab),
 	 * the handle for dragging, and a small button for the move menu. Below the link the list of the
-	 * subtasks. A subtask with a card of its own (`own cards`) shares a colour with its task.
+	 * subtasks. With cards of their own (`own`) the subtasks of one task share a colour.
 	 */
 	import { Ellipsis } from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
@@ -14,6 +14,7 @@
 	import CardMenu from './CardMenu.svelte';
 	import { getBoard } from './context';
 	import { m } from './messages';
+	import { waitingTask } from './model';
 	import SubtaskList from './SubtaskList.svelte';
 
 	let { task, source = false }: { task: TaskSummary; source?: boolean } = $props();
@@ -22,12 +23,9 @@
 	const menuOpen = $derived(board.menuFor === task.id);
 	const parent = $derived(board.parentOf(task));
 	const isSubtask = $derived(task.parent_id !== null);
-	/** With cards of their own: the task of this card's family, if it has one. */
-	const family = $derived(
-		board.view === 'own' && (isSubtask || task.subtask_count > 0)
-			? (task.parent_id ?? task.id)
-			: null
-	);
+	/** With cards of their own: the task this one belongs to, whose subtasks are a family. */
+	const family = $derived(board.view === 'own' ? task.parent_id : null);
+	const waiting = $derived(waitingTask(task, parent));
 	const lit = $derived(family !== null && board.family === family);
 
 	/** Everything a card says, in one sentence for screen readers. */
@@ -38,9 +36,7 @@
 			parent ? m('board.card.subtaskOf', { task: `${parent.ref} ${parent.title}` }) : null,
 			t(`priority.${task.priority}`),
 			task.status_category === 'done' ? m('board.card.done') : null,
-			task.blocked && task.status_category !== 'done'
-				? m('board.card.blockedBy', { count: Math.max(1, task.blocked_by_count) })
-				: null,
+			waiting ? m('board.card.blockedBy', { count: Math.max(1, waiting.blocked_by_count) }) : null,
 			task.due_date ? m('board.card.due', { date: formatDate(task.due_date, 'long') }) : null,
 			task.subtask_count
 				? m('board.card.subtasks', { done: task.subtask_done_count, count: task.subtask_count })
@@ -72,7 +68,6 @@
 	data-flip="c{task.id}"
 	data-drag-source={source ? '' : undefined}
 	data-parent-id={task.parent_id ?? undefined}
-	data-loose={board.loose.has(task.id) ? '' : undefined}
 	class={source
 		? 'pointer-events-none h-0 overflow-hidden opacity-0'
 		: isSubtask
@@ -94,10 +89,7 @@
 		style={family === null ? undefined : `--family: ${board.accent(family)}`}
 	>
 		{#if family !== null}
-			<span
-				class="absolute inset-y-0 left-0 bg-[var(--family)] {isSubtask ? 'w-[3px]' : 'w-[5px]'}"
-				aria-hidden="true"
-			></span>
+			<span class="absolute inset-y-0 left-0 w-[3px] bg-[var(--family)]" aria-hidden="true"></span>
 		{/if}
 		<a
 			href={taskPanel.href(task.ref)}

@@ -123,9 +123,8 @@ describe('the booking and its task', () => {
 		expect(make(task(), { state: 'done' })).toMatchObject({ status_id: 4 });
 		// An offer's date is not certain.
 		const offer = make(task(), { state: 'quoted', appointment_start: day(3) });
-		expect(offer).toMatchObject({ status_id: 2 });
+		expect(offer).not.toHaveProperty('status_id'); // the server leaves the parent where it is
 		expect(offer).not.toHaveProperty('due_date');
-		expect(make(task({ status_category: 'backlog' }), {})).toMatchObject({ status_id: 1 });
 	});
 
 	it('keeps the offers for one job together', () => {
@@ -145,6 +144,7 @@ describe('the booking and its task', () => {
 		expect(ask([booking({ state: 'done' }), booking({ state: 'rejected' })])).toBe('finish');
 		expect(ask([booking({ state: 'requested' })])).toBeNull();
 		expect(ask([], task({ subtask_count: 2, subtask_done_count: 1 }))).toBeNull();
+		expect(ask([], task({ subtask_count: 2, subtask_done_count: 2 }))).toBeNull();
 		expect(ask([], task({ status_category: 'done' }))).toBeNull();
 		expect(ask([], task(), after)).toBeNull(); // only its price changed
 	});

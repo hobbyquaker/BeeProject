@@ -194,7 +194,7 @@ export function createMock(
 		label_ids: [bad.labels[0].id],
 		commission_open_count: 1
 	});
-	const dusche = addTask(bad, 'Duschwanne einbauen', 2, {
+	const dusche = addTask(bad, 'Duschwanne einbauen', 3, {
 		assignees: [users[2]],
 		due_date: day(12),
 		label_ids: [bad.labels[1].id]
@@ -374,6 +374,38 @@ export function createMock(
 		t.completed_at = s.category === 'done' ? (t.completed_at ?? now()) : null;
 		t.started_at =
 			s.category === 'active' || s.category === 'done' ? (t.started_at ?? now()) : null;
+	}
+	/** A task with subtasks takes its status from them (docs/api.md, Tasks). */
+	function follow(id: number | null) {
+		const t = tasks.find((x) => x.id === id);
+		const subs = tasks.filter((x) => x.parent_id === id);
+		if (!t || subs.length === 0) return;
+		const { statuses } = project(t.project_id)!;
+		const first = (c: T.StatusCategory) => statuses.find((s) => s.category === c);
+		const least = statuses.find(
+			(s) => s.category !== 'done' && subs.some((x) => x.status_id === s.id)
+		);
+		const begun = subs.some((x) => ['active', 'done'].includes(x.status_category));
+		const to = !least ? first('done') : ((begun ? first('active') : undefined) ?? least);
+		if (!to || to.id === t.status_id) return;
+		setStatus(t, to.id);
+		t.position = Math.max(0, ...tasks.map((x) => x.position)) + 1024;
+		touch(t);
+	}
+	const followAll = (p: T.ProjectDetail) =>
+		[...tasks].filter((t) => t.project_id === p.id).forEach((t) => follow(t.id));
+	/** Somebody wants another status for a task whose subtasks say what it is. */
+	const notFree = (t: T.TaskSummary, statusId: unknown) =>
+		statusId !== undefined && statusId !== t.status_id && tasks.some((x) => x.parent_id === t.id);
+	const statusFollows = () =>
+		err(422, 'status_from_subtasks', 'follows from the subtasks of the task', {
+			status_id: 'follows from the subtasks of the task'
+		});
+	/** Where a new subtask starts if nobody says: where its task stands, but not done. */
+	function subtaskStatus(p: T.ProjectDetail, parentId: number): number {
+		const parent = tasks.find((x) => x.id === parentId)!;
+		if (parent.status_category !== 'done') return parent.status_id;
+		return (p.statuses.find((s) => s.category === 'ready') ?? p.statuses[0]).id;
 	}
 	const prioRank: Record<T.Priority, number> = { urgent: 3, high: 2, medium: 1, low: 0 };
 	function todo(p: T.ProjectDetail): T.Todo {
@@ -563,7 +595,9 @@ export function createMock(
 						if (!String(body.title ?? '').trim())
 							return err(422, 'validation', 'title is required', { title: 'required' });
 						if (tooMany(p, people(body.assignee_ids), [])) return oneAssignee();
-						const statusId = (body.status_id as number) ?? p.statuses[0].id;
+						const statusId =
+							(body.status_id as number) ??
+							(body.parent_id ? subtaskStatus(p, body.parent_id as number) : p.statuses[0].id);
 						const t = addTask(
 							p,
 							String(body.title),
@@ -593,6 +627,7 @@ export function createMock(
 								? (list[at - 1].position + list[at].position) / 2
 								: list[at].position - 1024;
 						emit('task.created', { project_id: p.id, task: { ...t } });
+						follow(t.parent_id);
 						return { status: 201, body: detail(t) };
 					}
 					const subs = query.get('include_subtasks') === 'true';
@@ -726,6 +761,7 @@ export function createMock(
 			const ids = body.ids as number[];
 			p.statuses.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 			p.statuses.forEach((s, i) => (s.position = i));
+			followAll(p);
 			emit('project.updated', { project_id: p.id });
 			return { status: 200, body: p.statuses };
 		}
@@ -742,6 +778,7 @@ export function createMock(
 						setStatus(t, id);
 						touch(t);
 					}
+				if (kind === 'statuses') followAll(p);
 				emit('project.updated', { project_id: p.id });
 				return { status: 200, body: item };
 			}
@@ -756,6 +793,7 @@ export function createMock(
 						touch(t);
 					}
 					p.statuses = p.statuses.filter((s) => s.id !== id);
+					followAll(p);
 				} else {
 					for (const t of tasks) t.label_ids = t.label_ids.filter((x) => x !== id);
 					p.labels = p.labels.filter((l) => l.id !== id);
@@ -783,6 +821,8 @@ export function createMock(
 					assignee_ids?: number[] | null;
 					description?: string;
 				};
+				if (notFree(t, status_id)) return statusFollows();
+				const parentBefore = t.parent_id;
 				if (assignee_ids !== undefined) {
 					const next = people(assignee_ids);
 					if (tooMany(project(t.project_id)!, next, t.assignees)) return oneAssignee();
@@ -792,6 +832,7 @@ export function createMock(
 				if (status_id !== undefined) setStatus(t, status_id);
 				if (description !== undefined) details.get(t.id)!.description = description;
 				touch(t);
+				for (const id of new Set([parentBefore, t.parent_id])) follow(id);
 				return { status: 200, body: detail(t) };
 			}
 			if (!sub && method === 'DELETE') {
@@ -799,9 +840,11 @@ export function createMock(
 					tasks.splice(tasks.indexOf(x), 1);
 				recount(project(t.project_id)!);
 				emit('task.deleted', { project_id: t.project_id, task_id: t.id, parent_id: t.parent_id });
+				follow(t.parent_id);
 				return { status: 204 };
 			}
 			if (sub === 'move' && method === 'POST') {
+				if (notFree(t, body.status_id)) return statusFollows();
 				if (body.status_id !== undefined) setStatus(t, body.status_id as number);
 				const column = tasks
 					.filter(
@@ -815,6 +858,7 @@ export function createMock(
 					? ((prev?.position ?? 0) + next.position) / 2
 					: (prev?.position ?? 0) + 1024;
 				touch(t);
+				follow(t.parent_id);
 				return { status: 200, body: t };
 			}
 			if (sub === 'comments') {

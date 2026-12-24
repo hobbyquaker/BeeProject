@@ -5,6 +5,7 @@ export const m = defineMessages({
 	en: {
 		'board.count': { one: '{count} task', other: '{count} tasks' },
 		'board.countOf': '{shown} of {count}',
+		'board.countCards': { one: '{count} card', other: '{count} cards' },
 		'board.countSubtasks': { one: '{count} subtask', other: '{count} subtasks' },
 		'board.view.label': 'Subtasks',
 		'board.view.card': 'On the card',
@@ -27,9 +28,11 @@ export const m = defineMessages({
 
 		'board.add': 'Add a task',
 		'board.add.in': 'Add a task to “{status}”',
+		'board.add.subtaskOf': 'New subtask of “{title}”',
 		'board.add.placeholder': 'What needs doing?',
 		'board.add.hint': 'creates · {esc} closes',
 		'board.add.submit': 'Create task',
+		'board.add.submitSubtask': 'Create subtask',
 		'board.add.failed': 'The task could not be created',
 
 		'board.empty.title': 'A fresh board',
@@ -62,6 +65,7 @@ export const m = defineMessages({
 		'board.card.blocked': 'Waiting',
 		'board.card.blockedBy': { one: 'Waits for {count} task', other: 'Waits for {count} tasks' },
 		'board.card.waitsFor': 'Waits for',
+		'board.card.taskWaitsFor': '“{title}” waits for',
 		'board.card.due': 'Due {date}',
 		'board.card.overdue': 'Overdue since {date}',
 		'board.card.subtasks': '{done} of {count} subtasks done',
@@ -80,10 +84,14 @@ export const m = defineMessages({
 		'board.card.moreLabels': '+{count}',
 
 		'board.menu.open': 'Open',
-		'board.menu.openParent': 'Open “{title}”',
+		'board.menu.parent': '{title} · {done} of {count} done',
+		'board.menu.openParent': 'Open the task',
+		'board.menu.addSubtask': 'Add a subtask',
+		'board.menu.addSibling': 'Add another subtask',
 		'board.menu.graph': 'See dependencies',
 		'board.menu.moveTo': 'Move to',
 		'board.menu.setStatus': 'Set the status to',
+		'board.statusFollows': 'The status follows from the subtasks',
 		'board.menu.top': 'To the top of the column',
 		'board.menu.bottom': 'To the bottom of the column',
 		'board.menu.pickUp': 'Move with the arrow keys',
@@ -107,6 +115,7 @@ export const m = defineMessages({
 	de: {
 		'board.count': { one: '{count} Aufgabe', other: '{count} Aufgaben' },
 		'board.countOf': '{shown} von {count}',
+		'board.countCards': { one: '{count} Karte', other: '{count} Karten' },
 		'board.countSubtasks': { one: '{count} Teilaufgabe', other: '{count} Teilaufgaben' },
 		'board.view.label': 'Teilaufgaben',
 		'board.view.card': 'In der Karte',
@@ -130,9 +139,11 @@ export const m = defineMessages({
 
 		'board.add': 'Aufgabe hinzufügen',
 		'board.add.in': 'Aufgabe in „{status}“ hinzufügen',
+		'board.add.subtaskOf': 'Neue Teilaufgabe von „{title}“',
 		'board.add.placeholder': 'Was ist zu tun?',
 		'board.add.hint': 'legt an · {esc} schließt',
 		'board.add.submit': 'Aufgabe anlegen',
+		'board.add.submitSubtask': 'Teilaufgabe anlegen',
 		'board.add.failed': 'Die Aufgabe konnte nicht angelegt werden',
 
 		'board.empty.title': 'Ein frisches Board',
@@ -168,6 +179,7 @@ export const m = defineMessages({
 			other: 'Wartet auf {count} Aufgaben'
 		},
 		'board.card.waitsFor': 'Wartet auf',
+		'board.card.taskWaitsFor': '„{title}“ wartet auf',
 		'board.card.due': 'Fällig {date}',
 		'board.card.overdue': 'Überfällig seit {date}',
 		'board.card.subtasks': '{done} von {count} Teilaufgaben erledigt',
@@ -186,10 +198,14 @@ export const m = defineMessages({
 		'board.card.moreLabels': '+{count}',
 
 		'board.menu.open': 'Öffnen',
-		'board.menu.openParent': '„{title}“ öffnen',
+		'board.menu.parent': '{title} · {done} von {count} erledigt',
+		'board.menu.openParent': 'Aufgabe öffnen',
+		'board.menu.addSubtask': 'Teilaufgabe hinzufügen',
+		'board.menu.addSibling': 'Weitere Teilaufgabe hinzufügen',
 		'board.menu.graph': 'Abhängigkeiten ansehen',
 		'board.menu.moveTo': 'Verschieben nach',
 		'board.menu.setStatus': 'Status ändern auf',
+		'board.statusFollows': 'Der Status ergibt sich aus den Teilaufgaben',
 		'board.menu.top': 'Ganz nach oben in der Spalte',
 		'board.menu.bottom': 'Ganz nach unten in der Spalte',
 		'board.menu.pickUp': 'Mit den Pfeiltasten verschieben',

@@ -38,8 +38,10 @@
 		MenuItem,
 		MenuSeparator,
 		Skeleton,
+		StatusDot,
 		TaskRef,
-		toast
+		toast,
+		Tooltip
 	} from '$lib/components/ui';
 	import { AskButton, assistantMessages } from '$lib/features/assistant';
 	import * as Commissions from '$lib/features/contractors/TaskCommissions.svelte';
@@ -64,6 +66,7 @@
 	import Properties from './Properties.svelte';
 	import Section from './Section.svelte';
 	import { runShortcut } from './shortcuts';
+	import { followsSubtasks } from './status';
 	import Subtasks from './Subtasks.svelte';
 	import TaskPicker from './TaskPicker.svelte';
 	import Timeline from './Timeline.svelte';
@@ -413,25 +416,39 @@
 						class="grid grid-cols-[minmax(0,1fr)] gap-x-10 pt-5 pb-10 max-sm:pb-[calc(2.5rem+var(--safe-bottom))] @4xl/panel:grid-cols-[minmax(0,1fr)_19rem]"
 					>
 						<div class="flex items-start gap-2.5">
-							<button
-								type="button"
-								role="checkbox"
-								aria-checked={done}
-								disabled={!panel.canEdit}
-								aria-label={done ? t('panel.markOpen') : t('panel.markDone')}
-								title={done ? t('panel.markOpen') : t('panel.markDone')}
-								class="group/tick relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color,transform,color] duration-150 before:absolute before:-inset-2.5 active:scale-90 disabled:pointer-events-none {done
-									? 'border-success bg-success text-white'
-									: 'border-line-strong text-transparent hover:border-success hover:text-success'}"
-								onclick={() => void panel.toggle(task)}
-							>
-								<Check
-									size={14}
-									strokeWidth={3.2}
-									aria-hidden="true"
-									class={done ? 'animate-pop-in' : ''}
-								/>
-							</button>
+							{#if followsSubtasks(task)}
+								{const name = $derived(currentProject.status(task.status_id)?.name ?? '')}
+								<span class="mt-0.5 shrink-0" data-status-mark>
+									<Tooltip text="{name}: {core('status.follows')}">
+										<StatusDot
+											category={task.status_category}
+											color={currentProject.status(task.status_id)?.color}
+											size={24}
+											label={name}
+										/>
+									</Tooltip>
+								</span>
+							{:else}
+								<button
+									type="button"
+									role="checkbox"
+									aria-checked={done}
+									disabled={!panel.canEdit}
+									aria-label={done ? t('panel.markOpen') : t('panel.markDone')}
+									title={done ? t('panel.markOpen') : t('panel.markDone')}
+									class="group/tick relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color,transform,color] duration-150 before:absolute before:-inset-2.5 active:scale-90 disabled:pointer-events-none {done
+										? 'border-success bg-success text-white'
+										: 'border-line-strong text-transparent hover:border-success hover:text-success'}"
+									onclick={() => void panel.toggle(task)}
+								>
+									<Check
+										size={14}
+										strokeWidth={3.2}
+										aria-hidden="true"
+										class={done ? 'animate-pop-in' : ''}
+									/>
+								</button>
+							{/if}
 							<TitleField {task} {parent} />
 						</div>
 

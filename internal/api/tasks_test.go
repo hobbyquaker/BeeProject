@@ -503,8 +503,9 @@ func TestSubtasks(t *testing.T) {
 	if names(p.Subtasks) != "a b c" || p.SubtaskCount != 3 || p.SubtaskDoneCount != 1 {
 		t.Errorf("parent: %s, %d/%d", names(p.Subtasks), p.SubtaskDoneCount, p.SubtaskCount)
 	}
-	if col := tm.column(t, tm.p.Ready); col != "parent other" {
-		t.Errorf("subtasks are not on the board: %s", col)
+	// b is done, so the work on the parent has begun.
+	if ready, active := tm.column(t, tm.p.Ready), tm.column(t, tm.p.InProgress); ready != "other" || active != "parent" {
+		t.Errorf("subtasks are not on the board: %s, %s", ready, active)
 	}
 	if log := activityOf(t, tm.viewer, parent.ID); !slices.Contains(log, `subtask_added {"subtask":"BEE-3","title":"a"}`) {
 		t.Errorf("parent's activity: %q", log)
@@ -527,7 +528,7 @@ func TestSubtasks(t *testing.T) {
 	wantEvents(t, tap, "task.updated BEE-3", "task.updated BEE-1")
 	var moved tk
 	tm.member.post(taskPath(c.ID, "/move"), body{"before_task_id": a.ID}).ok(t, 200, &moved)
-	if moved.StatusID != tm.p.Idea {
+	if moved.StatusID != tm.p.InProgress {
 		t.Errorf("moving a subtask without status_id changed its status: %+v", moved)
 	}
 	wantEvents(t, tap, "task.updated BEE-5", fmt.Sprintf("task.detail_changed %d", parent.ID))
@@ -553,7 +554,7 @@ func TestSubtasks(t *testing.T) {
 	if p = tm.task(t, parent.ID); names(p.Subtasks) != "c b a other" {
 		t.Errorf("new subtask goes to the end: %s", names(p.Subtasks))
 	}
-	if col := tm.column(t, tm.p.Ready); col != "parent" {
+	if col := tm.column(t, tm.p.Ready); col != "" {
 		t.Errorf("board: %s", col)
 	}
 	tm.newTask(t, body{"title": "newer", "status_id": tm.p.Ready})
@@ -561,7 +562,7 @@ func TestSubtasks(t *testing.T) {
 	if got.ParentID != nil || got.Parent != nil {
 		t.Errorf("top-level again: %+v", got)
 	}
-	if col := tm.column(t, tm.p.Ready); col != "parent newer other" {
+	if col := tm.column(t, tm.p.Ready); col != "newer other" {
 		t.Errorf("back on the board at the end of its column: %s", col)
 	}
 	if log := activityOf(t, tm.viewer, other.ID); !slices.Contains(log, `parent_changed {"from":null,"to":"BEE-1"}`) ||

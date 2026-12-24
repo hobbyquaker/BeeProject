@@ -138,6 +138,9 @@ func coalesce(items []store.MailItem) []*event {
 			switch {
 			case fromTo[e.activity]:
 				have.data["to"] = e.data["to"]
+				if e.data["automatic"] == nil {
+					delete(have.data, "automatic") // somebody took part in it
+				}
 			case e.activity == store.ActShoppingItemChanged, e.activity == store.ActCommissionChanged:
 				merged := mergeChanges(changesOf(have.data), changesOf(e.data))
 				list := make([]any, len(merged))
@@ -234,6 +237,9 @@ func (d *describer) line(e *event) Line {
 	case store.ActTitleChanged:
 		return say("a.title_changed", quote(from))
 	case store.ActStatusChanged:
+		if e.data["automatic"] == true {
+			return Line{Text: l.t("a.status_followed", quote(from), quote(to))}
+		}
 		return say("a.status_changed", quote(from), quote(to))
 	case store.ActPriorityChanged:
 		return say("a.priority_changed", l.t("priority."+str(from)), l.t("priority."+str(to)))

@@ -54,7 +54,7 @@ test('the graph focused on one task: pick, draw, a refused circle, undo, remove'
 	const plaster = await api.task(project, 'Plaster', { parent_id: room.id });
 	const paint = await api.task(project, 'Paint', { parent_id: room.id });
 	const kitchen = await api.task(project, 'Kitchen');
-	await api.task(project, 'Order the worktop', { parent_id: kitchen.id });
+	const worktop = await api.task(project, 'Order the worktop', { parent_id: kitchen.id });
 	const waitsFor = async (id: number) => ((await api.get(`/tasks/${id}`)).blocked_by as { id: number }[]).map((t) => t.id);
 	const node = (id: number) => page.locator(`a[data-node="${id}"]`);
 
@@ -141,9 +141,10 @@ test('the graph focused on one task: pick, draw, a refused circle, undo, remove'
 		await expect(node(strip.id)).toBeVisible();
 
 		await page.goto(`/p/${project.key}/board`);
-		const card = column(page, 'Ready').locator(`a[href$="task=${kitchen.ref}"]`);
+		// The subtasks stand in for their task there: the menu leads to the order of all of them.
+		const card = column(page, 'Ready').locator(`a[href$="task=${worktop.ref}"]`);
 		await card.hover();
-		await column(page, 'Ready').getByRole('button', { name: new RegExp(kitchen.ref) }).click();
+		await column(page, 'Ready').getByRole('button', { name: `Actions for ${worktop.ref}` }).click();
 		await page.getByRole('menuitem', { name: 'See dependencies' }).click();
 		await expect(page).toHaveURL(new RegExp(`/graph\\?focus=${kitchen.ref}`));
 	});

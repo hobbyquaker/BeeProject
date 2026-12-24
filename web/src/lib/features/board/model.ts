@@ -129,46 +129,41 @@ export function isSamePlace(
 }
 
 /**
- * Subtasks as cards of their own: each one goes into the column of its own status. Under its
- * task if that stands in the same column; the others (`loose`) below all tasks of the column, by
- * the place of their task on the board. In both cases in the order of the task's list: a subtask
- * has a place among its siblings, not in the column.
+ * Subtasks as cards of their own (D-43): each one goes into the column of its own status, and the
+ * task they belong to has no card. In a column the tasks come first, in board order; the
+ * subtasks stand below them, those of one task together: by the place of their task on the board,
+ * then in the order of its list. A subtask has a place among its siblings, not in the column.
  */
 export function withSubtasks(
 	columns: ReadonlyMap<Id, TaskSummary[]>,
 	subtasksOf: ReadonlyMap<Id, readonly TaskSummary[]>
-): { columns: Map<Id, TaskSummary[]>; loose: Set<Id> } {
-	const loose = new Set<Id>();
-	const ends = new Map<Id, TaskSummary[]>();
+): Map<Id, TaskSummary[]> {
 	const out = new Map<Id, TaskSummary[]>();
-	const first = columns.keys().next().value;
+	for (const [id, tops] of columns)
+		out.set(
+			id,
+			tops.filter((t) => !subtasksOf.has(t.id))
+		);
+	const first = out.values().next().value;
 	const known = new Set<Id>();
-	const spread = (subs: readonly TaskSummary[], at: Id | null, list: TaskSummary[]) => {
-		for (const s of subs) {
-			const column = columns.has(s.status_id) ? s.status_id : first!;
-			if (column === at) list.push(s);
-			else {
-				loose.add(s.id);
-				const end = ends.get(column);
-				if (end) end.push(s);
-				else ends.set(column, [s]);
-			}
-		}
+	const spread = (id: Id) => {
+		known.add(id);
+		for (const s of subtasksOf.get(id) ?? []) (out.get(s.status_id) ?? first)?.push(s);
 	};
-	for (const [id, tops] of columns) {
-		const list: TaskSummary[] = [];
-		for (const t of tops) {
-			known.add(t.id);
-			list.push(t);
-			spread(subtasksOf.get(t.id) ?? [], id, list);
-		}
-		out.set(id, list);
-	}
-	// A subtask whose task has not arrived yet.
-	if (first !== undefined)
-		for (const [parent, subs] of subtasksOf) if (!known.has(parent)) spread(subs, null, []);
-	for (const [id, end] of ends) out.get(id)!.push(...end);
-	return { columns: out, loose };
+	for (const tops of columns.values()) for (const t of tops) spread(t.id);
+	// Subtasks whose task has not arrived yet.
+	for (const id of subtasksOf.keys()) if (!known.has(id)) spread(id);
+	return out;
+}
+
+/**
+ * The task a card waits because of: itself, or the task it belongs to, whose blockers hold up its
+ * subtasks too. Nothing that is done waits.
+ */
+export function waitingTask(task: TaskSummary, parent?: TaskSummary): TaskSummary | null {
+	if (task.status_category === 'done') return null;
+	if (task.blocked) return task;
+	return parent?.blocked && parent.status_category !== 'done' ? parent : null;
 }
 
 /**
@@ -258,13 +253,12 @@ export interface MovingCard {
 /**
  * What a column renders while a card is being moved: the card itself stays in the list
  * (collapsed, so the pointer keeps its target), and a slot of its height stands where it
- * would land. A task never lands between another task and the subtasks below it.
+ * would land. A task lands among the tasks, never between the subtasks below them.
  */
 export function renderItems(
 	visible: readonly TaskSummary[],
 	moving: MovingCard | null,
-	statusId: Id,
-	loose?: ReadonlySet<Id>
+	statusId: Id
 ): RenderItem[] {
 	const out: RenderItem[] = [];
 	let open = moving !== null && moving.statusId === statusId && moving.slot !== false;
@@ -277,8 +271,7 @@ export function renderItems(
 		const source = moving?.task.id === task.id;
 		if (moving && !source) {
 			const counts = moving.task.parent_id !== null || task.parent_id === null;
-			const free = counts || task.parent_id === moving.task.id || loose?.has(task.id);
-			if (open && free && n === moving.index) slot();
+			if (open && n === moving.index) slot();
 			if (counts) n++;
 		}
 		out.push({ kind: 'card', key: `c${task.id}`, task, source });

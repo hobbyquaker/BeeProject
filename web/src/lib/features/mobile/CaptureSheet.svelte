@@ -59,7 +59,12 @@
 		'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors active:scale-[0.98]';
 </script>
 
-<Dialog bind:open={capture.open} title={t('new.title')} dismissible={!capture.saving}>
+<Dialog
+	bind:open={capture.open}
+	title={t(capture.parent ? 'new.subtask' : 'new.title')}
+	description={capture.parent ? t('new.subtaskOf', { title: capture.parent.title }) : undefined}
+	dismissible={!capture.saving}
+>
 	<form
 		class="flex flex-col gap-4"
 		onsubmit={(e) => {
@@ -158,7 +163,7 @@
 		</div>
 
 		<FormActions
-			submit={t('new.create')}
+			submit={t(capture.parent ? 'new.createSubtask' : 'new.create')}
 			busy={capture.saving}
 			disabled={!capture.title.trim()}
 			oncancel={() => (capture.open = false)}

@@ -182,6 +182,7 @@ export const en = {
 	'placeholder.body': 'This view is being built as roadmap task {task}.',
 	'placeholder.badge': 'Task {task}',
 
+	'status.follows': 'Follows from the subtasks',
 	'taskPanel.label': 'Task details',
 
 	'live.reconnecting': 'Connection lost. Reconnecting…',
@@ -194,6 +195,7 @@ export const en = {
 	'error.conflict': 'That does not work right now, something else is in the way.',
 	'error.validation': 'Please check what you entered.',
 	'error.one_assignee': 'In this project every task is for one person only.',
+	'error.status_from_subtasks': 'This status follows from the subtasks. Change those instead.',
 	'error.dependency_cycle': 'That would make the tasks wait for each other in a circle.',
 	'error.too_large': 'The file is too large.',
 	'error.internal': 'The server ran into a problem. Please try again.',

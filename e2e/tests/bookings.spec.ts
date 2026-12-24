@@ -241,6 +241,7 @@ test('ticking a task off asks about its booking, wherever it is ticked', async (
 		const parent = await api.task(project, 'Banister');
 		const x = await booked(api, project, 'Weld the banister', { parent_id: parent.id });
 		await page.goto(`/p/${project.key}/board`);
+		await page.getByRole('radio', { name: 'On the card' }).click();
 		const row = column(page, 'Ready').getByRole('list', { name: new RegExp(parent.ref) });
 		await row.getByRole('checkbox').click();
 		await question(page, x.provider).getByRole('button', { name: 'Mark as done' }).click();

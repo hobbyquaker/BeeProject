@@ -4,17 +4,19 @@
  */
 import type { Id } from '$lib/api';
 
-export const SUBTASK_VIEWS = ['card', 'own', 'hidden'] as const;
+export const SUBTASK_VIEWS = ['own', 'card', 'hidden'] as const;
 export type SubtaskView = (typeof SUBTASK_VIEWS)[number];
+/** For everybody who has not chosen (D-43). */
+const DEFAULT_VIEW: SubtaskView = 'own';
 
 const name = (userId: Id, projectId: Id) => `bee.board.subtasks.${userId}.${projectId}`;
 
 export function readView(userId: Id | undefined, projectId: Id): SubtaskView {
 	try {
 		const v = localStorage.getItem(name(userId ?? 0, projectId));
-		return SUBTASK_VIEWS.find((x) => x === v) ?? 'card';
+		return SUBTASK_VIEWS.find((x) => x === v) ?? DEFAULT_VIEW;
 	} catch {
-		return 'card';
+		return DEFAULT_VIEW;
 	}
 }
 

@@ -43,6 +43,12 @@ describe('the history in words', () => {
 			'von A in B umbenannt'
 		],
 		['description_changed', {}, 'edited the description', 'Beschreibung bearbeitet'],
+		[
+			'status_changed',
+			{ from: 'Ready', to: 'Done', automatic: true },
+			'The subtasks moved it from Ready to Done',
+			'Die Teilaufgaben haben sie von Ready nach Done gebracht'
+		],
 		['status_changed', { from: 'Ready', to: 'Done' }, 'from Ready to Done', 'von Ready nach Done'],
 		[
 			'priority_changed',

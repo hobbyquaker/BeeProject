@@ -57,11 +57,23 @@ func (s *Store) Status(ctx context.Context, q Queryer, id int64) (*Status, error
 func (s *Store) CreateStatus(ctx context.Context, projectID, actorID int64, name, category, color string) (*Status, error) {
 	st := Status{ProjectID: projectID, Name: name, Category: category, Color: color}
 	err := s.Tx(ctx, func(tx *Tx) error {
-		tx.AfterCommit(func() { s.PublishProjectUpdated(projectID, actorID) })
-		return tx.QueryRowContext(ctx, `
+		err := tx.QueryRowContext(ctx, `
 			INSERT INTO statuses (project_id, name, category, color, position)
 			VALUES (?1, ?2, ?3, ?4, (SELECT coalesce(max(position) + 1, 0) FROM statuses WHERE project_id = ?1))
 			RETURNING id, position`, projectID, name, category, color).Scan(&st.ID, &st.Position)
+		if err != nil {
+			return err
+		}
+		// The project's first active status is where tasks that are partly done belong.
+		changed, err := s.followAllSubtasks(ctx, tx, actorID, projectID, columnChange{})
+		if err != nil {
+			return err
+		}
+		tx.AfterCommit(func() {
+			s.PublishProjectUpdated(projectID, actorID)
+			s.PublishTaskUpdated(ctx, actorID, changed...)
+		})
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -71,7 +83,7 @@ func (s *Store) CreateStatus(ctx context.Context, projectID, actorID int64, name
 
 // UpdateStatus changes name, category and colour (nil: unchanged) and returns the status. A new
 // category applies to the tasks in the status as if they had been moved: their started_at and
-// completed_at follow, see applyCategory. ErrLastDoneStatus if no done status would be left.
+// completed_at follow, see applyCategory. Tasks with subtasks follow those. ErrLastDoneStatus if no done status would be left.
 func (s *Store) UpdateStatus(ctx context.Context, id, actorID int64, name, category, color *string) (*Status, error) {
 	set := assignments{}
 	if name != nil {
@@ -103,13 +115,19 @@ func (s *Store) UpdateStatus(ctx context.Context, id, actorID int64, name, categ
 			if err := checkDoneStatus(ctx, tx, st.ProjectID); err != nil {
 				return err
 			}
-			tasks, err := queryIDs(ctx, tx, `SELECT id FROM tasks WHERE status_id = ? ORDER BY id`, id)
+			tasks, err := queryIDs(ctx, tx, `SELECT id FROM tasks t WHERE status_id = ?
+				AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = t.id) ORDER BY id`, id)
 			if err != nil {
 				return err
 			}
 			if changed, err = s.applyCategory(ctx, tx, actorID, tasks, old.Category, st.Category); err != nil {
 				return err
 			}
+			more, err := s.followAllSubtasks(ctx, tx, actorID, st.ProjectID, columnChange{Was: old})
+			if err != nil {
+				return err
+			}
+			changed = append(changed, more...)
 		}
 		tx.AfterCommit(func() {
 			s.PublishProjectUpdated(st.ProjectID, actorID)
@@ -124,7 +142,8 @@ func (s *Store) UpdateStatus(ctx context.Context, id, actorID int64, name, categ
 }
 
 // OrderStatuses puts the statuses of a project in the given order, which must name each of
-// them once (ErrStatusOrder), and returns them.
+// them once (ErrStatusOrder), and returns them. Tasks with subtasks may get another status by it:
+// which column is the first of its kind, or the furthest to the left, has changed.
 func (s *Store) OrderStatuses(ctx context.Context, projectID, actorID int64, ids []int64) ([]Status, error) {
 	var list []Status
 	err := s.Tx(ctx, func(tx *Tx) error {
@@ -138,7 +157,14 @@ func (s *Store) OrderStatuses(ctx context.Context, projectID, actorID int64, ids
 		if err := setStatusPositions(ctx, tx, ids); err != nil {
 			return err
 		}
-		tx.AfterCommit(func() { s.PublishProjectUpdated(projectID, actorID) })
+		changed, err := s.followAllSubtasks(ctx, tx, actorID, projectID, columnChange{})
+		if err != nil {
+			return err
+		}
+		tx.AfterCommit(func() {
+			s.PublishProjectUpdated(projectID, actorID)
+			s.PublishTaskUpdated(ctx, actorID, changed...)
+		})
 		list, err = s.Statuses(ctx, tx, projectID)
 		return err
 	})
@@ -146,7 +172,8 @@ func (s *Store) OrderStatuses(ctx context.Context, projectID, actorID int64, ids
 }
 
 // DeleteStatus deletes a status. Its tasks move to the status moveTo (0: none given), top-level
-// tasks to the end of that column in their old order, subtasks keep their place in the parent.
+// tasks to the end of that column in their old order, subtasks keep their place in the parent, and
+// tasks with subtasks go where those lead them.
 // Errors: ErrMoveToRequired, ErrMoveToInvalid, ErrLastDoneStatus.
 func (s *Store) DeleteStatus(ctx context.Context, id, actorID, moveTo int64) error {
 	return s.Tx(ctx, func(tx *Tx) error {
@@ -173,9 +200,19 @@ func (s *Store) DeleteStatus(ctx context.Context, id, actorID, moveTo int64) err
 			if target == nil {
 				return ErrMoveToRequired
 			}
+			parents, err := queryIDs(ctx, tx, `SELECT DISTINCT c.parent_id FROM tasks c JOIN tasks t ON t.id = c.parent_id WHERE t.status_id = ?`, id)
+			if err != nil {
+				return err
+			}
+			tasks = slices.DeleteFunc(tasks, func(t int64) bool { return slices.Contains(parents, t) })
 			if changed, err = s.moveTasksToStatus(ctx, tx, actorID, tasks, st, target); err != nil {
 				return err
 			}
+			more, err := s.followAllSubtasks(ctx, tx, actorID, st.ProjectID, columnChange{Gone: id})
+			if err != nil {
+				return err
+			}
+			changed = append(changed, more...)
 		}
 		if err := execOne(ctx, tx, `DELETE FROM statuses WHERE id = ?`, id); err != nil {
 			return err

@@ -19,9 +19,8 @@ import (
 // into the folder and, in the same change, rewrite deployedRows to the schema they leave behind
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
-// migrations that are not deployed yet. Currently deployed: 0001 to 0007 (build v1.0.0-28-g86d05fd).
-// Waiting for
-// the next deploy: 0008.
+// migrations that are not deployed yet. Currently deployed: 0001 to 0008 (build v1.2.0-dev.1).
+// Waiting for the next deploy: none.
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -34,7 +33,9 @@ INSERT INTO users (id, issuer, subject, name, email, avatar_url, picture_url, cr
 	(3, 'https://idp.example', 'max', 'Max', 'max@example.org', '/api/v1/avatars/k3y', 'https://idp.example/max.png', '2026-12-22T12:00:00.000Z');
 INSERT INTO user_avatars (user_id, key, image, created_at) VALUES (3, 'k3y', x'ffd8ffd9', '2026-12-22T12:30:00.000Z');
 INSERT INTO projects (id, key, name, next_task_number, created_by, created_at, updated_at) VALUES
-	(1, 'BEE', 'Bienenhaus', 3, 1, '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z');
+	(1, 'BEE', 'Bienenhaus', 3, 1, '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z'); -- the defaults
+INSERT INTO projects (id, key, name, next_task_number, multiple_assignees, color, created_by, created_at, updated_at) VALUES
+	(2, 'GAR', 'Garten', 1, 0, 'sage', 1, '2026-12-24T12:00:00.000Z', '2026-12-24T12:00:00.000Z');
 INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (1, 1, 'owner', '2026-12-22T12:00:00.000Z');
 INSERT INTO statuses (id, project_id, name, category, position) VALUES (1, 1, 'Offen', 'ready', 1024);
 INSERT INTO tasks (id, project_id, number, title, parent_id, status_id, position, created_by, created_at, updated_at) VALUES
@@ -58,15 +59,16 @@ INSERT INTO decision_options (id, decision_id, title, description, price_cents, 
 	(1, 1, 'Fliesen', '45 €/m²', 180000, 1024), (2, 1, 'Vinyl', NULL, NULL, 2048);
 UPDATE decisions SET state = 'decided', chosen_option_id = 2, decided_by = 1, decided_at = '2026-12-22T12:00:00.000Z' WHERE id = 1;
 INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (1, 2, 'member', '2026-12-22T12:00:00.000Z');
-UPDATE tasks SET assignee_id = 3 WHERE id = 1; -- Max is not in the project
-UPDATE tasks SET assignee_id = 2 WHERE id = 2;
+INSERT INTO task_assignees (task_id, user_id, position) VALUES
+	(1, 3, 0), -- Max is not in the project
+	(2, 2, 0), (2, 1, 1);
 INSERT INTO comments (task_id, author_id, body, created_at, updated_at) VALUES
 	(1, 2, 'gern', '2026-12-22T13:00:00.000Z', '2026-12-22T13:00:00.000Z');
 INSERT INTO activity (id, task_id, actor_id, kind, data, created_at) VALUES
 	(1, 2, 1, 'status_changed', '{"from":"Idee","to":"Offen"}', '2026-12-23T09:00:00.000Z'),
-	(2, 1, 1, 'assignee_changed', '{"from":null,"to":"Max"}', '2026-12-23T09:01:00.000Z'),
-	(3, 1, 1, 'assignee_changed', '{"from":"Max","to":"Pia","via":"assistant"}', '2026-12-23T09:02:00.000Z'),
-	(4, 1, 1, 'assignee_changed', '{"from":"Pia","to":null}', '2026-12-23T09:03:00.000Z');
+	(2, 1, 1, 'assignee_changed', '{"from":[],"to":["Max"]}', '2026-12-23T09:01:00.000Z'),
+	(3, 1, 1, 'assignee_changed', '{"from":["Max"],"to":["Pia","Olga"],"via":"assistant"}', '2026-12-23T09:02:00.000Z'),
+	(4, 1, 1, 'assignee_changed', '{"from":["Pia","Olga"],"to":[]}', '2026-12-23T09:03:00.000Z');
 INSERT INTO task_watches (task_id, user_id, watching, reason, created_at, updated_at) VALUES
 	(1, 1, 1, 'created', '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z'),
 	(1, 2, 0, 'commented', '2026-12-22T13:00:00.000Z', '2026-12-23T08:00:00.000Z'), -- ended by hand
@@ -140,6 +142,9 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		`SELECT id, commission_id, amount_cents, date, note, created_at FROM commission_payments ORDER BY id`,
 		`SELECT id, issuer, subject, name, email, avatar_url, picture_url, created_at, last_login_at FROM users ORDER BY id`,
 		`SELECT user_id, key, hex(image), created_at FROM user_avatars ORDER BY user_id`,
+		`SELECT id, key, name, multiple_assignees, color, updated_at FROM projects ORDER BY id`,
+		`SELECT task_id, user_id, position FROM task_assignees ORDER BY task_id, position`,
+		`SELECT id, task_id, actor_id, kind, data, created_at FROM activity ORDER BY id`,
 		`SELECT o.id, o.title, o.description, o.price_cents, o.position, d.chosen_option_id
 			FROM decision_options o JOIN decisions d ON d.id = o.decision_id ORDER BY o.id`,
 		`SELECT id, user_id, kind, task_id, actor_id, read_at, created_at, activity_id, comment_id, mail_at, mail_id FROM notifications ORDER BY id`,
@@ -198,18 +203,6 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		}
 		if now := queryRows(t, upgraded, query); !reflect.DeepEqual(now, were) {
 			t.Errorf("%s\n now:  %v\n were: %v", query, now, were)
-		}
-	}
-	// 0008: the assignee of a task is the first of its assignees, also one who left the project; the
-	// log has lists of names; projects allow several people per task and have no colour yet.
-	for query, want := range map[string]string{
-		`SELECT task_id, user_id, position FROM task_assignees ORDER BY task_id`: "[[1 3 0] [2 2 0]]",
-		`SELECT data FROM activity ORDER BY id`: `[[{"from":"Idee","to":"Offen"}] [{"from":[],"to":["Max"]}] ` +
-			`[{"from":["Max"],"to":["Pia"],"via":"assistant"}] [{"from":["Pia"],"to":[]}]]`,
-		`SELECT id, multiple_assignees, color FROM projects`: "[[1 1 <nil>]]",
-	} {
-		if got := fmt.Sprint(queryRows(t, upgraded, query)); got != want {
-			t.Errorf("%s\n got:  %s\n want: %s", query, got, want)
 		}
 	}
 	if bad := queryRows(t, upgraded, `PRAGMA foreign_key_check`); len(bad) != 0 {

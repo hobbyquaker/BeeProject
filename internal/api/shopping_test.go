@@ -390,11 +390,11 @@ func TestShoppingOverview(t *testing.T) {
 	}
 	check("", []string{
 		line(blocker, 0, "urgent", true, "opopor", 20000), // inherited from the blocked task
+		line(childOfBacklog, backlog, "urgent", true, "bo", 0),
 		line(first, 0, "high", true, "bo", 0),
 		line(child, parent, "high", true, "op", 5),
 		line(blocked, 0, "urgent", false, "op", 1000),
 		line(childOfBlocked, blocked, "urgent", false, "or", 0),
-		line(childOfBacklog, backlog, "urgent", false, "bo", 0),
 		line(backlog, 0, "urgent", false, "op", 100),
 		line(done, 0, "urgent", false, "opbo", 10),
 	})
@@ -415,7 +415,7 @@ func TestShoppingOverview(t *testing.T) {
 	// The full objects are in there.
 	var raw struct{ Groups []map[string]json.RawMessage }
 	olga.get(path).ok(t, 200, &raw)
-	if s := string(raw.Groups[2]["task"]); !strings.Contains(s, `"shopping_open_cents":5`) || !strings.Contains(s, `"ref":"BEE-7"`) {
+	if s := string(raw.Groups[3]["task"]); !strings.Contains(s, `"shopping_open_cents":5`) || !strings.Contains(s, `"ref":"BEE-7"`) {
 		t.Errorf("task: %s", s)
 	}
 }

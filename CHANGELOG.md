@@ -12,8 +12,24 @@ migrated automatically when a newer binary starts.
   people do together. The assistant can assign several people too.
 - Owners can limit a project to one person per task (project settings, *Several people per task*). Tasks that already
   have several people keep them.
+- A task with subtasks takes its status from them: done when all of them are done, in progress as soon as work on one has
+  begun, otherwise as far as the least advanced one. Its status cannot be set by hand any more; the task says so, and
+  its history shows when the subtasks moved it. "Up next" and the board offer no "start" or "done" on such a task.
+  Existing tasks are brought in line when the new version starts: a task that was marked as done with open subtasks is
+  open again.
+- A new subtask starts in the status of its task instead of in the first column; under a task that is done, as "ready".
+- "Up next" shows a ready subtask even if another subtask of the same task is still an idea.
+- For users of the API: setting the status of a task with subtasks is refused with the code `status_from_subtasks`.
 - For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
   as short for one person. The history's `assignee_changed` carries lists of names.
+
+### The board
+- Subtasks are cards of their own from the start, on the desktop and on the phone, and a task with subtasks is no
+  longer a card beside them: its name stands on theirs ("Bathroom: Buy tiles"). Whoever has chosen another view keeps
+  it; the switch at the top right still offers the subtasks on their task's card, or only their number.
+- The menu of such a card ("Move" on the phone) says how far the task is, opens it, and adds another subtask to it.
+- A subtask's card says "Waiting" when its task waits for another one, and the filters for people, labels and
+  "Blocked" also look at the task: a subtask nobody has taken counts as its task's.
 
 ### The assistant
 - Fixed: a conversation was "too long" after a few questions with web research. A conversation has no end now.

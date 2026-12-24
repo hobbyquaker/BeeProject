@@ -145,6 +145,7 @@ func TestDeleteStatusMovesTasks(t *testing.T) {
 	second := add(dbtest.TaskSpec{StatusID: c.p.Ready})
 	parent := add(dbtest.TaskSpec{StatusID: c.p.InProgress})
 	sub := add(dbtest.TaskSpec{StatusID: c.p.Ready, ParentID: parent})
+	add(dbtest.TaskSpec{StatusID: c.p.Idea, ParentID: parent}) // so that the parent is not done with the other one
 	there := add(dbtest.TaskSpec{StatusID: c.p.Done})
 	dbtest.Exec(t, c.env.db, `UPDATE tasks SET position = 9000 WHERE id = ?`, first) // after second
 	dbtest.Exec(t, c.env.db, `UPDATE tasks SET position = 7 WHERE id = ?`, sub)

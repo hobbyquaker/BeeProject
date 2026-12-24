@@ -12,8 +12,7 @@
  *   [data-column-body]               its scrolling list (position: relative), containing
  *   [data-card-id="<task id>"]       a card's wrapper with the card itself as [data-card] inside
  *                                    ([data-drag-source] on the collapsed one being moved)
- *   [data-parent-id="<task id>"]     on the wrapper of a subtask's card; with [data-loose] if its
- *                                    task does not stand in the same column
+ *   [data-parent-id="<task id>"]     on the wrapper of a subtask's card
  *   [data-slot]                      the slot
  *
  * A task's card lands at a place in a column. A subtask's card (`snaps`) only changes its column:
@@ -36,6 +35,10 @@ export interface Moving extends Place {
 	mode: 'pointer' | 'keyboard';
 	/** Only the column can be chosen. */
 	snap: boolean;
+	/** The column cannot be chosen: the status follows from the subtasks. */
+	fixed: boolean;
+	/** Somebody tried another column all the same. */
+	refused: boolean;
 	/** The pointer let go; the copy flies to the slot. */
 	landing: boolean;
 	origin: Place;
@@ -48,13 +51,15 @@ export interface DragOptions {
 	locate: (id: Id) => Place | null;
 	/** Does this card only change its column? */
 	snaps?: (id: Id) => boolean;
+	/** Does this card stay in its column? */
+	fixed?: (id: Id) => boolean;
 	/** The column ids from left to right. */
 	columns: () => Id[];
 	/** Visible tasks in a column, not counting the card `without`. */
 	size: (statusId: Id, without: Id) => number;
 	commit: (id: Id, to: Place, from: Place) => void;
 	/** For screen readers and tests: what just happened. */
-	onEvent?: (event: 'pickup' | 'move' | 'drop' | 'cancel', moving: Moving) => void;
+	onEvent?: (event: 'pickup' | 'move' | 'refused' | 'drop' | 'cancel', moving: Moving) => void;
 }
 
 const MOUSE_SLOP = 5;
@@ -181,6 +186,8 @@ export function createDrag(o: DragOptions) {
 			height: p.el.offsetHeight,
 			mode: 'pointer',
 			snap: !!o.snaps?.(p.id),
+			fixed: !!o.fixed?.(p.id),
+			refused: false,
 			landing: false,
 			origin: at
 		};
@@ -232,6 +239,12 @@ export function createDrag(o: DragOptions) {
 				best = col;
 			}
 		}
+		if (moving.fixed && best) {
+			const home = columnEl(moving.origin.statusId);
+			const refused = best !== home;
+			if (refused !== moving.refused) moving.refused = refused;
+			best = home;
+		}
 		const body = best?.querySelector<HTMLElement>('[data-column-body]');
 		if (!best || !body) return;
 		const statusId = Number(best.dataset.columnId);
@@ -244,20 +257,13 @@ export function createDrag(o: DragOptions) {
 		const slot = body.querySelector<HTMLElement>('[data-slot]')?.parentElement;
 		const slotTop = slot ? slot.offsetTop : Infinity;
 		const room = slot ? slot.offsetHeight : 0;
-		// A task and the subtasks below it are one unit.
-		const units: { from: number; to: number }[] = [];
-		for (const el of body.querySelectorAll<HTMLElement>('[data-card-id]:not([data-drag-source])')) {
-			const parent = el.dataset.parentId;
-			if (parent !== undefined) {
-				const unit = units.at(-1);
-				if (unit && el.dataset.loose === undefined && Number(parent) !== moving.id)
-					unit.to = el.offsetTop + el.offsetHeight;
-			} else units.push({ from: el.offsetTop, to: el.offsetTop + el.offsetHeight });
-		}
 		let index = 0;
-		for (const u of units) {
-			const below = u.from > slotTop;
-			const middle = (u.from + u.to) / 2 - (below ? room : 0);
+		// Among the tasks; the subtasks stand below them.
+		for (const el of body.querySelectorAll<HTMLElement>(
+			'[data-card-id]:not([data-drag-source]):not([data-parent-id])'
+		)) {
+			const below = el.offsetTop > slotTop;
+			const middle = el.offsetTop + el.offsetHeight / 2 - (below ? room : 0);
 			// A little resistance, so a trembling hand does not make them flutter.
 			if (middle < top + (slot ? (below ? -STICK : STICK) : 0)) index++;
 			else break;
@@ -381,6 +387,8 @@ export function createDrag(o: DragOptions) {
 			height: wrapper.offsetHeight,
 			mode: 'keyboard',
 			snap: !!o.snaps?.(id),
+			fixed: !!o.fixed?.(id),
+			refused: false,
 			landing: false,
 			origin: at
 		};
@@ -397,6 +405,8 @@ export function createDrag(o: DragOptions) {
 		const size = o.size(m.statusId, m.id);
 		const go = (statusId: Id, index: number) => {
 			if (m.snap && statusId === m.statusId) return;
+			m.refused = m.fixed && statusId !== m.statusId;
+			if (m.refused) return o.onEvent?.('refused', m);
 			const max = o.size(statusId, m.id);
 			m.statusId = statusId;
 			m.index = Math.max(0, Math.min(index, max));

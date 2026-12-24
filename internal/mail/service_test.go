@@ -2,6 +2,7 @@ package mail
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,7 +176,8 @@ func TestBundleWords(t *testing.T) {
 	// One task at a time, so the limit of lines per task does not cut the list.
 	lines := func(locale, reader string) string {
 		var b strings.Builder
-		for _, it := range items {
+		followed := item(31, "changed", "Jonas", "status_changed", map[string]any{"from": "Bereit", "to": "In Arbeit", "automatic": true})
+		for _, it := range append(slices.Clone(items), followed) {
 			if v := buildBundle(langOf(locale), links{"http://bee.test"}, reader, []store.MailItem{it}, tasks, name); v != nil {
 				b.WriteString(all(v) + "\n")
 			}
@@ -207,6 +209,7 @@ func TestBundleWords(t *testing.T) {
 		"Jemand hat die Priorität von Niedrig auf Dringend gesetzt.",
 		"Jonas hat die Aufgabe geändert.",
 		"Pia Sommer hat die Aufgabe übernommen.",
+		"Der Status hat mit den Teilaufgaben von „Bereit“ auf „In Arbeit“ gewechselt.",
 	} {
 		if !strings.Contains(de, want+"\n") {
 			t.Errorf("German lacks %q", want)
@@ -222,6 +225,7 @@ func TestBundleWords(t *testing.T) {
 		"Jonas set the booking (Maler Müller) to “booked”.",
 		"Nothing blocks the task any more: you can start.",
 		"Someone changed the priority from low to urgent.",
+		"The task went from “Bereit” to “In Arbeit” with its subtasks.",
 	} {
 		if !strings.Contains(en, want+"\n") {
 			t.Errorf("English lacks %q", want)
