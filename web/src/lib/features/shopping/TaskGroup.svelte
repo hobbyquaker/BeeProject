@@ -3,7 +3,7 @@
 	import { ArrowUp, Plus } from '@lucide/svelte';
 	import type { ShoppingGroup, ShoppingItem } from '$lib/api';
 	import {
-		Avatar,
+		Assignees,
 		Badge,
 		Card,
 		IconButton,
@@ -68,7 +68,7 @@
 				{/if}
 			</div>
 		</div>
-		{#if task.assignee}<Avatar user={task.assignee} tooltip />{/if}
+		<Assignees users={task.assignees} tooltip />
 		<SumLabel {total} currency={currentProject.currency} />
 		{#if currentProject.canEdit}
 			<IconButton

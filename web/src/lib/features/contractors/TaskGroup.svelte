@@ -1,7 +1,14 @@
 <script lang="ts">
 	/** The bookings of one task in the overview, headed by the task. */
 	import { Plus } from '@lucide/svelte';
-	import { Avatar, Card, IconButton, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
+	import {
+		Assignees,
+		Card,
+		IconButton,
+		PriorityIcon,
+		StatusDot,
+		TaskRef
+	} from '$lib/components/ui';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -44,7 +51,7 @@
 				</span>
 			</div>
 		</div>
-		{#if task.assignee}<Avatar user={task.assignee} tooltip />{/if}
+		<Assignees users={task.assignees} tooltip />
 		{#if canEdit}
 			<IconButton
 				icon={Plus}

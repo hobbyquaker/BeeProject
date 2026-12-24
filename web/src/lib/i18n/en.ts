@@ -193,6 +193,7 @@ export const en = {
 	'error.not_found': 'That could not be found. It may have been deleted.',
 	'error.conflict': 'That does not work right now, something else is in the way.',
 	'error.validation': 'Please check what you entered.',
+	'error.one_assignee': 'In this project every task is for one person only.',
 	'error.dependency_cycle': 'That would make the tasks wait for each other in a circle.',
 	'error.too_large': 'The file is too large.',
 	'error.internal': 'The server ran into a problem. Please try again.',

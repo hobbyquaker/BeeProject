@@ -68,7 +68,7 @@ concurrently; a round limit per turn.
   providers and costs; search; wiki (tree, page, search, history) when wiki access is on; the handbook (README and
   docs shipped with the binary) so it can explain BeeProject itself.
 - **Propose (only when write access is not `off`):** one proposal is a small batch of typed operations: create
-  task(s) and subtasks, change task fields (title, description, status incl. done, priority, assignee, dates, labels),
+  task(s) and subtasks, change task fields (title, description, status incl. done, priority, assignees, dates, labels),
   add or remove a dependency, add shopping items, add a decision with options, add a booking, create or complete a service provider (with public details from the web when web access
   is on, each with its source), create or change a wiki
   page (when wiki access is on), add a comment. **Never delete** (tasks, pages, projects, members, files), never

@@ -69,7 +69,7 @@ class Capture {
 			const data = {
 				title,
 				status_id: this.statusId ?? undefined,
-				assignee_id: assigneeId ?? undefined
+				assignee_ids: assigneeId === null ? undefined : [assigneeId]
 			};
 			const task = await createBefore(projectId, data, before);
 			tasks.setDetail(task);

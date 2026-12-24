@@ -92,6 +92,36 @@ func item(id int64, kind, actor, activity string, data any) store.MailItem {
 	return store.MailItem{ID: id, Kind: kind, TaskID: 1, ActorName: actor, ActivityKind: activity, ActivityData: raw}
 }
 
+// Who does a task, in the reader's words: who came, who went, and nothing for those who stayed.
+func TestAssigneeWords(t *testing.T) {
+	d := &describer{l: langOf("de"), reader: "Olga"}
+	for _, c := range []struct {
+		from, to []string
+		want     string
+	}{
+		{nil, []string{"Olga", "Pia"}, "Jonas hat dir die Aufgabe zugewiesen."},
+		{[]string{"Olga"}, []string{"Olga", "Pia", "Max"}, "Jonas hat die Aufgabe Pia und Max zugewiesen."},
+		{[]string{"Olga"}, []string{"Olga", "Jonas"}, "Jonas hat die Aufgabe übernommen."},
+		{[]string{"Olga", "Jonas"}, []string{"Olga"}, "Jonas hat die Aufgabe abgegeben."},
+		{[]string{"Olga", "Pia", "Max"}, []string{"Olga"}, "Jonas hat die Zuweisung an Pia und Max aufgehoben."},
+	} {
+		events := coalesce([]store.MailItem{item(1, "changed", "Jonas", "assignee_changed", map[string]any{"from": c.from, "to": c.to})})
+		if len(events) != 1 {
+			t.Fatalf("%v → %v: %d events", c.from, c.to, len(events))
+		}
+		if got := d.line(events[0]).Text; got != c.want {
+			t.Errorf("%v → %v: %q, want %q", c.from, c.to, got, c.want)
+		}
+	}
+	// Added and taken off again, or only another order: nothing.
+	if events := coalesce([]store.MailItem{
+		item(1, "changed", "Jonas", "assignee_changed", map[string]any{"from": []string{"Olga", "Max"}, "to": []string{"Olga", "Max", "Pia"}}),
+		item(2, "changed", "Jonas", "assignee_changed", map[string]any{"from": []string{"Olga", "Max", "Pia"}, "to": []string{"Max", "Olga"}}),
+	}); len(events) != 0 {
+		t.Errorf("%d events for no change", len(events))
+	}
+}
+
 // Every activity kind has words in both languages, and what happened several times is said once.
 func TestBundleWords(t *testing.T) {
 	change := func(from, to any) map[string]any { return map[string]any{"from": from, "to": to} }
@@ -99,7 +129,7 @@ func TestBundleWords(t *testing.T) {
 		item(1, "changed", "Jonas", "title_changed", change("Alt", "Neu")),
 		item(2, "changed", "Jonas", "status_changed", change("Bereit", "In Arbeit")),
 		item(3, "changed", "Pia", "status_changed", change("In Arbeit", "Erledigt")),
-		item(4, "changed", "Jonas", "assignee_changed", change(nil, "Olga Meier")),
+		item(4, "changed", "Jonas", "assignee_changed", change([]string{}, []string{"Olga Meier"})),
 		item(5, "changed", "Jonas", "due_date_changed", change("2027-01-10", nil)),
 		item(6, "changed", "Jonas", "planned_start_changed", change("2027-01-01", "2027-01-05")),
 		item(7, "changed", "Jonas", "parent_changed", change(nil, "BEE-3")),
@@ -126,7 +156,7 @@ func TestBundleWords(t *testing.T) {
 		item(27, "unblocked", "Jonas", "", nil),
 		item(28, "changed", "", "priority_changed", change("low", "urgent")),
 		item(29, "changed", "Jonas", "label_added", map[string]any{"label": "innen"}), // a kind without words of its own
-		item(30, "changed", "Pia Sommer", "assignee_changed", change("Jonas", "Pia Sommer")),
+		item(30, "changed", "Pia Sommer", "assignee_changed", change([]string{"Olga Meier"}, []string{"Pia Sommer"})),
 	}
 	tasks := map[int64]store.MailTask{1: {ID: 1, Ref: "BEE-1", Title: "Neu", ProjectID: 1, ProjectKey: "BEE", ProjectName: "Bad"}}
 	name := func(ref string) string {

@@ -78,9 +78,9 @@ number is worse than an empty field.
 
 - **Projects** have a key (`BAD`); tasks are numbered per project (`BAD-12`, the ref). Members have a role: owner,
   member (all task work) or viewer (read only). A project may have a target date (the wedding day, the move).
-- **Tasks** have a title, a description (markdown), a status, a priority (urgent, high, medium, low), an assignee,
-  labels, a planned start and a due date. **Subtasks** are full tasks one level below a task; outside their parent
-  they are shown as "Parent: Subtask".
+- **Tasks** have a title, a description (markdown), a status, a priority (urgent, high, medium, low), one or
+  several assignees (a project can be limited to one per task), labels, a planned start and a due date. **Subtasks**
+  are full tasks one level below a task; outside their parent they are shown as "Parent: Subtask".
 - **Statuses** are the columns of the board, named freely per project; each has a category: backlog (an idea, not
   ready), ready, active (in progress), done. A new project starts with Idee, Zu klären, Bereit, In Arbeit, Erledigt
   (Idea, To be refined, Ready, In Progress, Done). "Done" means a status of the category done.

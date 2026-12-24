@@ -9,6 +9,7 @@
 	import { providerText } from '$lib/features/contractors/provider';
 	import { formatDate, t } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
+	import { nameList } from '$lib/utils/assignees';
 	import CardFace from './CardFace.svelte';
 	import CardMenu from './CardMenu.svelte';
 	import { getBoard } from './context';
@@ -54,11 +55,15 @@
 				? m('board.card.commissions', { count: task.commission_open_count })
 				: null,
 			task.commissioned && task.status_category !== 'done' ? providerText(task.commissioned) : null,
-			task.assignee ? m('board.card.assignee', { name: task.assignee.name }) : null
+			task.assignees.length
+				? m('board.card.assignee', { name: nameList(task.assignees.map((u) => u.name)) })
+				: null
 		]
 			.filter(Boolean)
 			.join(', ')
 	);
+	/** A small card has its people at the right edge, up to three and "+2": the menu goes beside them. */
+	const beside = $derived(isSubtask ? Math.min(task.assignees.length, 4) : 0);
 </script>
 
 <div
@@ -125,11 +130,10 @@
 				data-no-drag
 				class="absolute transition-opacity duration-100 touch:top-0.5 {isSubtask
 					? 'top-1'
-					: 'top-1.5'} {isSubtask && task.assignee
-					? 'right-9'
-					: 'right-1.5 touch:right-0.5'} {menuOpen
+					: 'top-1.5'} {beside ? '' : 'right-1.5 touch:right-0.5'} {menuOpen
 					? ''
 					: 'opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 touch:opacity-100'}"
+				style:right={beside ? `${1.375 + 0.875 * beside}rem` : undefined}
 			>
 				{#if menuOpen}
 					<CardMenu

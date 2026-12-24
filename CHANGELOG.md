@@ -5,6 +5,16 @@ migrated automatically when a newer binary starts.
 
 ## 1.2.0 (in development)
 
+### Tasks
+- A task can be assigned to several people. Everybody assigned finds it under "Up next" and in their summary, is
+  notified and watches it; cards, lists and the timeline show up to three pictures and how many more there are.
+  Filters by person find a task through any of its people, and the timeline grouped by person has a group for what
+  people do together. The assistant can assign several people too.
+- Owners can limit a project to one person per task (project settings, *Several people per task*). Tasks that already
+  have several people keep them.
+- For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
+  as short for one person. The history's `assignee_changed` carries lists of names.
+
 ### The assistant
 - Fixed: a conversation was "too long" after a few questions with web research. A conversation has no end now.
   When its record at the provider has grown long (300,000 tokens, or 100,000 after a rest of more than five

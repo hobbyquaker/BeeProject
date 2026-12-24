@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import Avatar from './Avatar.svelte';
+import Assignees from './Assignees.svelte';
 import AvatarStack from './AvatarStack.svelte';
 import Button from './Button.svelte';
 import ConfirmHost from './ConfirmHost.svelte';
@@ -94,6 +95,17 @@ describe('Avatar', () => {
 		render(AvatarStack, { users, max: 4 });
 		expect(screen.getAllByRole('img')).toHaveLength(4);
 		expect(screen.getByRole('img', { name: '3 more' })).toHaveTextContent('+3');
+	});
+
+	it('shows who does a task: up to three, and how many more', async () => {
+		const users = [1, 2, 3, 4, 5].map((id) => ({ id, name: `User ${id}`, avatar_url: null }));
+		const { rerender } = render(Assignees, { users });
+		expect(screen.getAllByRole('img')).toHaveLength(4);
+		expect(screen.getByRole('img', { name: '2 more' })).toHaveTextContent('+2');
+		await rerender({ users: users.slice(0, 3) });
+		expect(screen.getAllByRole('img')).toHaveLength(3);
+		await rerender({ users: [] });
+		expect(screen.queryByRole('img')).toBeNull();
 	});
 });
 

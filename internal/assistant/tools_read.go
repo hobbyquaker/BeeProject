@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/hobbyquaker/BeeProject/docs"
@@ -51,6 +52,9 @@ func readTools() map[string]*tool {
 				if p.Description != "" {
 					fmt.Fprintf(&b, "description:\n%s\n", indent(p.Description))
 				}
+				if !p.Multiple {
+					b.WriteString("one person per task: a second assignee is refused\n")
+				}
 				b.WriteString("statuses (in board order):")
 				for _, s := range p.Statuses {
 					fmt.Fprintf(&b, " %s (%s);", s.Name, s.Category)
@@ -71,12 +75,12 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "list_tasks", Description: "List the tasks of a project, one line each: ref, title (a subtask as \"Parent: Subtask\"), status with its category, priority, assignee, dates, whether it is blocked, subtasks done, labels, open decisions, things to buy, bookings. Filters combine; 60 lines a page. Done tasks are left out unless include_done is true.",
+			def: llm.Tool{Name: "list_tasks", Description: "List the tasks of a project, one line each: ref, title (a subtask as \"Parent: Subtask\"), status with its category, priority, assignees, dates, whether it is blocked, subtasks done, labels, open decisions, things to buy, bookings. Filters combine; 60 lines a page. Done tasks are left out unless include_done is true.",
 				Schema: obj(map[string]any{
 					"project":      str(projectArg),
 					"status":       str("only tasks in the status with this name"),
 					"category":     enum("only tasks whose status has this category", "backlog", "ready", "active", "done"),
-					"assignee":     str("only tasks of the member with this name; \"me\" for the person, \"none\" for unassigned ones"),
+					"assignee":     str("only tasks the member with this name is assigned to (alone or with others); \"me\" for the person, \"none\" for unassigned ones"),
 					"label":        str("only tasks with the label of this name"),
 					"priority":     enum("only tasks with this priority", "urgent", "high", "medium", "low"),
 					"query":        str("only tasks whose line contains this text"),
@@ -367,8 +371,8 @@ func listTasks(ctx context.Context, t *turn, in map[string]any) (string, error) 
 		case statusID != 0 && s.StatusID != statusID,
 			category != "" && s.StatusCategory != category,
 			prio != "" && s.Priority != prio,
-			assignee == 0 && s.Assignee != nil,
-			assignee > 0 && (s.Assignee == nil || s.Assignee.ID != assignee),
+			assignee == 0 && len(s.Assignees) > 0,
+			assignee > 0 && !slices.ContainsFunc(s.Assignees, func(u userName) bool { return u.ID == assignee }),
 			dueBefore != "" && (s.DueDate == nil || *s.DueDate > dueBefore):
 			continue
 		}

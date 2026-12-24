@@ -20,6 +20,12 @@ type Project struct {
 	OpenTaskCount int      `json:"open_task_count"` // top-level tasks that are not done
 	Members       []Member `json:"members"`         // by name
 	Watching      bool     `json:"watching"`        // the user watches every task of it (watch.go)
+
+	// MultipleAssignees false limits new assignments to one person per task (D-39).
+	MultipleAssignees bool `json:"multiple_assignees"`
+	// SharedTaskCount is the number of open tasks and subtasks with several assignees.
+	SharedTaskCount int     `json:"shared_task_count"`
+	Color           *string `json:"color"` // a key of the interface's palette, nil: not chosen
 }
 
 // Member is a user with a role in a project.
@@ -39,7 +45,12 @@ func (s *Store) projects(ctx context.Context, q Queryer, userID int64, tail stri
 		SELECT p.id, p.key, p.name, p.description, m.role, p.archived, p.currency, p.target_date, p.created_at,
 		       (SELECT count(*) FROM tasks t JOIN statuses st ON st.id = t.status_id
 		         WHERE t.project_id = p.id AND t.parent_id IS NULL AND st.category <> 'done'),
-		       EXISTS (SELECT 1 FROM project_watches pw WHERE pw.project_id = p.id AND pw.user_id = m.user_id)
+		       EXISTS (SELECT 1 FROM project_watches pw WHERE pw.project_id = p.id AND pw.user_id = m.user_id),
+		       p.multiple_assignees,
+		       (SELECT count(*) FROM tasks t JOIN statuses st ON st.id = t.status_id
+		         WHERE t.project_id = p.id AND st.category <> 'done'
+		           AND (SELECT count(*) FROM task_assignees ta WHERE ta.task_id = t.id) > 1),
+		       p.color
 		FROM projects p JOIN project_members m ON m.project_id = p.id AND m.user_id = ? `+tail,
 		append([]any{userID}, args...)...)
 	if err != nil {
@@ -50,7 +61,8 @@ func (s *Store) projects(ctx context.Context, q Queryer, userID int64, tail stri
 	for rows.Next() {
 		var p Project
 		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Role, &p.Archived, &p.Currency,
-			&p.TargetDate, &p.CreatedAt, &p.OpenTaskCount, &p.Watching); err != nil {
+			&p.TargetDate, &p.CreatedAt, &p.OpenTaskCount, &p.Watching,
+			&p.MultipleAssignees, &p.SharedTaskCount, &p.Color); err != nil {
 			return nil, err
 		}
 		list = append(list, p)
@@ -140,6 +152,9 @@ type ProjectPatch struct {
 	Archived                    *bool
 	SetTargetDate               bool // TargetDate applies, nil clears it
 	TargetDate                  *string
+	MultipleAssignees           *bool // false keeps the assignees there are; see checkAssignees
+	SetColor                    bool  // Color applies, nil clears it
+	Color                       *string
 }
 
 // UpdateProject applies the patch.
@@ -159,6 +174,12 @@ func (s *Store) UpdateProject(ctx context.Context, projectID, actorID int64, pat
 	}
 	if patch.SetTargetDate {
 		set.add("target_date", patch.TargetDate)
+	}
+	if patch.MultipleAssignees != nil {
+		set.add("multiple_assignees", *patch.MultipleAssignees)
+	}
+	if patch.SetColor {
+		set.add("color", patch.Color)
 	}
 	if set.empty() {
 		return nil

@@ -54,6 +54,7 @@
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { parseTaskRef } from '$lib/utils/project';
 	import { stayAt } from '$lib/utils/stayAt';
+	import { assign, isAssigned, withAssignee } from '$lib/utils/assignees';
 	import Attachments from './Attachments.svelte';
 	import Dependencies from './Dependencies.svelte';
 	import Description from './Description.svelte';
@@ -206,8 +207,10 @@
 
 	function assignMe() {
 		const me = currentProject.users.find((u) => session.isMe(u.id));
-		if (me && task && task.assignee?.id !== me.id)
-			void detail.update({ assignee_id: me.id }, { assignee: me });
+		if (me && task && !isAssigned(task, me.id))
+			void detail.update(
+				...assign(withAssignee(task, me, currentProject.project?.multiple_assignees ?? true))
+			);
 	}
 
 	function toComments() {

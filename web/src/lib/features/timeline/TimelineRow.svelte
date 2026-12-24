@@ -5,7 +5,7 @@
 	 * component only draws it and reports pointer and key input to the view.
 	 */
 	import { Check, ChevronRight, Flag, Lock, TriangleAlert } from '@lucide/svelte';
-	import { Avatar, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
 	import { formatDate } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -164,8 +164,8 @@
 			</Tooltip>
 		{/if}
 		{#if !compact}
-			{#if task.assignee}
-				<Avatar user={task.assignee} size="xs" tooltip />
+			{#if task.assignees.length}
+				<Assignees users={task.assignees} size="xs" tooltip />
 			{:else}
 				<span class="size-5 shrink-0"></span>
 			{/if}

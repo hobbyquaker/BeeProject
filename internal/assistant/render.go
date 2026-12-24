@@ -207,9 +207,16 @@ func summaryLine(o object) string {
 		return o.str("ref") + " (in a project this person cannot see)"
 	}
 	parts := []string{fmt.Sprintf("%s %q", o.str("ref"), o.str("title")), o.str("status_category"), o.str("priority")}
-	if a, ok := o.get("assignee"); ok {
-		if u, ok := a.(object); ok {
-			parts = append(parts, "assignee "+u.str("name"))
+	if v, ok := o.get("assignees"); ok {
+		var names []string
+		list, _ := v.([]any)
+		for _, a := range list {
+			if u, ok := a.(object); ok {
+				names = append(names, u.str("name"))
+			}
+		}
+		if len(names) > 0 {
+			parts = append(parts, assigneesText(names))
 		}
 	}
 	if d := o.str("due_date"); d != "" {

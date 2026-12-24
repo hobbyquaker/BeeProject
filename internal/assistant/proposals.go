@@ -455,7 +455,7 @@ func opSchema(wiki bool) map[string]any {
 		"status":             str("a status of the task's project by its name (get_project lists them)"),
 		"done":               boolean("update_task: true moves the task to the project's done status (\"Als erledigt markieren\")"),
 		"priority":           enum("a task's priority", "urgent", "high", "medium", "low"),
-		"assignee":           str("a member of the project by name; \"me\" for the person; \"none\" to clear"),
+		"assignees":          strs("who does the task: members of the project by name, \"me\" for the person; the whole list as it should be, empty to clear. Some projects allow one person per task (get_project says so)"),
 		"planned_start_date": str("YYYY-MM-DD; \"none\" to clear"),
 		"due_date":           str("YYYY-MM-DD; \"none\" to clear"),
 		"labels":             strs("the task's labels by name: the whole set as it should be (existing labels of the project only)"),
@@ -497,7 +497,7 @@ func opSchema(wiki bool) map[string]any {
 
 func proposalTools(acc Access) map[string]*tool {
 	desc := "Propose changes: a small batch of operations that belong together, shown to the person as ONE card. " +
-		"Operations: create_task (also subtasks, with parent), update_task (title, description, status or done, priority, assignee, dates, labels), add_dependency and remove_dependency (task waits for blocked_by), add_shopping_item, add_decision (a question with options), add_booking (planning to hire or book a service provider), create_provider and update_provider (the address book of service providers, shared by everybody here; each detail with its source; look the name up with list_providers first), add_comment"
+		"Operations: create_task (also subtasks, with parent), update_task (title, description, status or done, priority, assignees, dates, labels), add_dependency and remove_dependency (task waits for blocked_by), add_shopping_item, add_decision (a question with options), add_booking (planning to hire or book a service provider), create_provider and update_provider (the address book of service providers, shared by everybody here; each detail with its source; look the name up with list_providers first), add_comment"
 	if acc.Wiki {
 		desc += ", create_wiki_page, update_wiki_page"
 	}

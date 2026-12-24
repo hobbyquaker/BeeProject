@@ -44,7 +44,7 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		status_id: 10,
 		status_category: 'ready',
 		priority: 'medium',
-		assignee: null,
+		assignees: [],
 		label_ids: [],
 		planned_start_date: null,
 		due_date: null,
@@ -123,8 +123,8 @@ describe('filters', () => {
 	});
 
 	it('widens within a kind and narrows across kinds', () => {
-		const mine = task(1, { assignee: user(1), priority: 'high', label_ids: [5], blocked: true });
-		const theirs = task(2, { assignee: user(2), priority: 'low' });
+		const mine = task(1, { assignees: [user(1)], priority: 'high', label_ids: [5], blocked: true });
+		const theirs = task(2, { assignees: [user(2)], priority: 'low' });
 		const nobody = task(3);
 		const ctx = { meId: 1 };
 		expect(matchesFilters(mine, f({ mine: true }), ctx)).toBe(true);
@@ -134,6 +134,10 @@ describe('filters', () => {
 		expect(matchesFilters(theirs, f({ mine: true, assignees: [2] }), ctx)).toBe(true);
 		expect(matchesFilters(nobody, f({ assignees: ['none'] }), ctx)).toBe(true);
 		expect(matchesFilters(mine, f({ assignees: ['none'] }), ctx)).toBe(false);
+		const ours = task(4, { assignees: [user(2), user(1)] });
+		expect(matchesFilters(ours, f({ mine: true }), ctx)).toBe(true);
+		expect(matchesFilters(ours, f({ assignees: [2] }), ctx)).toBe(true);
+		expect(matchesFilters(ours, f({ assignees: [3, 'none'] }), ctx)).toBe(false);
 		expect(matchesFilters(mine, f({ priorities: ['urgent', 'high'] }), ctx)).toBe(true);
 		expect(matchesFilters(theirs, f({ priorities: ['urgent', 'high'] }), ctx)).toBe(false);
 		expect(matchesFilters(mine, f({ labels: [4, 5] }), ctx)).toBe(true);

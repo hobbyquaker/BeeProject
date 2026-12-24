@@ -530,8 +530,9 @@ func TestTestMail(t *testing.T) {
 func TestSummary(t *testing.T) {
 	tm := newMailTeam(t)
 	olga, max, vera := tm.owner, tm.member, tm.viewer
-	dbtest.Exec(t, tm.db, `UPDATE projects SET name = 'Umbau Dachgeschoss', target_date = ? WHERE id = ?`, tm.now().UTC().AddDate(0, 0, 12).Format("2006-01-02"), tm.p.ID)
-	day := func(n int) string { return tm.now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	// The day of the summary, which is due an hour from now: between 23:00 and midnight that is tomorrow.
+	day := func(n int) string { return tm.now().UTC().Add(time.Hour).AddDate(0, 0, n).Format("2006-01-02") }
+	dbtest.Exec(t, tm.db, `UPDATE projects SET name = 'Umbau Dachgeschoss', target_date = ? WHERE id = ?`, day(12), tm.p.ID)
 	task := func(spec dbtest.TaskSpec) int64 {
 		spec.ProjectID = tm.p.ID
 		return dbtest.Task(t, tm.db, spec)

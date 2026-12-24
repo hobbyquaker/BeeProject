@@ -70,7 +70,7 @@ func (a *API) getTodo(w http.ResponseWriter, r *http.Request) error {
 	var entries []todo.Entry
 	var ids []int64
 	for _, e := range ranking.Entries() {
-		if e.Listed && matches(e.AssigneeID) {
+		if e.Listed && matches(&e) {
 			entries = append(entries, e)
 			ids = append(ids, e.TaskID)
 			ids = append(ids, e.WaitingFor...)
@@ -135,16 +135,17 @@ func (a *API) getTodo(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// assigneeFilter reads ?assignee=me|{user_id}|unassigned as a predicate on the assignee's id
-// (0 for nobody).
-func assigneeFilter(r *http.Request) (func(assigneeID int64) bool, error) {
+// assigneeFilter reads ?assignee=me|{user_id}|unassigned as a predicate on an entry of the
+// ranking: a task of several people is everybody's.
+func assigneeFilter(r *http.Request) (func(*todo.Entry) bool, error) {
 	var want int64
 	switch raw := r.URL.Query().Get("assignee"); raw {
 	case "":
-		return func(int64) bool { return true }, nil
+		return func(*todo.Entry) bool { return true }, nil
 	case "me":
 		want = currentUser(r).ID
 	case "unassigned":
+		return func(e *todo.Entry) bool { return len(e.AssigneeIDs) == 0 }, nil
 	default:
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id < 1 {
@@ -152,5 +153,5 @@ func assigneeFilter(r *http.Request) (func(assigneeID int64) bool, error) {
 		}
 		want = id
 	}
-	return func(assigneeID int64) bool { return assigneeID == want }, nil
+	return func(e *todo.Entry) bool { return e.AssignedTo(want) }, nil
 }

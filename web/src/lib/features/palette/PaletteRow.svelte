@@ -1,7 +1,14 @@
 <script lang="ts">
 	/** One result: a task with its status, a project with its tile, or a command with its icon. */
 	import { Check } from '@lucide/svelte';
-	import { Avatar, Kbd, PriorityIcon, ProjectTile, StatusDot, TaskRef } from '$lib/components/ui';
+	import {
+		Assignees,
+		Kbd,
+		PriorityIcon,
+		ProjectTile,
+		StatusDot,
+		TaskRef
+	} from '$lib/components/ui';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import { highlight, pieces } from './match';
@@ -81,7 +88,7 @@
 		{#if task.priority === 'urgent' || task.priority === 'high'}
 			<PriorityIcon priority={task.priority} size={14} />
 		{/if}
-		{#if task.assignee}<Avatar user={task.assignee} size="xs" />{/if}
+		<Assignees users={task.assignees} size="xs" />
 	{/if}
 	{#if item.checked}<Check size={15} class="shrink-0 text-accent-text" aria-hidden="true" />{/if}
 	{#if item.shortcut}<Kbd keys={item.shortcut} class="touch:hidden" />{/if}

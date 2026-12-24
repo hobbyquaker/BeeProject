@@ -6,6 +6,7 @@
  * integer arithmetic and never shifts with the time zone or daylight saving.
  */
 import type { DependencyEdge, Id, Priority, Status, TaskSummary, TaskUpdate, User } from '$lib/api';
+import { isAssigned } from '$lib/utils/assignees';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -540,9 +541,15 @@ export function matches(task: TaskSummary, view: ViewState, meId: Id | null): bo
 	const q = view.q.trim().toLowerCase();
 	if (q && !task.title.toLowerCase().includes(q) && !task.ref.toLowerCase().includes(q))
 		return false;
-	if (view.mine && task.assignee?.id !== meId) return false;
+	if (view.mine && !isAssigned(task, meId)) return false;
 	if (view.blocked && !task.blocked) return false;
-	if (view.assignees.length && !view.assignees.includes(task.assignee?.id ?? 'none')) return false;
+	if (
+		view.assignees.length &&
+		!(task.assignees.length
+			? task.assignees.some((u) => view.assignees.includes(u.id))
+			: view.assignees.includes('none'))
+	)
+		return false;
 	if (view.labels.length && !view.labels.some((l) => task.label_ids.includes(l))) return false;
 	if (view.priorities.length && !view.priorities.includes(task.priority)) return false;
 	return true;
@@ -555,7 +562,8 @@ export interface GroupRow {
 	/** Also the key for collapsing: `g:<…>`. */
 	key: string;
 	kind: 'assignee' | 'status' | 'unscheduled';
-	user?: User | null;
+	/** Whose tasks these are: one person's, or several people's together; empty for nobody's. */
+	users?: User[];
 	status?: Status;
 	/** Top-level tasks in the group. */
 	count: number;
@@ -709,18 +717,28 @@ export function buildRows(all: readonly TaskSummary[], opts: RowOptions): Row[] 
 				scheduled.filter((e) => e.task.status_id === s.id)
 			);
 	} else if (view.group === 'assignee') {
-		const users = new Map<Id, User>();
-		for (const e of scheduled) if (e.task.assignee) users.set(e.task.assignee.id, e.task.assignee);
-		const sorted = [...users.values()].sort((a, b) => a.name.localeCompare(b.name));
-		for (const u of sorted)
-			group(
-				{ key: `g:assignee:${u.id}`, kind: 'assignee', user: u },
-				scheduled.filter((e) => e.task.assignee?.id === u.id)
+		// A task is one row, so what several people do together is a group of its own, after the
+		// groups of one person each.
+		const key = (e: Entry) =>
+			e.task.assignees
+				.map((u) => u.id)
+				.sort((x, y) => x - y)
+				.join('+');
+		const teams = new Map<string, User[]>();
+		for (const e of scheduled)
+			teams.set(
+				key(e),
+				[...e.task.assignees].sort((x, y) => x.name.localeCompare(y.name))
 			);
-		group(
-			{ key: 'g:assignee:none', kind: 'assignee', user: null },
-			scheduled.filter((e) => !e.task.assignee)
-		);
+		const label = (users: User[]) => users.map((u) => u.name).join(', ');
+		const sorted = [...teams]
+			.filter(([, users]) => users.length)
+			.sort(([, x], [, y]) => x.length - y.length || label(x).localeCompare(label(y)));
+		for (const [k, users] of [...sorted, ['', []] as [string, User[]]])
+			group(
+				{ key: `g:assignee:${k || 'none'}`, kind: 'assignee', users },
+				scheduled.filter((e) => key(e) === k)
+			);
 	} else {
 		push(scheduled);
 	}

@@ -5,7 +5,7 @@
 	 */
 	import { ArrowUpRight, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TaskLink } from '$lib/api';
-	import { Avatar, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
+	import { Assignees, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -175,7 +175,7 @@
 							<span class="truncate">{outside}</span>
 							<ArrowUpRight size={12} class="shrink-0" aria-hidden="true" />
 						</span>
-					{:else if task.assignee}<Avatar user={task.assignee} size="xs" class="ml-auto" />{/if}
+					{:else}<Assignees users={task.assignees} size="xs" class="ml-auto" />{/if}
 				</span>
 				<span
 					class="mt-1 line-clamp-2 font-medium {large

@@ -17,6 +17,7 @@
 	import { page } from '$app/state';
 	import { api, type DependencyEdge, type Id, type TaskSummary } from '$lib/api';
 	import {
+		Assignees,
 		Avatar,
 		Button,
 		EmptyState,
@@ -38,6 +39,7 @@
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { errorMessage } from '$lib/utils/errors';
+	import { peopleText } from '$lib/utils/assignees';
 	import { tt } from './messages';
 	import TimelineLegend from './TimelineLegend.svelte';
 	import TimelineRow from './TimelineRow.svelte';
@@ -912,7 +914,11 @@
 											{#if row.kind === 'status' && row.status}
 												<StatusDot category={row.status.category} color={row.status.color} />
 											{:else if row.kind === 'assignee'}
-												<Avatar user={row.user} size="xs" />
+												{#if row.users?.length}
+													<Assignees users={row.users} size="xs" />
+												{:else}
+													<Avatar user={null} size="xs" />
+												{/if}
 											{:else}
 												<CalendarOff size={14} class="shrink-0 text-subtle" aria-hidden="true" />
 											{/if}
@@ -920,7 +926,9 @@
 												{row.kind === 'status'
 													? row.status?.name
 													: row.kind === 'assignee'
-														? (row.user?.name ?? t('common.unassigned'))
+														? row.users?.length
+															? peopleText(row.users)
+															: t('common.unassigned')
 														: tt('tl.unscheduled')}
 											</span>
 											<span class="text-xs text-subtle tabular">{row.count}</span>

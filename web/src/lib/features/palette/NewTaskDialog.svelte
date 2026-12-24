@@ -3,15 +3,19 @@
 	 * Quick capture: a title and Enter. Everything else has a sensible default. Opened by
 	 * `newTask.open()` (`C`, the palette); mounted by the palette.
 	 */
+	import { ChevronsUpDown } from '@lucide/svelte';
 	import { tick, untrack } from 'svelte';
-	import { api, type Priority, type ProjectDetail, type TaskCreate } from '$lib/api';
+	import { api, type Priority, type ProjectDetail, type TaskCreate, type User } from '$lib/api';
 	import {
+		Assignees,
 		Avatar,
 		Button,
 		Dialog,
+		Field,
 		FormActions,
 		Input,
 		Kbd,
+		PersonPicker,
 		PriorityIcon,
 		ProjectTile,
 		Select,
@@ -21,17 +25,18 @@
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
+	import { peopleText } from '$lib/utils/assignees';
 	import { t } from './messages';
 	import { newTask } from './new-task.svelte';
 	import { openTask } from './open-task';
 
 	const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low'];
-	const NOBODY = 0;
 
+	const uid = $props.id();
 	let field = $state<HTMLInputElement | null>(null);
 	let statusId = $state<number | null>(null);
 	let priority = $state<Priority>('medium');
-	let assigneeId = $state(NOBODY);
+	let assignees = $state.raw<User[]>([]);
 	let saving = $state(false);
 
 	// ── the chosen project's columns and people ──
@@ -60,14 +65,17 @@
 	const people = $derived((detail?.members ?? []).map((m) => m.user));
 	// A choice made for another project falls back to the default.
 	const status = $derived(statuses.find((s) => s.id === statusId) ?? statuses[0]);
-	const assignee = $derived(people.find((u) => u.id === assigneeId) ?? null);
+	const multiple = $derived(detail?.multiple_assignees ?? true);
+	const chosen = $derived(
+		assignees.filter((u) => people.some((p) => p.id === u.id)).slice(0, multiple ? undefined : 1)
+	);
 	const title = $derived(newTask.title.trim());
 
 	$effect(() => {
 		if (!newTask.isOpen) return;
 		statusId = null;
 		priority = 'medium';
-		assigneeId = NOBODY;
+		assignees = [];
 		void tick().then(() => field?.select());
 	});
 
@@ -78,7 +86,7 @@
 		// Not chosen, not sent: the server puts it into the first column.
 		const data: TaskCreate = { title, priority };
 		if (status) data.status_id = status.id;
-		if (assignee) data.assignee_id = assignee.id;
+		if (chosen.length) data.assignee_ids = chosen.map((u) => u.id);
 		try {
 			const task = await api.tasks.create(projectId, data);
 			tasks.setDetail(task);
@@ -159,21 +167,30 @@
 			>
 				{#snippet item(it)}<PriorityIcon priority={it.value} label />{/snippet}
 			</Select>
-			<Select
-				label={t('new.assignee')}
-				value={assignee?.id ?? NOBODY}
-				onchange={(v) => (assigneeId = v)}
-				disabled={!detail}
-				items={[
-					{ value: NOBODY, label: t('new.nobody') },
-					...people.map((u) => ({ value: u.id, label: u.name }))
-				]}
-			>
-				{#snippet item(it)}
-					<Avatar user={people.find((u) => u.id === it.value) ?? null} size="xs" />
-					<span class="truncate">{it.label}</span>
-				{/snippet}
-			</Select>
+			<Field for="{uid}-who" label={t('new.assignee')}>
+				<PersonPicker {people} value={chosen} {multiple} onchange={(users) => (assignees = users)}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							id="{uid}-who"
+							type="button"
+							class="bee-control flex h-9 items-center justify-between gap-2 pr-2.5 pl-3 text-left text-sm touch:h-11"
+							disabled={!detail}
+						>
+							<span class="flex min-w-0 items-center gap-2">
+								{#if chosen.length}
+									<Assignees users={chosen} size="xs" />
+									<span class="truncate">{peopleText(chosen)}</span>
+								{:else}
+									<Avatar user={null} size="xs" />
+									<span class="truncate">{t('new.nobody')}</span>
+								{/if}
+							</span>
+							<ChevronsUpDown size={14} class="shrink-0 text-subtle" aria-hidden="true" />
+						</button>
+					{/snippet}
+				</PersonPicker>
+			</Field>
 		</div>
 	</form>
 	{#snippet footer()}

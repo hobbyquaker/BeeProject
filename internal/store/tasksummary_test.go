@@ -79,8 +79,8 @@ func TestTaskSummary(t *testing.T) {
 		got.StatusID != p.InProgress || got.StatusCategory != "active" || got.Priority != PriorityUrgent {
 		t.Errorf("basics: %+v", got)
 	}
-	if got.Assignee == nil || got.Assignee.ID != max || got.Assignee.Name != "Max" {
-		t.Errorf("assignee: %+v", got.Assignee)
+	if len(got.Assignees) != 1 || got.Assignees[0].ID != max || got.Assignees[0].Name != "Max" {
+		t.Errorf("assignees: %+v", got.Assignees)
 	}
 	if !reflect.DeepEqual(got.LabelIDs, []int64{l1, l2}) {
 		t.Errorf("labels: %v", got.LabelIDs)
@@ -104,7 +104,7 @@ func TestTaskSummary(t *testing.T) {
 
 	// A task whose only blocker is done is not blocked; a bare task has empty, non-null lists.
 	pl, _ := s.TaskSummary(ctx, d, plain)
-	if pl.Blocked || pl.BlockedByCount != 1 || pl.Assignee != nil || pl.LabelIDs == nil || len(pl.LabelIDs) != 0 || pl.Priority != PriorityMedium {
+	if pl.Blocked || pl.BlockedByCount != 1 || pl.Assignees == nil || len(pl.Assignees) != 0 || pl.LabelIDs == nil || len(pl.LabelIDs) != 0 || pl.Priority != PriorityMedium {
 		t.Errorf("plain: %+v", pl)
 	}
 	sb, _ := s.TaskSummary(ctx, d, sub1)
@@ -128,7 +128,7 @@ func TestTaskSummary(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	wantKeys := strings.Fields(`assignee attachment_count blocked blocked_by_count blocks_count comment_count commission_open_count commissioned
+	wantKeys := strings.Fields(`assignees attachment_count blocked blocked_by_count blocks_count comment_count commission_open_count commissioned
 		completed_at created_at due_date id label_ids number open_decision_count parent_id planned_start_date position priority
 		project_id ref shopping_open_cents shopping_open_count started_at status_category status_id subtask_count
 		subtask_done_count title updated_at`)

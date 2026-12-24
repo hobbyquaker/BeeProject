@@ -1,12 +1,14 @@
 <script lang="ts">
 	/** What is always in view: status, priority, who, when, labels. */
 	import type { Snippet } from 'svelte';
-	import { PRIORITIES, type Priority, type Status, type Task } from '$lib/api';
+	import { PRIORITIES, type Priority, type Status, type Task, type User } from '$lib/api';
 	import {
+		Assignees,
 		Avatar,
 		Button,
 		Menu,
 		MenuRadioGroup,
+		PersonPicker,
 		PriorityIcon,
 		StatusDot,
 		Tooltip
@@ -14,6 +16,7 @@
 	import { formatDateTime, formatDay, t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
+	import { assign, nameList, peopleText } from '$lib/utils/assignees';
 	import TaskDate from './TaskDate.svelte';
 	import LabelsField from './LabelsField.svelte';
 	import { t } from './messages';
@@ -35,16 +38,19 @@
 		)
 	);
 	const isMember = $derived(!!session.user && !!currentProject.member(session.user.id));
-	const NOBODY = 'nobody';
 
 	const setStatus = (s: Status) => void panel.setStatus(task, s);
 	function setPriority(priority: Priority) {
 		if (priority !== task.priority) void panel.detail.update({ priority }, { priority });
 	}
-	function setAssignee(id: string) {
-		const assignee = people.find((p) => String(p.id) === id) ?? null;
-		if (assignee?.id !== task.assignee?.id)
-			void panel.detail.update({ assignee_id: assignee?.id ?? null }, { assignee });
+	const multiple = $derived(currentProject.project?.multiple_assignees ?? true);
+	const names = $derived(
+		task.assignees.length ? nameList(task.assignees.map((u) => u.name)) : core('common.unassigned')
+	);
+	const setAssignees = (users: User[]) => void panel.detail.update(...assign(users));
+	function assignMe() {
+		const me = people.find((p) => session.isMe(p.id));
+		if (me) setAssignees([me]);
 	}
 </script>
 
@@ -67,9 +73,13 @@
 	<PriorityIcon priority={task.priority} size={15} label />
 {/snippet}
 {#snippet assigneeValue()}
-	<Avatar user={task.assignee} size="xs" />
-	<span class="truncate {task.assignee ? '' : 'text-subtle'}">
-		{task.assignee?.name ?? core('common.unassigned')}
+	{#if task.assignees.length}
+		<Assignees users={task.assignees} size="xs" />
+	{:else}
+		<Avatar user={null} size="xs" />
+	{/if}
+	<span class="truncate {task.assignees.length ? '' : 'text-subtle'}">
+		{task.assignees.length ? peopleText(task.assignees) : names}
 	</span>
 {/snippet}
 
@@ -124,41 +134,32 @@
 {#snippet assigneeField()}
 	{#if panel.canEdit}
 		<div class="flex items-center gap-3">
-			<Menu bind:open={panel.menus.assignee}>
+			<PersonPicker
+				bind:open={panel.menus.assignee}
+				{people}
+				value={task.assignees}
+				{multiple}
+				label={(p) => (session.isMe(p.id) ? t('prop.me', { name: p.name }) : p.name)}
+				onchange={setAssignees}
+			>
 				{#snippet trigger(props)}
 					<button
 						{...props}
 						type="button"
 						class={propButton}
-						aria-label="{t('prop.assignee')}: {task.assignee?.name ?? core('common.unassigned')}"
+						title={task.assignees.length > 1 ? names : undefined}
+						aria-label="{t('prop.assignee')}: {names}"
 					>
 						{@render assigneeValue()}
 					</button>
 				{/snippet}
-				<MenuRadioGroup
-					value={task.assignee ? String(task.assignee.id) : NOBODY}
-					options={[
-						...people.map((p) => ({
-							value: String(p.id),
-							label: session.isMe(p.id) ? t('prop.me', { name: p.name }) : p.name
-						})),
-						{ value: NOBODY, label: core('common.unassigned') }
-					]}
-					closeOnSelect
-					onchange={setAssignee}
-				>
-					{#snippet item(opt)}
-						<Avatar user={people.find((p) => String(p.id) === opt.value) ?? null} size="xs" />
-						<span class="truncate">{opt.label}</span>
-					{/snippet}
-				</MenuRadioGroup>
-			</Menu>
-			{#if !task.assignee && isMember}
+			</PersonPicker>
+			{#if task.assignees.length === 0 && isMember}
 				<Button
 					size="sm"
 					variant="ghost"
 					class="px-1.5! text-accent-text! @max-lg/panel:hidden"
-					onclick={() => setAssignee(String(session.user?.id))}
+					onclick={assignMe}
 				>
 					{t('prop.assignMe')}
 				</Button>

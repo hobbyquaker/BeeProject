@@ -13,6 +13,7 @@ export type ApiErrorCode =
 	| 'not_found'
 	| 'conflict'
 	| 'validation'
+	| 'one_assignee'
 	| 'dependency_cycle'
 	| 'too_large'
 	| 'internal'

@@ -29,6 +29,7 @@ import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import { afterStatus } from '$lib/features/contractors/taskdone';
 import { titleOf } from '$lib/features/task/title';
+import { assign } from '$lib/utils/assignees';
 import { doneStatus, freedTasks, startStatus, type TodoFilter } from './logic';
 import { t } from './messages';
 
@@ -255,7 +256,7 @@ export class TodoList {
 	/** Assign the task to the signed-in person. */
 	async take(task: TaskSummary): Promise<void> {
 		const me = session.user;
-		if (me) await this.#run(task, 'take', { assignee_id: me.id }, { assignee: me });
+		if (me) await this.#run(task, 'take', ...assign([me]));
 	}
 
 	#mark(freed: readonly TaskSummary[]): void {

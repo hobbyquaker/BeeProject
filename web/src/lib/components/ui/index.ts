@@ -6,6 +6,7 @@
  * `/dev/components` shows them all. Reuse these instead of restyling.
  */
 export { default as Avatar } from './Avatar.svelte';
+export { default as Assignees } from './Assignees.svelte';
 export { default as AvatarStack } from './AvatarStack.svelte';
 export { default as Badge } from './Badge.svelte';
 export { default as Button } from './Button.svelte';
@@ -39,6 +40,7 @@ export { default as MenuLabel } from './MenuLabel.svelte';
 export { default as MenuRadioGroup } from './MenuRadioGroup.svelte';
 export { default as MenuSeparator } from './MenuSeparator.svelte';
 export { default as PageHeader } from './PageHeader.svelte';
+export { default as PersonPicker } from './PersonPicker.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as PriorityIcon } from './PriorityIcon.svelte';
 export { default as ProjectTile } from './ProjectTile.svelte';

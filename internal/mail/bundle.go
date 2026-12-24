@@ -3,6 +3,7 @@ package mail
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -161,6 +162,11 @@ func coalesce(items []store.MailItem) []*event {
 			if fromTo[e.activity] && fmt.Sprint(e.data["from"]) == fmt.Sprint(e.data["to"]) {
 				continue
 			}
+			// The same people in another order are the same people.
+			if from, to := names(e.data["from"]), names(e.data["to"]); e.activity == store.ActAssigneeChanged &&
+				len(without(from, to))+len(without(to, from)) == 0 {
+				continue
+			}
 			if (e.activity == store.ActShoppingItemChanged || e.activity == store.ActCommissionChanged) && len(changesOf(e.data)) == 0 {
 				continue
 			}
@@ -232,15 +238,19 @@ func (d *describer) line(e *event) Line {
 	case store.ActPriorityChanged:
 		return say("a.priority_changed", l.t("priority."+str(from)), l.t("priority."+str(to)))
 	case store.ActAssigneeChanged:
+		added, removed := without(names(to), names(from)), without(names(from), names(to))
+		self := func(list []string) bool { return len(e.actors) == 1 && len(list) == 1 && list[0] == e.actors[0] }
 		switch {
-		case to == nil:
-			return say("a.assignee.none", str(from))
-		case str(to) == d.reader:
+		case slices.Contains(added, d.reader):
 			return say("a.assignee.you")
-		case len(e.actors) == 1 && str(to) == e.actors[0]:
+		case self(added):
 			return say("a.assignee.self")
+		case len(added) > 0:
+			return say("a.assignee.to", "", l.list(added))
+		case self(removed):
+			return say("a.assignee.left")
 		}
-		return say("a.assignee.to", "", str(to))
+		return say("a.assignee.none", l.list(removed))
 	case store.ActDueDateChanged, store.ActPlannedStartChanged:
 		key := "a.due"
 		if e.activity == store.ActPlannedStartChanged {
@@ -338,6 +348,27 @@ func (d *describer) line(e *event) Line {
 		return say("a.commission.changed", label)
 	}
 	return say("n.changed")
+}
+
+// names reads the list of names of an assignee_changed row.
+func names(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, n := range list {
+		out = append(out, str(n))
+	}
+	return out
+}
+
+// without returns what of a is not in b.
+func without(a, b []string) []string {
+	var out []string
+	for _, n := range a {
+		if !slices.Contains(b, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func quoteAll(l *lang, names []string) []string {

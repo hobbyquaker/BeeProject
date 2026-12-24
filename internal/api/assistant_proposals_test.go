@@ -40,7 +40,7 @@ func (c *testClient) proposalAction(t *testing.T, conv, id, action string, statu
 
 const bathBatch = `{"op":"create_task","project":"BAD","as":"t1","title":"Dusche einbauen","description":"Bodengleich, mit Glaswand.","priority":"high","status":"Ready"},
 	{"op":"create_task","parent":"t1","as":"t2","title":"Abdichten","assignee":"Pia","due_date":"2027-02-01"},
-	{"op":"create_task","parent":"t1","as":"t3","title":"Glaswand montieren","assignee":"me"},
+	{"op":"create_task","parent":"t1","as":"t3","title":"Glaswand montieren","assignees":["me","Pia"]},
 	{"op":"add_dependency","task":"t3","blocked_by":"t2"},
 	{"op":"add_shopping_item","task":"t2","name":"Dichtschlämme","quantity":2,"unit_price":24.9,"url":"https://example.org/dicht"},
 	{"op":"add_decision","task":"t1","question":"Welche Duschrinne?","options":[{"title":"Edelstahl","price":189},{"title":"Befliesbar","description":"unsichtbar"}]},
@@ -76,10 +76,10 @@ func TestAssistantProposalApplyAndUndo(t *testing.T) {
 	if it[0].Op != "create_task" || it[0].Title != "Dusche einbauen" || it[0].Project != "BAD" || len(it[0].Texts) != 1 || it[0].Texts[0].New != "Bodengleich, mit Glaswand." {
 		t.Errorf("item 1 %+v", it[0])
 	}
-	if it[1].Target == nil || it[1].Target.Title != "Dusche einbauen" || !hasField(it[1], "assignee", nil, "Pia") || !hasField(it[1], "due_date", nil, "2027-02-01") {
+	if it[1].Target == nil || it[1].Target.Title != "Dusche einbauen" || !hasField(it[1], "assignee", nil, []string{"Pia"}) || !hasField(it[1], "due_date", nil, "2027-02-01") {
 		t.Errorf("item 2 %+v", it[1])
 	}
-	if !hasField(it[2], "assignee", nil, "Olga") || !hasField(it[4], "unit_price_cents", nil, float64(2490)) || !hasField(it[6], "provider", nil, "Fliesen Krause") ||
+	if !hasField(it[2], "assignee", nil, []string{"Olga", "Pia"}) || !hasField(it[4], "unit_price_cents", nil, float64(2490)) || !hasField(it[6], "provider", nil, "Fliesen Krause") ||
 		it[6].Target.Ref != "BAD-2" || it[6].Target.Title != "Bad renovieren: Fliesen legen" {
 		t.Errorf("items %+v %+v %+v", it[2], it[4], it[6])
 	}
@@ -106,7 +106,7 @@ func TestAssistantProposalApplyAndUndo(t *testing.T) {
 			t.Errorf("Pia got no %s: %s", want, types)
 		}
 	}
-	if n := dbtest.Count(t, r.db, `SELECT count(*) FROM notifications WHERE user_id = ? AND kind = 'assigned' AND actor_id = ?`, h.pia.ID, h.olga.ID); n != 1 {
+	if n := dbtest.Count(t, r.db, `SELECT count(*) FROM notifications WHERE user_id = ? AND kind = 'assigned' AND actor_id = ?`, h.pia.ID, h.olga.ID); n != 2 {
 		t.Errorf("%d assigned notifications for Pia", n)
 	}
 	if n := dbtest.Count(t, r.db, `SELECT count(*) FROM task_watches WHERE user_id = ? AND reason = 'assigned' AND task_id = 5`, h.pia.ID); n != 1 {

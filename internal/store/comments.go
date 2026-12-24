@@ -58,13 +58,13 @@ func (s *Store) Comment(ctx context.Context, q Queryer, id int64) (*Comment, err
 }
 
 // CreateComment adds a comment with its activity row, notifications and events. Whoever is
-// mentioned gets a "mentioned" notification; the task's assignee, its creator and everyone who
+// mentioned gets a "mentioned" notification; the task's assignees, its creator and everyone who
 // commented before get a "commented" one, unless they were already told of the mention.
 func (s *Store) CreateComment(ctx context.Context, projectID, taskID, authorID int64, body string) (*Comment, error) {
 	var c *Comment
 	err := s.Tx(ctx, func(tx *Tx) error {
 		participants, err := queryIDs(ctx, tx, `
-			SELECT assignee_id FROM tasks WHERE id = ?1 AND assignee_id IS NOT NULL
+			SELECT user_id FROM task_assignees WHERE task_id = ?1
 			UNION SELECT created_by FROM tasks WHERE id = ?1
 			UNION SELECT author_id FROM comments WHERE task_id = ?1`, taskID)
 		if err != nil {

@@ -20,7 +20,8 @@ import (
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0007 (build v1.0.0-28-g86d05fd).
-// Nothing waits for a deploy.
+// Waiting for
+// the next deploy: 0008.
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -62,7 +63,10 @@ UPDATE tasks SET assignee_id = 2 WHERE id = 2;
 INSERT INTO comments (task_id, author_id, body, created_at, updated_at) VALUES
 	(1, 2, 'gern', '2026-12-22T13:00:00.000Z', '2026-12-22T13:00:00.000Z');
 INSERT INTO activity (id, task_id, actor_id, kind, data, created_at) VALUES
-	(1, 2, 1, 'status_changed', '{"from":"Idee","to":"Offen"}', '2026-12-23T09:00:00.000Z');
+	(1, 2, 1, 'status_changed', '{"from":"Idee","to":"Offen"}', '2026-12-23T09:00:00.000Z'),
+	(2, 1, 1, 'assignee_changed', '{"from":null,"to":"Max"}', '2026-12-23T09:01:00.000Z'),
+	(3, 1, 1, 'assignee_changed', '{"from":"Max","to":"Pia","via":"assistant"}', '2026-12-23T09:02:00.000Z'),
+	(4, 1, 1, 'assignee_changed', '{"from":"Pia","to":null}', '2026-12-23T09:03:00.000Z');
 INSERT INTO task_watches (task_id, user_id, watching, reason, created_at, updated_at) VALUES
 	(1, 1, 1, 'created', '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z'),
 	(1, 2, 0, 'commented', '2026-12-22T13:00:00.000Z', '2026-12-23T08:00:00.000Z'), -- ended by hand
@@ -194,6 +198,18 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		}
 		if now := queryRows(t, upgraded, query); !reflect.DeepEqual(now, were) {
 			t.Errorf("%s\n now:  %v\n were: %v", query, now, were)
+		}
+	}
+	// 0008: the assignee of a task is the first of its assignees, also one who left the project; the
+	// log has lists of names; projects allow several people per task and have no colour yet.
+	for query, want := range map[string]string{
+		`SELECT task_id, user_id, position FROM task_assignees ORDER BY task_id`: "[[1 3 0] [2 2 0]]",
+		`SELECT data FROM activity ORDER BY id`: `[[{"from":"Idee","to":"Offen"}] [{"from":[],"to":["Max"]}] ` +
+			`[{"from":["Max"],"to":["Pia"],"via":"assistant"}] [{"from":["Pia"],"to":[]}]]`,
+		`SELECT id, multiple_assignees, color FROM projects`: "[[1 1 <nil>]]",
+	} {
+		if got := fmt.Sprint(queryRows(t, upgraded, query)); got != want {
+			t.Errorf("%s\n got:  %s\n want: %s", query, got, want)
 		}
 	}
 	if bad := queryRows(t, upgraded, `PRAGMA foreign_key_check`); len(bad) != 0 {

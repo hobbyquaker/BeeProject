@@ -8,7 +8,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import type { Id, Status, TaskSummary } from '$lib/api';
-	import { Avatar } from '$lib/components/ui';
+	import { Assignees } from '$lib/components/ui';
 	import { m } from '$lib/features/board/messages';
 	import { pickRows } from '$lib/features/board/model';
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
@@ -16,6 +16,7 @@
 	import StatusTick from '$lib/features/task/StatusTick.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
+	import { sameAssignees } from '$lib/utils/assignees';
 
 	interface Props {
 		task: TaskSummary;
@@ -77,8 +78,8 @@
 						<Hourglass size={13} strokeWidth={2.4} aria-hidden="true" />
 					</span>
 				{/if}
-				{#if sub.assignee && sub.assignee.id !== task.assignee?.id}
-					<Avatar user={sub.assignee} size="xs" class="shrink-0" />
+				{#if !sameAssignees(sub, task)}
+					<Assignees users={sub.assignees} size="xs" class="shrink-0" />
 				{/if}
 				<StatusChip task={sub} {canEdit} compact onchange={(s) => onstatus(sub, s)} />
 			</li>

@@ -386,7 +386,7 @@ func (s *seeder) bathroom(olga, jonas, pia *actor) {
 	p.label("Selbermachen", "#22c55e")
 	p.label("Handwerker", "#a855f7")
 
-	demo := p.task(olga, "Alte Fliesen und Wanne raus", "done", obj{"priority": "high", "assignee_id": jonas.ID,
+	demo := p.task(olga, "Alte Fliesen und Wanne raus", "done", obj{"priority": "high", "assignee_ids": []int64{jonas.ID, olga.ID},
 		"labels": []string{"Selbermachen"}, "planned_start_date": s.day(-24), "due_date": s.day(-16),
 		"description": "Alles muss raus bis auf den Estrich.\n\n- [x] Wasser abstellen und Wanne abklemmen\n- [x] Wandfliesen abschlagen\n- [x] Bodenfliesen stemmen\n- [x] Container bestellen (3 m³)\n\n> Staubschutz an der Tür nicht vergessen, der Staub zieht sonst durchs ganze Haus."})
 	plumbing := p.task(olga, "Rohinstallation Sanitär", "active", obj{"priority": "high", "assignee_id": olga.ID,
@@ -395,7 +395,7 @@ func (s *seeder) bathroom(olga, jonas, pia *actor) {
 	electric := p.task(jonas, "Elektrik: Leitungen und Dosen", "active", obj{"priority": "medium", "assignee_id": jonas.ID,
 		"labels": []string{"Elektrik", "Handwerker"}, "planned_start_date": s.day(-5), "due_date": s.day(8),
 		"description": "Zwei Steckdosen am Waschtisch, Anschluss für den Spiegelschrank, Lüfter mit Nachlauf, Handtuchheizkörper."})
-	plaster := p.task(olga, "Wände verputzen und abdichten", "ready", obj{"priority": "medium", "assignee_id": jonas.ID,
+	plaster := p.task(olga, "Wände verputzen und abdichten", "ready", obj{"priority": "medium", "assignee_ids": []int64{jonas.ID, olga.ID},
 		"labels": []string{"Selbermachen"}, "planned_start_date": s.day(9), "due_date": s.day(16),
 		"description": "Erst Putz, dann im Duschbereich die Dichtschlämme in zwei Lagen. Dichtband in alle Ecken."})
 	tiles := p.task(olga, "Fliesen legen", "ready", obj{"priority": "high", "labels": []string{"Fliesen", "Handwerker"},
@@ -503,7 +503,7 @@ func (s *seeder) garden(olga, jonas *actor) {
 	p.task(jonas, "Holz zuschneiden", "done", obj{"parent_id": bed, "assignee_id": jonas.ID})
 	p.task(jonas, "Rahmen verschrauben", "active", obj{"parent_id": bed, "assignee_id": jonas.ID})
 	p.task(jonas, "Folie und Gitter einlegen", "ready", obj{"parent_id": bed})
-	fill := p.task(olga, "Hochbeet befüllen und bepflanzen", "ready", obj{"priority": "medium", "assignee_id": olga.ID, "labels": []string{"Gemüse"},
+	fill := p.task(olga, "Hochbeet befüllen und bepflanzen", "ready", obj{"priority": "medium", "assignee_ids": []int64{olga.ID, jonas.ID}, "labels": []string{"Gemüse"},
 		"planned_start_date": s.day(11), "due_date": s.day(18)})
 	water := p.task(jonas, "Bewässerung verlegen", "refine", obj{"priority": "medium", "labels": []string{"Bauen"},
 		"planned_start_date": s.day(20), "due_date": s.day(34)})
@@ -546,7 +546,7 @@ func (s *seeder) wedding(olga, jonas, pia *actor) {
 	catering := p.task(pia, "Caterer auswählen", "active", obj{"priority": "high", "assignee_id": pia.ID, "labels": []string{"Essen"},
 		"planned_start_date": s.day(-10), "due_date": s.day(12),
 		"description": "Drei Gänge oder Buffet, dazu etwas für die Kinder und zwei vegane Gäste. Probeessen vereinbaren!"})
-	guests := p.task(pia, "Gästeliste festlegen", "active", obj{"priority": "high", "assignee_id": olga.ID, "labels": []string{"Gäste"},
+	guests := p.task(pia, "Gästeliste festlegen", "active", obj{"priority": "high", "assignee_ids": []int64{olga.ID, pia.ID, jonas.ID}, "labels": []string{"Gäste"},
 		"due_date": s.day(7), "description": "Die Liste steht im Wiki: [Gästeliste](/wiki/hochzeit/gaesteliste)."})
 	invites := p.task(pia, "Einladungen verschicken", "ready", obj{"priority": "high", "labels": []string{"Gäste"},
 		"planned_start_date": s.day(10), "due_date": s.day(28)})

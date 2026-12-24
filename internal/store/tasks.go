@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -25,7 +26,13 @@ const minPositionGap = 1e-3
 
 // TaskInvalid is a change the data does not allow (a status of another project, a parent that
 // is a subtask itself, …). The API answers it as a validation error for the field.
-type TaskInvalid struct{ Field, Message string }
+type TaskInvalid struct {
+	Field, Message string
+	Code           string // the API's error code where it is not "validation"
+}
+
+// CodeOneAssignee is the error code for a second assignee in a project that allows one per task.
+const CodeOneAssignee = "one_assignee"
 
 func (e *TaskInvalid) Error() string { return e.Field + ": " + e.Message }
 
@@ -46,13 +53,13 @@ type TaskOpt[T any] struct {
 // TaskFields are the editable fields of a task, for CreateTask and UpdateTask. Fields that are
 // not Set stay as they are (or get their default on creation). The caller has checked the form
 // of the values (a non-empty title, calendar dates); the store checks them against the data.
-// Title, Description, StatusID, Priority and LabelIDs carry a value whenever they are Set.
+// Title, Description, StatusID, Priority, AssigneeIDs and LabelIDs carry a value whenever they are Set.
 type TaskFields struct {
 	Title            TaskOpt[string]
 	Description      TaskOpt[string]
 	StatusID         TaskOpt[int64]
 	Priority         TaskOpt[Priority]
-	AssigneeID       TaskOpt[int64]
+	AssigneeIDs      TaskOpt[[]int64] // the whole list, in order
 	PlannedStartDate TaskOpt[string]
 	DueDate          TaskOpt[string]
 	LabelIDs         TaskOpt[[]int64]
@@ -188,7 +195,6 @@ type taskRow struct {
 	StatusID              int64
 	StatusName, Category  string
 	Priority              Priority
-	AssigneeID            *int64
 	PlannedStart, Due     *string
 	Position              float64
 	UpdatedAt             Time
@@ -200,11 +206,11 @@ func (s *Store) taskRow(ctx context.Context, q Queryer, id int64) (*taskRow, err
 	var r taskRow
 	err := q.QueryRowContext(ctx, `
 		SELECT t.id, t.project_id, t.number, p.key, t.parent_id, t.title, t.description, t.status_id, s.name, s.category,
-		       t.priority, t.assignee_id, t.planned_start_date, t.due_date, t.position, t.updated_at
+		       t.priority, t.planned_start_date, t.due_date, t.position, t.updated_at
 		FROM tasks t JOIN projects p ON p.id = t.project_id JOIN statuses s ON s.id = t.status_id
 		WHERE t.id = ?`, id).
 		Scan(&r.ID, &r.ProjectID, &r.Number, &r.ProjectKey, &r.ParentID, &r.Title, &r.Description, &r.StatusID, &r.StatusName, &r.Category,
-			&r.Priority, &r.AssigneeID, &r.PlannedStart, &r.Due, &r.Position, &r.UpdatedAt)
+			&r.Priority, &r.PlannedStart, &r.Due, &r.Position, &r.UpdatedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -215,10 +221,10 @@ func (s *Store) taskRow(ctx context.Context, q Queryer, id int64) (*taskRow, err
 // completed_at follow the status (statusApplied).
 func (s *Store) saveTaskRow(ctx context.Context, tx *Tx, r *taskRow) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE tasks SET parent_id = ?, title = ?, description = ?, status_id = ?, priority = ?, assignee_id = ?,
+		UPDATE tasks SET parent_id = ?, title = ?, description = ?, status_id = ?, priority = ?,
 		       planned_start_date = ?, due_date = ?, position = ?, updated_at = ?
 		WHERE id = ?`,
-		r.ParentID, r.Title, r.Description, r.StatusID, r.Priority, r.AssigneeID,
+		r.ParentID, r.Title, r.Description, r.StatusID, r.Priority,
 		r.PlannedStart, r.Due, r.Position, r.UpdatedAt, r.ID)
 	return err
 }
@@ -382,16 +388,64 @@ func (s *Store) checkParent(ctx context.Context, q Queryer, projectID, parentID 
 	return parent, nil
 }
 
-// memberName returns the name of a project member, or the validation error for assignee_id.
-func (s *Store) memberName(ctx context.Context, q Queryer, projectID, userID int64) (string, error) {
-	var name string
-	err := q.QueryRowContext(ctx, `
-		SELECT u.name FROM users u JOIN project_members m ON m.user_id = u.id
-		WHERE m.project_id = ? AND u.id = ?`, projectID, userID).Scan(&name)
-	if errors.Is(notFound(err), ErrNotFound) {
-		return "", invalidTask("assignee_id", "is not a member of the project")
+// taskAssigneeIDs returns the task's assignees in order.
+func taskAssigneeIDs(ctx context.Context, q Queryer, taskID int64) ([]int64, error) {
+	return queryIDs(ctx, q, `SELECT user_id FROM task_assignees WHERE task_id = ? ORDER BY position, user_id`, taskID)
+}
+
+// setTaskAssignees replaces the assignees of a task (none yet for a new one) and returns the ids
+// that are new on it. Only those have to be members of the project: people who left it stay on
+// their tasks until somebody takes them off.
+//
+// In a project with one person per task, nobody can be added to a list that would then have more
+// than one. What was assigned before the limit stays, and can be taken off one by one.
+func (s *Store) setTaskAssignees(ctx context.Context, tx *Tx, projectID, taskID int64, want []int64) (added []int64, changed bool, err error) {
+	have, err := taskAssigneeIDs(ctx, tx, taskID)
+	if err != nil || slices.Equal(have, want) {
+		return nil, false, err
 	}
-	return name, err
+	for _, id := range want {
+		if !slices.Contains(have, id) {
+			added = append(added, id)
+		}
+	}
+	if len(added) > 0 {
+		ph, args := In(added)
+		var members int
+		var multiple bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT multiple_assignees, (SELECT count(*) FROM project_members WHERE project_id = p.id AND user_id IN (`+ph+`))
+			FROM projects p WHERE id = ?`, append(args, projectID)...).Scan(&multiple, &members); err != nil {
+			return nil, false, err
+		}
+		if members != len(added) {
+			return nil, false, invalidTask("assignee_ids", "names somebody who is not a member of the project")
+		}
+		if !multiple && len(want) > 1 {
+			return nil, false, &TaskInvalid{Field: "assignee_ids", Message: "the project allows one person per task", Code: CodeOneAssignee}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM task_assignees WHERE task_id = ?`, taskID); err != nil {
+		return nil, false, err
+	}
+	for i, id := range want {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO task_assignees (task_id, user_id, position) VALUES (?, ?, ?)`, taskID, id, i); err != nil {
+			return nil, false, err
+		}
+	}
+	return added, true, nil
+}
+
+// assigneeNames returns the names of the task's assignees in order, never nil.
+func assigneeNames(ctx context.Context, q Queryer, taskID int64) ([]string, error) {
+	users, err := queryUsers(ctx, q, `
+		SELECT u.id, u.name, u.email, u.avatar_url FROM task_assignees ta JOIN users u ON u.id = ta.user_id
+		WHERE ta.task_id = ? ORDER BY ta.position, ta.user_id`, taskID)
+	names := make([]string, len(users))
+	for i, u := range users {
+		names[i] = u.Name
+	}
+	return names, err
 }
 
 // labelNames returns the names of the given labels of the project by id; a label that is not
@@ -461,11 +515,6 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 				return err
 			}
 		}
-		if in.AssigneeID.Value != nil {
-			if _, err := s.memberName(ctx, tx, projectID, *in.AssigneeID.Value); err != nil {
-				return err
-			}
-		}
 		var labelIDs []int64
 		if in.LabelIDs.Value != nil {
 			labelIDs = uniqueIDs(*in.LabelIDs.Value)
@@ -500,16 +549,22 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 		}
 		now := Now()
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority, assignee_id,
+			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority,
 			                   planned_start_date, due_date, position, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			projectID, number, in.ParentID.Value, *in.Title.Value, description, st.ID, priority, in.AssigneeID.Value,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			projectID, number, in.ParentID.Value, *in.Title.Value, description, st.ID, priority,
 			in.PlannedStartDate.Value, in.DueDate.Value, position, actorID, now, now)
 		if err != nil {
 			return err
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return err
+		}
+		var assigned []int64
+		if in.AssigneeIDs.Value != nil {
+			if assigned, _, err = s.setTaskAssignees(ctx, tx, projectID, id, uniqueIDs(*in.AssigneeIDs.Value)); err != nil {
+				return err
+			}
 		}
 		// A task created in an active or done status counts as started (and completed) now.
 		if _, err := s.statusApplied(ctx, tx, actorID, id, CategoryBacklog, st.Category); err != nil {
@@ -534,8 +589,8 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 				return err
 			}
 		}
-		if in.AssigneeID.Value != nil {
-			if err := s.Notify(ctx, tx, *in.AssigneeID.Value, NotifyAssigned, id, actorID); err != nil {
+		for _, userID := range assigned {
+			if err := s.Notify(ctx, tx, userID, NotifyAssigned, id, actorID); err != nil {
 				return err
 			}
 		}
@@ -568,7 +623,7 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 		next := *cur
 		now := Now()
 		changed := false
-		var touched, detail []int64
+		var touched, detail, assigned []int64
 		log := func(kind string, data any) error {
 			changed = true
 			return s.AddActivity(ctx, tx, taskID, actorID, kind, data)
@@ -593,25 +648,28 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 				return err
 			}
 		}
-		if in.AssigneeID.Set && !equalPtr(in.AssigneeID.Value, cur.AssigneeID) {
-			var from, to any
-			if cur.AssigneeID != nil {
-				if u, err := s.User(ctx, tx, *cur.AssigneeID); err == nil {
-					from = u.Name
-				} else if !errors.Is(err, ErrNotFound) {
-					return err
-				}
+		if in.AssigneeIDs.Value != nil {
+			from, err := assigneeNames(ctx, tx, taskID)
+			if err != nil {
+				return err
 			}
-			if in.AssigneeID.Value != nil {
-				name, err := s.memberName(ctx, tx, cur.ProjectID, *in.AssigneeID.Value)
+			var assigneesChanged bool
+			want := uniqueIDs(*in.AssigneeIDs.Value)
+			if assigned, assigneesChanged, err = s.setTaskAssignees(ctx, tx, cur.ProjectID, taskID, want); err != nil {
+				return err
+			}
+			if assigneesChanged {
+				changed = true
+				to, err := assigneeNames(ctx, tx, taskID)
 				if err != nil {
 					return err
 				}
-				to = name
-			}
-			next.AssigneeID = in.AssigneeID.Value
-			if err := log(ActAssigneeChanged, Change{From: from, To: to}); err != nil {
-				return err
+				// Another order of the same people is nothing to tell.
+				if len(assigned) > 0 || len(from) != len(to) {
+					if err := log(ActAssigneeChanged, Change{From: from, To: to}); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		if in.PlannedStartDate.Set && !equalPtr(in.PlannedStartDate.Value, cur.PlannedStart) {
@@ -702,8 +760,8 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 		if err := s.saveTaskRow(ctx, tx, &next); err != nil {
 			return err
 		}
-		if next.AssigneeID != nil && !equalPtr(next.AssigneeID, cur.AssigneeID) {
-			if err := s.Notify(ctx, tx, *next.AssigneeID, NotifyAssigned, taskID, actorID); err != nil {
+		for _, userID := range assigned {
+			if err := s.Notify(ctx, tx, userID, NotifyAssigned, taskID, actorID); err != nil {
 				return err
 			}
 		}

@@ -19,9 +19,9 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 - Project members with the roles owner, member, viewer.
 
 **Tasks**
-- Title, description, status, priority (urgent, high, medium, low), assignee (shown with
-  their picture), labels, planned start and due date. The actual start is recorded
-  when a task goes to in progress.
+- Title, description, status, priority (urgent, high, medium, low), one or several
+  assignees (shown with their pictures; a project can limit it to one person per task), labels, planned start and
+  due date. The actual start is recorded when a task goes to in progress.
 - Subtasks are full tasks, one level deep. Where a subtask stands alone (lists, search, notifications) it is shown as
   "Parent: Subtask".
 - Dependencies ("blocked by"), also across projects; cycles are refused.

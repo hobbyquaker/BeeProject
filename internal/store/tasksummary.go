@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,7 +24,7 @@ type TaskSummary struct {
 	StatusID         int64    `json:"status_id"`
 	StatusCategory   string   `json:"status_category"`
 	Priority         Priority `json:"priority"`
-	Assignee         *User    `json:"assignee"`
+	Assignees        []User   `json:"assignees"` // in the order they were assigned; never nil
 	LabelIDs         []int64  `json:"label_ids"`
 	PlannedStartDate *string  `json:"planned_start_date"`
 	DueDate          *string  `json:"due_date"`
@@ -80,10 +81,12 @@ func (t TaskSummary) MarshalJSON() ([]byte, error) {
 func (t *TaskSummary) IsDone() bool { return t.StatusCategory == CategoryDone }
 
 // taskSummarySelect is the one query shape behind every TaskSummary. The aliases t (tasks),
-// p (projects), s (statuses) and u (the assignee) are available to the tail the callers append.
+// p (projects) and s (statuses) are available to the tail the callers append.
 const taskSummarySelect = `
 SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s.category, t.priority,
-       u.id, u.name, u.email, u.avatar_url,
+       (SELECT json_group_array(json_object('id', u.id, 'name', u.name, 'email', u.email, 'avatar_url', u.avatar_url)
+                                ORDER BY ta.position, ta.user_id)
+          FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id),
        (SELECT group_concat(label_id) FROM (SELECT label_id FROM task_labels WHERE task_id = t.id ORDER BY label_id)),
        t.planned_start_date, t.due_date, t.started_at, t.position,
        (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id),
@@ -110,12 +113,11 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
 FROM tasks t
 JOIN projects p ON p.id = t.project_id
 JOIN statuses s ON s.id = t.status_id
-LEFT JOIN users u ON u.id = t.assignee_id
 `
 
 // TaskSummaries runs the TaskSummary query with the given tail (JOIN … WHERE … ORDER BY …
-// LIMIT …) appended. The tail may use the aliases t (tasks), p (projects), s (the task's
-// status) and u (the assignee, LEFT JOINed). Examples:
+// LIMIT …) appended. The tail may use the aliases t (tasks), p (projects) and s (the task's
+// status). Examples:
 //
 //	st.TaskSummaries(ctx, q, `WHERE t.project_id = ? AND t.parent_id IS NULL ORDER BY t.position`, projectID)
 //	st.TaskSummaries(ctx, q, `JOIN task_dependencies d ON d.blocked_by_id = t.id WHERE d.task_id = ? ORDER BY t.id`, taskID)
@@ -133,40 +135,53 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		var (
 			t            TaskSummary
 			key          string
-			assignee     nullableUser
+			assignees    string
 			labels       *string
 			openBlockers int
 			commissioned *string
 		)
-		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority}
-		dest = append(dest, assignee.dest()...)
-		dest = append(dest, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Position,
+		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
+			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Position,
 			&t.SubtaskCount, &t.SubtaskDoneCount, &openBlockers, &t.BlockedByCount, &t.BlocksCount,
 			&t.CommentCount, &t.AttachmentCount, &t.OpenDecisionCount, &t.CommissionOpenCount,
 			&t.ShoppingOpenCount, &t.ShoppingOpenCents, &commissioned,
-			&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt)
+			&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
 		}
 		t.Ref = TaskRef(key, t.Number)
-		t.Assignee = assignee.user()
+		if err := json.Unmarshal([]byte(assignees), &t.Assignees); err != nil {
+			return nil, err
+		}
 		t.Blocked = openBlockers > 0
 		if commissioned != nil {
 			if err := json.Unmarshal([]byte(*commissioned), &t.Commissioned); err != nil {
 				return nil, err
 			}
 		}
-		t.LabelIDs = []int64{}
-		if labels != nil {
-			for _, part := range strings.Split(*labels, ",") {
-				if id, err := strconv.ParseInt(part, 10, 64); err == nil {
-					t.LabelIDs = append(t.LabelIDs, id)
-				}
-			}
-		}
+		t.LabelIDs = splitIDs(labels)
 		list = append(list, t)
 	}
 	return list, rows.Err()
+}
+
+// splitIDs reads what group_concat made of ids; NULL is an empty list, never nil.
+func splitIDs(list *string) []int64 {
+	ids := []int64{}
+	if list == nil {
+		return ids
+	}
+	for _, part := range strings.Split(*list, ",") {
+		if id, err := strconv.ParseInt(part, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// HasAssignee says whether the user is one of the task's assignees.
+func (t *TaskSummary) HasAssignee(userID int64) bool {
+	return slices.ContainsFunc(t.Assignees, func(u User) bool { return u.ID == userID })
 }
 
 // TaskSummary returns the summary of one task, or ErrNotFound.

@@ -200,6 +200,7 @@ export const de: Record<keyof typeof en, Message> = {
 	'error.not_found': 'Das wurde nicht gefunden. Vielleicht wurde es gelöscht.',
 	'error.conflict': 'Das geht gerade nicht, etwas anderes steht im Weg.',
 	'error.validation': 'Bitte prüfe deine Eingaben.',
+	'error.one_assignee': 'In diesem Projekt macht jede Aufgabe nur eine Person.',
 	'error.dependency_cycle': 'Dann würden die Aufgaben im Kreis aufeinander warten.',
 	'error.too_large': 'Die Datei ist zu groß.',
 	'error.internal': 'Der Server hatte ein Problem. Bitte versuch es nochmal.',

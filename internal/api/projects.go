@@ -34,6 +34,7 @@ const (
 var (
 	projectKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,5}$`)
 	currencyPattern   = regexp.MustCompile(`^[A-Z]{3}$`)
+	paletteKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`) // a project's colour; the palette is the interface's
 	hexColorPattern   = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
@@ -131,6 +132,9 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) error {
 		Archived    httpx.Optional[bool]   `json:"archived"`
 		Currency    httpx.Optional[string] `json:"currency"`
 		TargetDate  httpx.Optional[string] `json:"target_date"`
+
+		MultipleAssignees httpx.Optional[bool]   `json:"multiple_assignees"`
+		Color             httpx.Optional[string] `json:"color"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -141,11 +145,17 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) error {
 		Archived:      in.Archived.Ptr(),
 		SetTargetDate: in.TargetDate.Set,
 		TargetDate:    in.TargetDate.Ptr(),
+
+		MultipleAssignees: in.MultipleAssignees.Ptr(),
+		SetColor:          in.Color.Set,
+		Color:             in.Color.Ptr(),
 	}
 	if in.Description.Set {
 		patch.Description = &in.Description.Value // null empties it
 	}
 	v.Check(!in.Archived.Null, "archived", "must be true or false")
+	v.Check(!in.MultipleAssignees.Null, "multiple_assignees", "must be true or false")
+	v.Check(patch.Color == nil || paletteKeyPattern.MatchString(*patch.Color), "color", "must be a key of the palette, or null")
 	if in.Currency.Set {
 		currency := normalCode(in.Currency.Value)
 		v.Check(currencyPattern.MatchString(currency), "currency", msgWrongCurrency)

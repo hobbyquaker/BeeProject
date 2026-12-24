@@ -44,6 +44,12 @@ export interface Project {
 	members: Member[];
 	/** The caller watches every task of the project, new ones too (D-29). */
 	watching: boolean;
+	/** `false`: one person per task (D-39). Tasks that had several before keep them. */
+	multiple_assignees: boolean;
+	/** Open tasks and subtasks with several assignees. */
+	shared_task_count: number;
+	/** A key of the palette; `null` when none was chosen. */
+	color: string | null;
 }
 
 export interface Member {
@@ -82,7 +88,8 @@ export interface TaskSummary {
 	status_id: Id;
 	status_category: StatusCategory;
 	priority: Priority;
-	assignee: User | null;
+	/** Who does it, in the order they were assigned; empty for nobody. */
+	assignees: User[];
 	label_ids: Id[];
 	/** The plan: when one intends to start. Editable. */
 	planned_start_date: DateString | null;
@@ -193,8 +200,9 @@ export type ActivityKind =
 	| 'commission_removed';
 
 export interface ActivityData {
-	from?: string | null;
-	to?: string | null;
+	/** Lists of names for `assignee_changed`. */
+	from?: string | string[] | null;
+	to?: string | string[] | null;
 	name?: string;
 	question?: string;
 	changes?: { field: string; from: string | null; to: string | null }[];
@@ -561,6 +569,8 @@ export interface ProjectUpdate {
 	archived?: boolean;
 	currency?: string;
 	target_date?: DateString | null;
+	multiple_assignees?: boolean;
+	color?: string | null;
 }
 export interface StatusCreate {
 	name: string;
@@ -579,7 +589,8 @@ export interface TaskCreate {
 	description?: string;
 	status_id?: Id;
 	priority?: Priority;
-	assignee_id?: Id | null;
+	/** The whole list, in order. */
+	assignee_ids?: Id[];
 	planned_start_date?: DateString | null;
 	due_date?: DateString | null;
 	label_ids?: Id[];

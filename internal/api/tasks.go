@@ -34,7 +34,11 @@ func taskError(err error) error {
 	var invalid *store.TaskInvalid
 	switch {
 	case errors.As(err, &invalid):
-		return httpx.Invalid(invalid.Field, invalid.Message)
+		e := httpx.Invalid(invalid.Field, invalid.Message)
+		if invalid.Code != "" {
+			e.Code = invalid.Code
+		}
+		return e
 	case errors.Is(err, store.ErrTaskDependencyCycle):
 		return httpx.DependencyCycle("the dependency would create a cycle")
 	case errors.Is(err, store.ErrNotFound):
@@ -80,7 +84,8 @@ type taskBody struct {
 	Description      httpx.Optional[string]  `json:"description"`
 	StatusID         httpx.Optional[int64]   `json:"status_id"`
 	Priority         httpx.Optional[string]  `json:"priority"`
-	AssigneeID       httpx.Optional[int64]   `json:"assignee_id"`
+	AssigneeIDs      httpx.Optional[[]int64] `json:"assignee_ids"`
+	AssigneeID       httpx.Optional[int64]   `json:"assignee_id"` // short for a list of one, or null for nobody
 	PlannedStartDate httpx.Optional[string]  `json:"planned_start_date"`
 	DueDate          httpx.Optional[string]  `json:"due_date"`
 	LabelIDs         httpx.Optional[[]int64] `json:"label_ids"`
@@ -121,7 +126,14 @@ func (b *taskBody) fields(create bool) (store.TaskFields, error) {
 		v.Check(ok, "priority", "must be urgent, high, medium or low")
 		f.Priority = store.TaskOpt[store.Priority]{Set: true, Value: &p}
 	}
-	f.AssigneeID = store.TaskOpt[int64]{Set: b.AssigneeID.Set, Value: b.AssigneeID.Ptr()}
+	v.Check(!b.AssigneeIDs.Set || !b.AssigneeID.Set, "assignee_id", "cannot be sent together with assignee_ids")
+	if b.AssigneeIDs.Set || b.AssigneeID.Set {
+		ids := append([]int64{}, b.AssigneeIDs.Value...) // null: nobody
+		if b.AssigneeID.HasValue() {
+			ids = append(ids, b.AssigneeID.Value)
+		}
+		f.AssigneeIDs = store.TaskOpt[[]int64]{Set: true, Value: &ids}
+	}
 	f.ParentID = store.TaskOpt[int64]{Set: b.ParentID.Set, Value: b.ParentID.Ptr()}
 	date := func(o httpx.Optional[string], field string) store.TaskOpt[string] {
 		if o.HasValue() {

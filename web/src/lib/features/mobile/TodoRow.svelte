@@ -8,7 +8,7 @@
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Id, TaskSummary, TodoNext } from '$lib/api';
-	import { Avatar, Button, PriorityIcon, StatusDot, toast } from '$lib/components/ui';
+	import { Assignees, Avatar, Button, PriorityIcon, StatusDot, toast } from '$lib/components/ui';
 	import { settleStatus } from '$lib/features/contractors/taskdone';
 	import { toggleTarget } from '$lib/features/task/status';
 	import DoneIcon from '$lib/features/todo/DoneIcon.svelte';
@@ -137,8 +137,15 @@
 				</div>
 			</div>
 			<div class="flex shrink-0 flex-col items-center pt-3 pr-3">
-				{#if showPerson || !task.assignee}
-					<Avatar user={task.assignee} size="md" class="pointer-events-none" />
+				{#if task.assignees.length === 0}
+					<Avatar user={null} size="md" class="pointer-events-none" />
+				{:else if showPerson || task.assignees.length > 1}
+					<!-- In "mine" a shared task says who else is on it. -->
+					<Assignees
+						users={task.assignees}
+						size={task.assignees.length > 1 ? 'sm' : 'md'}
+						class="pointer-events-none"
+					/>
 				{/if}
 			</div>
 			{#if task.subtask_count > 0}
@@ -185,7 +192,7 @@
 						{todo('todo.start')}
 					</Button>
 				{/if}
-				{#if !task.assignee}
+				{#if task.assignees.length === 0}
 					<Button
 						class="flex-1"
 						icon={UserPlus}
@@ -224,7 +231,7 @@
 						>
 							{sub.title}
 						</a>
-						{#if sub.assignee}<Avatar user={sub.assignee} size="sm" class="mr-1" />{/if}
+						<Assignees users={sub.assignees} size="sm" class="mr-1" />
 					</li>
 				{/each}
 			</ul>

@@ -89,7 +89,8 @@ type TaskSpec struct {
 	StatusID         int64
 	Priority         *int // 0 low … 3 urgent
 	ParentID         int64
-	AssigneeID       int64
+	AssigneeID       int64   // short for one of AssigneeIDs
+	AssigneeIDs      []int64 // in order
 	CreatedBy        int64
 	DueDate          string
 	PlannedStartDate string
@@ -133,12 +134,19 @@ func Task(t testing.TB, d *sql.DB, spec TaskSpec) int64 {
 	if category == "done" {
 		completed = now
 	}
-	return Exec(t, d, `INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority,
-			assignee_id, planned_start_date, due_date, started_at, completed_at, position, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	id := Exec(t, d, `INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority,
+			planned_start_date, due_date, started_at, completed_at, position, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		spec.ProjectID, number, nullID(spec.ParentID), spec.Title, spec.Description, spec.StatusID, priority,
-		nullID(spec.AssigneeID), nullStr(spec.PlannedStartDate), nullStr(spec.DueDate), started, completed,
+		nullStr(spec.PlannedStartDate), nullStr(spec.DueDate), started, completed,
 		float64(number)*1024, spec.CreatedBy, now, now)
+	if spec.AssigneeID != 0 {
+		spec.AssigneeIDs = append([]int64{spec.AssigneeID}, spec.AssigneeIDs...)
+	}
+	for i, userID := range spec.AssigneeIDs {
+		Exec(t, d, `INSERT INTO task_assignees (task_id, user_id, position) VALUES (?, ?, ?)`, id, userID, i)
+	}
+	return id
 }
 
 // Dependency records that taskID is blocked by blockedByID.

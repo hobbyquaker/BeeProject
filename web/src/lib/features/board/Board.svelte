@@ -193,7 +193,7 @@
 	const cardCount = $derived(topLevelCount + (own ? subtaskCount : 0));
 	const visibleCount = $derived([...visible.values()].reduce((n, l) => n + l.length, 0));
 	const hasUnassigned = $derived(
-		all.some((x) => (own || x.parent_id === null) && x.assignee === null)
+		all.some((x) => (own || x.parent_id === null) && x.assignees.length === 0)
 	);
 
 	// ── moving cards ────────────────────────────────────────────────────────

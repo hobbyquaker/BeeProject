@@ -29,8 +29,8 @@ const (
 type Task struct {
 	ID          int64
 	ProjectID   int64
-	ParentID    int64  // 0 for a top-level task
-	AssigneeID  int64  // 0 if unassigned
+	ParentID    int64 // 0 for a top-level task
+	AssigneeIDs []int64
 	Category    string // backlog, ready, active or done
 	Priority    int    // the higher the more important
 	DueDate     string // YYYY-MM-DD, "" if none
@@ -92,12 +92,15 @@ type Entry struct {
 	// WaitingFor lists the open blockers, the task's own and its parent's, by id.
 	WaitingFor []int64
 
-	// AssigneeID is the assignee, for a subtask without one the parent's; 0 if nobody.
-	AssigneeID int64
+	// AssigneeIDs are the assignees, for a subtask without any the parent's; empty if nobody.
+	AssigneeIDs []int64
 
 	task *Task
 	due  string // the earliest due date, own or inherited
 }
+
+// AssignedTo says whether the user is one of the entry's assignees.
+func (e *Entry) AssignedTo(userID int64) bool { return slices.Contains(e.AssigneeIDs, userID) }
 
 // Ranking is the ranked list of all tasks of a project.
 type Ranking struct {
@@ -152,9 +155,9 @@ func Rank(projectID int64, tasks []Task, deps []Dependency) *Ranking {
 		if t.ProjectID != projectID {
 			continue
 		}
-		e := Entry{TaskID: t.ID, State: StateDone, EffectivePriority: t.Priority, AssigneeID: t.AssigneeID, task: t}
-		if parent := g.tasks[t.ParentID]; parent != nil && e.AssigneeID == 0 {
-			e.AssigneeID = parent.AssigneeID
+		e := Entry{TaskID: t.ID, State: StateDone, EffectivePriority: t.Priority, AssigneeIDs: t.AssigneeIDs, task: t}
+		if parent := g.tasks[t.ParentID]; parent != nil && len(e.AssigneeIDs) == 0 {
+			e.AssigneeIDs = parent.AssigneeIDs
 		}
 		if t.Category != categoryDone {
 			g.rank(&e)

@@ -3,7 +3,7 @@
 	import { Lock } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import { isRestricted, type TaskLink } from '$lib/api';
-	import { Avatar, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
+	import { Assignees, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
 	import { daysFromToday, formatDay, t as core } from '$lib/i18n/index.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { usePanel } from './panel.svelte';
@@ -91,7 +91,7 @@
 		</div>
 		<span class="flex shrink-0 items-center gap-2.5 empty:hidden">
 			{#if !done}<PriorityIcon priority={task.priority} size={14} />{/if}
-			{#if task.assignee}<Avatar user={task.assignee} size="xs" />{/if}
+			<Assignees users={task.assignees} size="xs" />
 		</span>
 	{/if}
 	{#if after}<span class="absolute right-2 z-1 flex shrink-0 touch:relative touch:right-0">

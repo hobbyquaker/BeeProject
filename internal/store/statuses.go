@@ -269,9 +269,11 @@ func (s *Store) notifyNowUnblocked(ctx context.Context, tx *Tx, actorID int64, w
 		return err
 	}
 	for _, id := range wereBlocked {
-		if t := summaries[id]; t != nil && !t.Blocked && !t.IsDone() && t.Assignee != nil {
-			if err := s.Notify(ctx, tx, t.Assignee.ID, NotifyUnblocked, id, actorID); err != nil {
-				return err
+		if t := summaries[id]; t != nil && !t.Blocked && !t.IsDone() {
+			for _, u := range t.Assignees {
+				if err := s.Notify(ctx, tx, u.ID, NotifyUnblocked, id, actorID); err != nil {
+					return err
+				}
 			}
 		}
 	}

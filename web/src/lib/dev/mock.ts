@@ -89,7 +89,10 @@ export function createMock(
 				{ id: nextId++, project_id: id, name: 'Deko', color: '#ec4899' }
 			],
 			members: users.slice(0, 3).map((user, i) => ({ user, role: i === 0 ? role : 'member' })),
-			watching: false
+			watching: false,
+			multiple_assignees: true,
+			shared_task_count: 0,
+			color: null
 		};
 		projects.push(p);
 		return p;
@@ -113,7 +116,7 @@ export function createMock(
 			status_id: status.id,
 			status_category: status.category,
 			priority: 'medium',
-			assignee: null,
+			assignees: [],
 			label_ids: [],
 			planned_start_date: null,
 			due_date: null,
@@ -142,7 +145,20 @@ export function createMock(
 		return t;
 	}
 
+	const people = (ids: unknown) =>
+		((ids as number[] | null) ?? []).flatMap((id) => users.find((u) => u.id === id) ?? []);
+	/** The limit of a project with one person per task: nobody is added to a list of several. */
+	const tooMany = (p: T.ProjectDetail, next: T.User[], before: T.User[]) =>
+		!p.multiple_assignees && next.length > 1 && next.some((u) => !before.includes(u));
+	const oneAssignee = () =>
+		err(422, 'one_assignee', 'the project allows one person per task', {
+			assignee_ids: 'the project allows one person per task'
+		});
+
 	function recount(p: T.ProjectDetail) {
+		p.shared_task_count = tasks.filter(
+			(t) => t.project_id === p.id && t.status_category !== 'done' && t.assignees.length > 1
+		).length;
 		p.open_task_count = tasks.filter(
 			(t) => t.project_id === p.id && t.parent_id === null && t.status_category !== 'done'
 		).length;
@@ -168,40 +184,44 @@ export function createMock(
 	addProject('GAR', 'Garten & Hochbeet', null, 'member');
 	const fliesen = addTask(bad, 'Fliesen aussuchen', 3, {
 		priority: 'high',
-		assignee: users[0],
+		assignees: [users[0]],
 		due_date: day(3),
 		label_ids: [bad.labels[2].id]
 	});
 	const strom = addTask(bad, 'Steckdosen am Waschtisch verlegen lassen', 2, {
 		priority: 'urgent',
-		assignee: users[1],
+		assignees: [users[1]],
 		label_ids: [bad.labels[0].id],
 		commission_open_count: 1
 	});
 	const dusche = addTask(bad, 'Duschwanne einbauen', 2, {
-		assignee: users[2],
+		assignees: [users[2]],
 		due_date: day(12),
 		label_ids: [bad.labels[1].id]
 	});
-	addTask(bad, 'Alte Fliesen abschlagen', 4, { assignee: users[0] });
+	addTask(bad, 'Alte Fliesen abschlagen', 4, { assignees: [users[0]] });
 	addTask(bad, 'Spiegelschrank: mit oder ohne Licht?', 1, {
 		priority: 'low',
 		open_decision_count: 1
 	});
 	addTask(bad, 'Handtuchheizkörper', 0, { priority: 'low' });
-	addTask(bad, 'Wände verputzen', 2, { priority: 'high', assignee: users[1], due_date: day(-2) });
+	addTask(bad, 'Wände verputzen', 2, {
+		priority: 'high',
+		assignees: [users[1]],
+		due_date: day(-2)
+	});
 	addTask(bad, 'Silikonfugen ziehen', 2, { parent_id: dusche.id });
 	addTask(bad, 'Abfluss anschließen', 4, { parent_id: dusche.id });
 	details.get(dusche.id)!.blocked_by.push(fliesen.id);
 	details.get(dusche.id)!.description = 'Die **Duschwanne** (90×120) liegt schon im Keller.';
 	const location = addTask(wed, 'Location besichtigen', 3, {
 		priority: 'high',
-		assignee: users[0],
+		assignees: [users[0]],
 		due_date: day(5),
 		commission_open_count: 1
 	});
 	const essen = addTask(wed, 'Caterer anfragen', 2, {
-		assignee: users[1],
+		assignees: [users[1]],
 		commission_open_count: 2
 	});
 	addTask(wed, 'Einladungen verschicken', 2, { priority: 'urgent', due_date: day(8) });
@@ -328,7 +348,7 @@ export function createMock(
 		const own = chosen(t, u);
 		if (own === false) return null;
 		if (own) return 'manual';
-		if (t.assignee?.id === u.id) return 'assigned';
+		if (t.assignees.some((a) => a.id === u.id)) return 'assigned';
 		if (comments.some((c) => c.task_id === t.id && c.author.id === u.id)) return 'commented';
 		return u.id === me?.id && project(t.project_id)?.watching ? 'project' : null;
 	}
@@ -542,6 +562,7 @@ export function createMock(
 					if (method === 'POST') {
 						if (!String(body.title ?? '').trim())
 							return err(422, 'validation', 'title is required', { title: 'required' });
+						if (tooMany(p, people(body.assignee_ids), [])) return oneAssignee();
 						const statusId = (body.status_id as number) ?? p.statuses[0].id;
 						const t = addTask(
 							p,
@@ -549,7 +570,7 @@ export function createMock(
 							p.statuses.findIndex((s) => s.id === statusId),
 							{
 								priority: (body.priority as T.Priority) ?? 'medium',
-								assignee: users.find((u) => u.id === body.assignee_id) ?? null,
+								assignees: people(body.assignee_ids),
 								due_date: (body.due_date as string) ?? null,
 								planned_start_date: (body.planned_start_date as string) ?? null,
 								label_ids: (body.label_ids as number[]) ?? [],
@@ -757,14 +778,18 @@ export function createMock(
 			const sub = r[2];
 			if (!sub && method === 'GET') return { status: 200, body: detail(t) };
 			if (!sub && method === 'PATCH') {
-				const { status_id, assignee_id, description, ...rest } = body as Json & {
+				const { status_id, assignee_ids, description, ...rest } = body as Json & {
 					status_id?: number;
-					assignee_id?: number | null;
+					assignee_ids?: number[] | null;
 					description?: string;
 				};
+				if (assignee_ids !== undefined) {
+					const next = people(assignee_ids);
+					if (tooMany(project(t.project_id)!, next, t.assignees)) return oneAssignee();
+					t.assignees = next;
+				}
 				Object.assign(t, rest);
 				if (status_id !== undefined) setStatus(t, status_id);
-				if (assignee_id !== undefined) t.assignee = users.find((u) => u.id === assignee_id) ?? null;
 				if (description !== undefined) details.get(t.id)!.description = description;
 				touch(t);
 				return { status: 200, body: detail(t) };

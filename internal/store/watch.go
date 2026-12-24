@@ -140,7 +140,7 @@ func (s *Store) applyWatching(ctx context.Context, tx *Tx) error {
 			return err
 		}
 		if a.Kind == ActTaskCreated || a.Kind == ActAssigneeChanged {
-			if err := s.watchAsAssignee(ctx, tx, a.TaskID); err != nil {
+			if err := s.watchAsAssignees(ctx, tx, a.TaskID); err != nil {
 				return err
 			}
 		}
@@ -316,25 +316,20 @@ func (s *Store) autoWatch(ctx context.Context, tx *Tx, taskID, userID int64, rea
 	return err
 }
 
-// watchAsAssignee brings the watches in line with the task's assignee after it was created or
-// handed over: the assignee watches, and who watched only for having been the assignee stops.
-func (s *Store) watchAsAssignee(ctx context.Context, tx *Tx, taskID int64) error {
-	var assignee *int64
-	if err := tx.QueryRowContext(ctx, `SELECT assignee_id FROM tasks WHERE id = ?`, taskID).Scan(&assignee); err != nil {
-		if err = notFound(err); err == ErrNotFound {
-			return nil // deleted in the same transaction
-		}
+// watchAsAssignees brings the watches in line with the task's assignees after it was created or
+// its assignees changed: they watch, and who watched only for having been assigned stops.
+func (s *Store) watchAsAssignees(ctx context.Context, tx *Tx, taskID int64) error {
+	assignees, err := taskAssigneeIDs(ctx, tx, taskID) // none for a task deleted in the same transaction
+	if err != nil {
 		return err
 	}
-	var current int64
-	if assignee != nil {
-		current = *assignee
-		if err := s.autoWatch(ctx, tx, taskID, current, WatchAssigned); err != nil {
+	for _, id := range assignees {
+		if err := s.autoWatch(ctx, tx, taskID, id, WatchAssigned); err != nil {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM task_watches WHERE task_id = ? AND reason = 'assigned' AND watching = 1 AND user_id <> ?`,
-		taskID, current)
+	_, err = tx.ExecContext(ctx, `DELETE FROM task_watches WHERE task_id = ?1 AND reason = 'assigned' AND watching = 1
+		AND user_id NOT IN (SELECT user_id FROM task_assignees WHERE task_id = ?1)`, taskID)
 	return err
 }
 

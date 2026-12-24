@@ -53,7 +53,7 @@ function task(part: Partial<TaskSummary> & { status_id?: 1 | 2 | 3 | 4 } = {}): 
 		title: `Task ${id}`,
 		status_category: category[status_id],
 		priority: 'medium',
-		assignee: null,
+		assignees: [],
 		label_ids: [],
 		planned_start_date: null,
 		due_date: null,
@@ -452,8 +452,8 @@ describe('buildRows', () => {
 	});
 
 	it('filters, showing a parent for a matching subtask', () => {
-		const a = task({ id: 1, title: 'Fliesen legen', due_date: '2027-01-15', assignee: maja });
-		const b = task({ id: 2, title: 'Estrich', due_date: '2027-01-05', assignee: jonas });
+		const a = task({ id: 1, title: 'Fliesen legen', due_date: '2027-01-15', assignees: [maja] });
+		const b = task({ id: 2, title: 'Estrich', due_date: '2027-01-05', assignees: [jonas] });
 		const sub = task({ id: 3, parent_id: 2, title: 'Fliesenkleber kaufen', priority: 'high' });
 		const c = task({
 			id: 4,
@@ -474,9 +474,26 @@ describe('buildRows', () => {
 		expect(rowsOf(all, { labels: [8] })).toEqual([]);
 	});
 
+	it('has a group for what several people do together', () => {
+		const all = [
+			task({ id: 1, due_date: '2027-01-15', assignees: [maja, jonas] }),
+			task({ id: 2, due_date: '2027-01-16', assignees: [jonas, maja] }),
+			task({ id: 3, due_date: '2027-01-17', assignees: [maja] })
+		];
+		expect(names(rowsOf(all, { group: 'assignee' }))).toEqual([
+			'[g:assignee:1]',
+			'3',
+			'[g:assignee:1+2]',
+			'1',
+			'2'
+		]);
+		expect(names(rowsOf(all, { assignees: [2] }))).toEqual(['1', '2']);
+		expect(names(rowsOf(all, { mine: true }))).toHaveLength(3);
+	});
+
 	it('groups by person and by status', () => {
-		const a = task({ id: 1, due_date: '2027-01-15', assignee: maja });
-		const b = task({ id: 2, status_id: 3, started_at: at('2026-12-10'), assignee: jonas });
+		const a = task({ id: 1, due_date: '2027-01-15', assignees: [maja] });
+		const b = task({ id: 2, status_id: 3, started_at: at('2026-12-10'), assignees: [jonas] });
 		const c = task({ id: 3, due_date: '2027-01-20' });
 		const d = task({ id: 4 });
 		const all = [a, b, c, d];

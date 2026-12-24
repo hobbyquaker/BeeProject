@@ -20,6 +20,7 @@
 	import { PRIORITIES, STATUS_CATEGORIES } from '$lib/api';
 	import {
 		Avatar,
+		Assignees,
 		AvatarStack,
 		Badge,
 		Button,
@@ -304,6 +305,7 @@
 		<Avatar user={{ id: 9, name: 'With picture', avatar_url: '/icon-192.png' }} size="lg" tooltip />
 		<Avatar user={null} size="md" tooltip />
 		<AvatarStack {users} />
+		<Assignees {users} tooltip />
 		<AvatarStack users={users.slice(0, 3)} size="md" />
 	</Showcase>
 

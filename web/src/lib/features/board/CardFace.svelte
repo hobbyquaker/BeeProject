@@ -15,7 +15,7 @@
 		ShoppingCart
 	} from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
-	import { Avatar, LabelChip, PriorityIcon, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, LabelChip, PriorityIcon, TaskRef, Tooltip } from '$lib/components/ui';
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
 	import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
@@ -88,7 +88,7 @@
 			counters.length > 0
 	);
 	// Only a picture to show: it tucks in under the title instead of opening a row of its own.
-	const hasFooter = $derived(hasMeta || (task.assignee !== null && !small));
+	const hasFooter = $derived(hasMeta || (task.assignees.length > 0 && !small));
 </script>
 
 <div class="flex items-center gap-1.5 pr-6">
@@ -106,9 +106,7 @@
 		>
 			<TaskTitle {task} {parent} wrap cap={28} parentClass={done ? '' : 'font-normal text-muted'} />
 		</p>
-		{#if task.assignee}
-			<Avatar user={task.assignee} size="xs" tooltip={tips} class="shrink-0" />
-		{/if}
+		<Assignees users={task.assignees} size="xs" tooltip={tips} class="shrink-0" />
 	</div>
 {:else}
 	<p
@@ -147,7 +145,9 @@
 			? small
 				? 'mt-1'
 				: 'mt-2.5'
-			: '-mt-1'}"
+			: task.assignees.length > 1
+				? 'mt-0.5'
+				: '-mt-1'}"
 	>
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
 			{#if blocked}
@@ -230,8 +230,8 @@
 				</Tooltip>
 			{/each}
 		</div>
-		{#if task.assignee && !small}
-			<Avatar user={task.assignee} size="sm" tooltip={tips} class="shrink-0 self-end" />
+		{#if !small}
+			<Assignees users={task.assignees} size="sm" tooltip={tips} class="shrink-0 self-end" />
 		{/if}
 	</div>
 {/if}

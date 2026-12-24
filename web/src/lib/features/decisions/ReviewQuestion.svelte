@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** One question of the review: where it comes from, the options as large cards, the reason. */
 	import { Info, Plus } from '@lucide/svelte';
-	import { Avatar, Button, Input, PriorityIcon, TaskRef, Textarea } from '$lib/components/ui';
+	import { Assignees, Button, Input, PriorityIcon, TaskRef, Textarea } from '$lib/components/ui';
 	import { Markdown } from '$lib/features/markdown';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { formKeys } from './escape';
@@ -64,7 +64,7 @@
 			<PriorityIcon priority={step.entry.effective_priority} size={15} />
 			<TaskRef ref={task.ref} />
 			<span class="min-w-0 group-hover/task:underline"><TaskTitle {task} parentClass="" /></span>
-			{#if task.assignee}<Avatar user={task.assignee} size="xs" />{/if}
+			<Assignees users={task.assignees} size="xs" />
 		</a>
 		<h2
 			id="{uid}-q"

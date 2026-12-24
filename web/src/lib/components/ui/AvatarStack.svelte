@@ -7,14 +7,24 @@
 
 	interface Props {
 		users: readonly Pick<User, 'id' | 'name' | 'avatar_url'>[];
+		/** At most this many circles, the "+3" included. */
 		max?: number;
+		/** Instead of `max`: this many pictures, and "+2" after them for the rest. */
+		pictures?: number;
 		size?: AvatarSize;
 		tooltip?: boolean;
 		class?: string;
 	}
-	let { users, max = 4, size = 'sm', tooltip = true, class: className = '' }: Props = $props();
+	let {
+		users,
+		max = 4,
+		pictures,
+		size = 'sm',
+		tooltip = true,
+		class: className = ''
+	}: Props = $props();
 
-	const shown = $derived(users.length > max ? users.slice(0, max - 1) : users);
+	const shown = $derived(users.slice(0, pictures ?? (users.length > max ? max - 1 : max)));
 	const rest = $derived(users.slice(shown.length));
 </script>
 
@@ -27,7 +37,7 @@
 		<Avatar {user} {size} {tooltip} ring />
 	{/each}
 	{#if rest.length > 0}
-		<Tooltip text={rest.map((u) => u.name).join(', ')}>
+		<Tooltip text={rest.map((u) => u.name).join(', ')} disabled={!tooltip}>
 			<span
 				class="relative inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-semibold text-muted tabular ring-2 ring-surface {avatarSizes[
 					size

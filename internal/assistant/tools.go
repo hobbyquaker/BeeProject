@@ -318,6 +318,7 @@ type project struct {
 	Currency      string  `json:"currency"`
 	TargetDate    *string `json:"target_date"`
 	OpenTaskCount int     `json:"open_task_count"`
+	Multiple      bool    `json:"multiple_assignees"`
 	Members       []struct {
 		User userName `json:"user"`
 		Role string   `json:"role"`
@@ -334,32 +335,32 @@ type project struct {
 }
 
 type taskSummary struct {
-	ID                  int64     `json:"id"`
-	Ref                 string    `json:"ref"`
-	ProjectID           int64     `json:"project_id"`
-	ParentID            *int64    `json:"parent_id"`
-	Title               string    `json:"title"`
-	StatusID            int64     `json:"status_id"`
-	StatusCategory      string    `json:"status_category"`
-	Priority            string    `json:"priority"`
-	Assignee            *userName `json:"assignee"`
-	LabelIDs            []int64   `json:"label_ids"`
-	PlannedStartDate    *string   `json:"planned_start_date"`
-	DueDate             *string   `json:"due_date"`
-	StartedAt           *string   `json:"started_at"`
-	CompletedAt         *string   `json:"completed_at"`
-	SubtaskCount        int       `json:"subtask_count"`
-	SubtaskDoneCount    int       `json:"subtask_done_count"`
-	Blocked             bool      `json:"blocked"`
-	BlockedByCount      int       `json:"blocked_by_count"`
-	BlocksCount         int       `json:"blocks_count"`
-	CommentCount        int       `json:"comment_count"`
-	AttachmentCount     int       `json:"attachment_count"`
-	OpenDecisionCount   int       `json:"open_decision_count"`
-	CommissionOpenCount int       `json:"commission_open_count"`
-	ShoppingOpenCount   int       `json:"shopping_open_count"`
-	Restricted          bool      `json:"restricted"`
-	UpdatedAt           string    `json:"updated_at"`
+	ID                  int64      `json:"id"`
+	Ref                 string     `json:"ref"`
+	ProjectID           int64      `json:"project_id"`
+	ParentID            *int64     `json:"parent_id"`
+	Title               string     `json:"title"`
+	StatusID            int64      `json:"status_id"`
+	StatusCategory      string     `json:"status_category"`
+	Priority            string     `json:"priority"`
+	Assignees           []userName `json:"assignees"`
+	LabelIDs            []int64    `json:"label_ids"`
+	PlannedStartDate    *string    `json:"planned_start_date"`
+	DueDate             *string    `json:"due_date"`
+	StartedAt           *string    `json:"started_at"`
+	CompletedAt         *string    `json:"completed_at"`
+	SubtaskCount        int        `json:"subtask_count"`
+	SubtaskDoneCount    int        `json:"subtask_done_count"`
+	Blocked             bool       `json:"blocked"`
+	BlockedByCount      int        `json:"blocked_by_count"`
+	BlocksCount         int        `json:"blocks_count"`
+	CommentCount        int        `json:"comment_count"`
+	AttachmentCount     int        `json:"attachment_count"`
+	OpenDecisionCount   int        `json:"open_decision_count"`
+	CommissionOpenCount int        `json:"commission_open_count"`
+	ShoppingOpenCount   int        `json:"shopping_open_count"`
+	Restricted          bool       `json:"restricted"`
+	UpdatedAt           string     `json:"updated_at"`
 	Commissioned        *struct {
 		Contractor       *string `json:"contractor"`
 		AppointmentStart *string `json:"appointment_start"`
@@ -454,6 +455,14 @@ func (p *project) labelNames(ids []int64) []string {
 	return out
 }
 
+// assigneesText says who does a task: "assignee Pia", "assignees Pia, Olga".
+func assigneesText(names []string) string {
+	if len(names) == 1 {
+		return "assignee " + names[0]
+	}
+	return "assignees " + strings.Join(names, ", ")
+}
+
 // taskLine is a task in one line. p may be nil (a task of a project not read: no status name);
 // parent is the title of its parent, "" for none or unknown.
 func taskLine(s *taskSummary, p *project, parent string) string {
@@ -472,8 +481,12 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 		}
 	}
 	parts = append(parts, status, s.Priority)
-	if s.Assignee != nil {
-		parts = append(parts, "assignee "+s.Assignee.Name)
+	if len(s.Assignees) > 0 {
+		names := make([]string, len(s.Assignees))
+		for i, u := range s.Assignees {
+			names[i] = u.Name
+		}
+		parts = append(parts, assigneesText(names))
 	}
 	if s.PlannedStartDate != nil {
 		parts = append(parts, "planned start "+*s.PlannedStartDate)

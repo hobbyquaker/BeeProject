@@ -11,6 +11,7 @@ import {
 	t as core,
 	type CoreKey
 } from '$lib/i18n/index.svelte';
+import { nameList } from '$lib/utils/assignees';
 import { t } from './messages';
 
 /** A piece of a sentence; `strong` ones are values (names, dates, titles). */
@@ -143,6 +144,19 @@ function setOrCleared(base: string, who: string, from: string | null, to: string
 	return sentence(`a.${base}_changed` as Key, { who, from, to });
 }
 
+const people = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+
+/** Who came and who went; those who stayed are not worth a word. */
+function assigneeSentence(who: string, before: string[], after: string[]): string {
+	const added = after.filter((n) => !before.includes(n));
+	const removed = before.filter((n) => !after.includes(n));
+	const only = (names: string[]) => names.length === 1 && names[0] === who;
+	if (only(added)) return sentence('a.assignee_self', { who });
+	if (!added.length && only(removed)) return sentence('a.assignee_dropped', { who });
+	const list = (names: string[]) => (names.length ? nameList(names) : null);
+	return setOrCleared('assignee', who, list(removed), list(added));
+}
+
 /** What a sentence is made of; a notification has it too. */
 export type Happened = Pick<Activity, 'kind' | 'data'> & { actor: Activity['actor'] | null };
 
@@ -170,9 +184,7 @@ function describeText(a: Happened, currency: string): string {
 		case 'priority_changed':
 			return sentence('a.priority_changed', { who, from: priority(from), to: priority(to) });
 		case 'assignee_changed':
-			if (to === who) return sentence('a.assignee_self', { who });
-			if (to === null && from === who) return sentence('a.assignee_dropped', { who });
-			return setOrCleared('assignee', who, from, to);
+			return assigneeSentence(who, people(d.from), people(d.to));
 		case 'planned_start_changed':
 			return setOrCleared('planned_start', who, date(from), date(to));
 		case 'due_date_changed':

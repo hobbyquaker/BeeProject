@@ -75,8 +75,8 @@ docs/                  this contract
 
 - JSON, snake_case. Timestamps RFC 3339 UTC. Dates (`planned_start_date`, `due_date`) `YYYY-MM-DD`; a planned start after the due date is a `validation` error. IDs are integers.
 - Errors: `{"error": {"code": "not_found", "message": "…"}}` with a fitting HTTP status.
-  Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `validation` (with `fields: {name: message}`), `dependency_cycle`, `too_large`, `internal`.
-  Statuses: `validation` is 422, `conflict` and `dependency_cycle` 409, `too_large` 413; a wrong method on a known path is 405 with code `bad_request`.
+  Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `validation` (with `fields: {name: message}`), `one_assignee` (with `fields`, see *Tasks*), `dependency_cycle`, `too_large`, `internal`.
+  Statuses: `validation` and `one_assignee` are 422, `conflict` and `dependency_cycle` 409, `too_large` 413; a wrong method on a known path is 405 with code `bad_request`.
 - `PATCH` is partial: only keys that are present change. `null` clears nullable fields.
 - There are no quotas, and some lists and texts are bounded only by the size of a request; wiki uploads are held in memory. An instance is for people who trust each other: [deployment.md](deployment.md), *Known limits*.
 - Roles per project: `owner` (everything incl. settings, members, delete), `member` (all task work), `viewer` (read only). Non-members get 404 for the project and everything in it.
@@ -100,7 +100,10 @@ docs/                  this contract
  "archived": false, "currency": "EUR", "target_date": "2027-06-12" | null,   // the day it is all for: the wedding, the move
   "created_at": "…", "open_task_count": 12,   // top-level tasks that are not done
   "members": [Member],                        // by name; in every Project, also in the list
-  "watching": false}                          // the caller watches every task of it (see Watching)
+  "watching": false,                          // the caller watches every task of it (see Watching)
+  "multiple_assignees": true,                 // false: one person per task (see Tasks)
+  "shared_task_count": 0,                     // open tasks and subtasks with several assignees
+  "color": "sage" | null}                     // a key of the interface's palette, null: not chosen
 
 // Member
 {"user": User, "role": "member"}
@@ -114,7 +117,8 @@ docs/                  this contract
 // TaskSummary – used in lists, board, todo, graph, references
 {"id": 7, "ref": "BEE-42", "project_id": 1, "number": 42, "parent_id": null,
  "title": "…", "status_id": 3, "status_category": "ready", "priority": "high",
- "assignee": User | null, "label_ids": [1, 2],
+ "assignees": [User],              // who does it, in the order they were assigned; [] for nobody
+ "label_ids": [1, 2],
  "planned_start_date": "2027-01-10" | null,   // planning: when one intends to start
  "due_date": "2027-01-31" | null,
  "started_at": "…" | null,          // read-only: when the task entered an `active` status (see Tasks)
@@ -153,8 +157,9 @@ docs/                  this contract
 //        decision_added, decision_decided, decision_reopened, decision_removed,
 //        commission_added, commission_changed, commission_moved, commission_removed
 // data carries human-readable from/to values (names, refs), so the UI can render without lookups.
-// task_created: {"title"}; title_, status_, priority_, assignee_, planned_start_, due_date_ and parent_changed: {"from", "to"}
-//   (status and assignee names, priority names, dates, parent refs; null for "none"); description_changed: {};
+// task_created: {"title"}; title_, status_, priority_, planned_start_, due_date_ and parent_changed: {"from", "to"}
+//   (status names, priority names, dates, parent refs; null for "none"); description_changed: {};
+//   assignee_changed: {"from": [name], "to": [name]}, everybody assigned before and after ([] for nobody);
 //   label_added/_removed: {"label": name}; subtask_added (on the parent): {"subtask": ref, "title"};
 //   dependency_added/_removed: {"blocked_by": ref} on the waiting task and {"blocks": ref} on the blocker (the ref only,
 //   as the other task may be in a project the reader cannot see).
@@ -244,7 +249,10 @@ docs/                  this contract
 - `GET /projects?archived=false` → `[Project]` (only where the caller is a member; `archived=true` lists only the archived ones)
 - `POST /projects` `{key, name, description?, currency?, target_date?, locale?}` → `Project` (201). `locale` (`"de"` | `"en"`, default `"en"`, anything else → 422) is the language of the default statuses' names; it is not stored.
 - `GET /projects/{id}` → `Project` plus `statuses: [Status]`, `labels: [Label]`
-- `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?}` → `Project` (owner)
+- `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?, multiple_assignees?, color?}` → `Project` (owner).
+  `multiple_assignees: false` limits the project to one person per task from now on; tasks that have several keep them
+  (`shared_task_count` says how many open ones there are). `color` is a palette key (a lower-case word, at most 20
+  letters, digits and hyphens), `null` for none; the server does not know the palette.
 - `DELETE /projects/{id}` (owner) → 204
 - `PUT /projects/{id}/members/{user_id}` `{role}` → `Member` (owner; adds or changes)
 - `DELETE /projects/{id}/members/{user_id}` → 204 (owner; and everyone for their own user id, in any role: leaving the project. The last owner cannot be removed, leave or be demoted → 409). The person removed gets `project.updated` once more and then 404 for the project.
@@ -264,14 +272,20 @@ docs/                  this contract
 
 ### Tasks
 - `GET /projects/{id}/tasks?include_subtasks=false&include_done=true` → `[TaskSummary]` (board data; top-level tasks unless `include_subtasks=true`)
-- `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_id?, planned_start_date?, due_date?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
+- `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
   Default status: the first by position. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
-  The assignee must be a member of the project, labels and status must be the project's (`validation` otherwise).
+  Labels and status must be the project's (`validation` otherwise).
+  **Assignees:** `assignee_ids` is the whole list, in order; `[]` or `null` is nobody. Whoever is new on it must be a member
+  of the project (`validation` on `assignee_ids`); people who left the project stay on their tasks until they are taken off.
+  In a project with `multiple_assignees: false` nobody can be added to a list that then has more than one: 422 with code
+  `one_assignee` (replacing the one person, and taking people off a task that has several from before, both work).
+  `assignee_id: id | null` is accepted as short for a list of one or of nobody, not together with `assignee_ids`.
 - `GET /tasks/{id}` → `Task`. Also `GET /tasks/by-ref/{ref}` → `Task`.
-- `PATCH /tasks/{id}` `{title?, description?, status_id?, priority?, assignee_id?, planned_start_date?, due_date?, label_ids?, parent_id?}` → `Task`.
+- `PATCH /tasks/{id}` `{title?, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?}` → `Task`.
   `parent_id` can turn a task into a subtask (only if it has no subtasks itself) or back (`null`).
   A task whose status changes goes to the end of the new column; one that becomes a subtask to the end of the parent's list.
-  Fields sent with the value they already have change nothing (no activity, no event, `updated_at` stays).
+  Fields sent with the value they already have change nothing (no activity, no event, `updated_at` stays). The same
+  assignees in another order are saved, but not logged.
 - `POST /tasks/{id}/move` `{status_id, before_task_id: id | null}` → `TaskSummary`. Places the task in the column before the given task, or at the end. For subtasks it orders within the parent's subtask list (`status_id` optional there).
   `before_task_id` must be another task of that column (or another subtask of the same parent), else `validation`. Reordering alone does not touch `updated_at`.
   When the gaps between positions run out the list is renumbered, with a `task.updated` for every task of it.
@@ -342,7 +356,8 @@ Rules (implemented in `internal/todo`):
    nearest task that has this priority itself.
 6. Order of `next`: effective priority desc; then category `active` before `ready` before `backlog`; then due date asc (the earliest of the task's own and those of all tasks it can inherit a priority from by rule 5, none last); then `unblocks_count` desc (transitive count of open tasks waiting for it; for a subtask also those waiting for its parent); then `created_at` asc.
 7. `blocked` is ordered by effective priority desc, then created_at. `waiting_for` lists the direct open blockers, for a subtask also those of its parent (rule 2).
-8. The `assignee` filter only picks from the ranked list. A subtask without an assignee counts as its parent's.
+8. The `assignee` filter only picks from the ranked list. A task of several people is
+   everybody's: it is in the list of each. A subtask without an assignee counts as its parent's.
 9. **Waiting for a provider**: a task that would be in `next` is in `waiting_for_provider` instead if at least one of its
    commissions waits for its provider and none needs the user. Whose turn it is follows from the action the commission
    has in `next_actions` (*Contractors and commissions*); both views use the same function (`Commission.NextAction`):
@@ -597,7 +612,7 @@ can differ from the one sent; the client goes on with the one from the response.
 ### Notifications
 - `GET /notifications?unread=false&limit=50` → `{"items": [Notification], "unread_count": 3}` (newest first, `limit` up to 200; `unread_count` counts all unread ones. Projects the user has left are not included.)
 - `POST /notifications/{id}/read` → 204; `POST /notifications/read-all` → 204. What this changes goes to all open sessions of the user as `notification.read`.
-- Created for: assignment to someone else (`assigned`); a comment on a task the user is assigned to, created or has commented on (`commented`); `@name` mention in a comment or description (`mentioned`); a task assigned to the user was blocked and is now free (`unblocked`): its last open blocker got done or was deleted (also as a subtask of a deleted task), or the dependency on it was removed. Never for the actor's own actions.
+- Created for: assignment to someone else (`assigned`, for everybody new on the task); a comment on a task the user is assigned to, created or has commented on (`commented`); `@name` mention in a comment or description (`mentioned`); a task assigned to the user was blocked and is now free (`unblocked`): its last open blocker got done or was deleted (also as a subtask of a deleted task), or the dependency on it was removed. Never for the actor's own actions.
   One comment notifies a person once: `mentioned` wins over `commented`. An edit notifies only those it newly mentions.
 - A mention is `@` plus a project member's full name (`@Olga Meier`) or its first word if that is unambiguous in the project (`@Olga`); case does not matter, markdown code does not count.
 
@@ -606,7 +621,7 @@ can differ from the one sent; the client goes on with the one from the response.
 the task, unless the watcher did it, or already gets a more specific notification for the same event (`assigned`,
 `commented`, `mentioned`), or started to watch through this very change.
 - **What is told:** every activity row except `label_added`, `label_removed` and `attachment_removed`: creation, title,
-  description, status, priority, assignee, dates, parent, subtasks, dependencies, comments, attachments added, shopping items,
+  description, status, priority, assignees, dates, parent, subtasks, dependencies, comments, attachments added, shopping items,
   decisions, bookings. Reordering writes no activity and tells nothing. One change that logs something on more than 10 tasks
   (deleting a column moves all its tasks) is a reorganisation and tells nothing at all. A new subtask is one piece of news:
   who watches the project hears `task_created` on the subtask, who watches only the parent hears `subtask_added` on it.
@@ -620,8 +635,8 @@ the task, unless the watcher did it, or already gets a more specific notificatio
   `DELETE` is remembered: creating or commenting does not bring the watch back, and neither does a watch on the project; a
   new assignment or mention does. Who ended their watch also gets no `commented` notifications for the task any more
   (`assigned`, `mentioned` and `unblocked` are addressed to the person and still come).
-- When a task is handed to someone else, a watch whose reason is `assigned` ends (the former assignee hears of the
-  hand-over as `changed`); a watch for any other reason stays.
+- When somebody is taken off a task, their watch ends if its reason is `assigned` (they still hear of the change as
+  `changed`); a watch for any other reason stays.
 - `Task` (detail) carries `"watching": bool, "watch_reason": "manual" | "created" | "assigned" | "commented" | "mentioned" | "project" | null`
   (the caller's; `project`: only through the project) and `"watchers": [User]` (everybody, by name). Watching a subtask's
   parent does not watch its subtasks, except through the project.

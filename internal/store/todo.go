@@ -72,7 +72,8 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectID int64) (*T
 func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([]todo.Task, error) {
 	in, args := In(projectIDs)
 	rows, err := q.QueryContext(ctx, `
-		SELECT t.id, t.project_id, coalesce(t.parent_id, 0), coalesce(t.assignee_id, 0), s.category,
+		SELECT t.id, t.project_id, coalesce(t.parent_id, 0), s.category,
+		       (SELECT group_concat(user_id) FROM (SELECT user_id FROM task_assignees WHERE task_id = t.id ORDER BY position, user_id)),
 		       t.priority, coalesce(t.due_date, ''), t.created_at, t.completed_at
 		FROM tasks t JOIN statuses s ON s.id = t.status_id
 		WHERE t.project_id IN (`+in+`) ORDER BY t.id`, args...)
@@ -86,12 +87,14 @@ func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([
 			t         todo.Task
 			created   Time
 			completed *Time
+			assignees *string
 		)
-		if err := rows.Scan(&t.ID, &t.ProjectID, &t.ParentID, &t.AssigneeID, &t.Category,
+		if err := rows.Scan(&t.ID, &t.ProjectID, &t.ParentID, &t.Category, &assignees,
 			&t.Priority, &t.DueDate, &created, &completed); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = created.Time
+		t.AssigneeIDs = splitIDs(assignees)
 		if completed != nil {
 			t.CompletedAt = completed.Time
 		}

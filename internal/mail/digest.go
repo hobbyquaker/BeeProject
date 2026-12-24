@@ -140,7 +140,7 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 			if !e.Listed || t == nil || t.ProjectID != p.ID {
 				continue
 			}
-			mine := e.AssigneeID == st.UserID
+			mine := e.AssignedTo(st.UserID)
 			switch {
 			case e.State == todo.StateNext && turns[e.TaskID].Provider != nil:
 				if !mine {
@@ -170,7 +170,7 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 				dp.Waiting = append(dp.Waiting, tv)
 				listed[t.ID] = true
 			case e.State == todo.StateNext:
-				if e.AssigneeID == 0 {
+				if len(e.AssigneeIDs) == 0 {
 					unassigned++
 				}
 				if !mine {
@@ -222,7 +222,7 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 			if t == nil || t.ProjectID != p.ID || e.State == todo.StateDone || t.DueDate == nil || *t.DueDate > horizon {
 				continue
 			}
-			if e.AssigneeID != st.UserID && e.AssigneeID != 0 {
+			if !e.AssignedTo(st.UserID) && len(e.AssigneeIDs) > 0 {
 				continue
 			}
 			nDue++
@@ -235,7 +235,7 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 			}
 			tv := view(t)
 			tv.Note, tv.Hot = dueNote(*t.DueDate)
-			if e.AssigneeID == 0 {
+			if len(e.AssigneeIDs) == 0 {
 				tv.Note += ", " + l.t("digest.nobody")
 			}
 			tv.Note = upperFirst(tv.Note)

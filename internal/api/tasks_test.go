@@ -25,7 +25,7 @@ type tk struct {
 	StatusID         int64  `json:"status_id"`
 	StatusCategory   string `json:"status_category"`
 	Priority         string
-	Assignee         *store.User
+	Assignees        []store.User
 	LabelIDs         []int64 `json:"label_ids"`
 	PlannedStartDate *string `json:"planned_start_date"`
 	DueDate          *string `json:"due_date"`
@@ -161,7 +161,7 @@ func TestTaskCreateGetList(t *testing.T) {
 	// Defaults: first status, medium, end of the column, number 1.
 	first := tm.newTask(t, body{"title": "  Lay tiles  "})
 	if first.Ref != "BEE-1" || first.Number != 1 || first.Title != "Lay tiles" || first.StatusID != tm.p.Idea || first.StatusCategory != "backlog" ||
-		first.Priority != "medium" || first.Assignee != nil || first.ParentID != nil || first.Position != 1024 ||
+		first.Priority != "medium" || len(first.Assignees) != 0 || first.ParentID != nil || first.Position != 1024 ||
 		first.StartedAt != nil || first.CompletedAt != nil || first.CreatedBy == nil || first.CreatedBy.ID != tm.member.ID ||
 		first.Description != "" || first.Parent != nil {
 		t.Errorf("defaults: %+v", first)
@@ -177,7 +177,7 @@ func TestTaskCreateGetList(t *testing.T) {
 			t.Errorf("detail lacks %q", key)
 		}
 	}
-	for _, key := range []string{"subtasks", "blocked_by", "blocks", "attachments", "label_ids"} {
+	for _, key := range []string{"subtasks", "blocked_by", "blocks", "attachments", "label_ids", "assignees"} {
 		if string(raw[key]) != "[]" {
 			t.Errorf("%s = %s, want []", key, raw[key])
 		}
@@ -187,7 +187,7 @@ func TestTaskCreateGetList(t *testing.T) {
 	full := tm.newTask(t, body{"title": "Paint", "description": "two **coats**, @Olga Meier", "status_id": tm.p.Ready, "priority": "urgent",
 		"assignee_id": tm.owner.ID, "planned_start_date": "2027-01-10", "due_date": "2027-01-31", "label_ids": []int64{ui, bug, ui}})
 	if full.Ref != "BEE-2" || full.Description != "two **coats**, @Olga Meier" || full.StatusID != tm.p.Ready || full.Priority != "urgent" ||
-		full.Assignee == nil || full.Assignee.ID != tm.owner.ID || *full.PlannedStartDate != "2027-01-10" || *full.DueDate != "2027-01-31" ||
+		len(full.Assignees) != 1 || full.Assignees[0].ID != tm.owner.ID || *full.PlannedStartDate != "2027-01-10" || *full.DueDate != "2027-01-31" ||
 		!slices.Equal(full.LabelIDs, []int64{bug, ui}) || full.StartedAt != nil {
 		t.Errorf("full: %+v", full)
 	}
@@ -235,8 +235,9 @@ func TestTaskCreateGetList(t *testing.T) {
 		{body{"title": "x", "status_id": other.Ready}, "status_id"},
 		{body{"title": "x", "status_id": 9999}, "status_id"},
 		{body{"title": "x", "priority": "asap"}, "priority"},
-		{body{"title": "x", "assignee_id": tm.stranger.ID}, "assignee_id"},
-		{body{"title": "x", "assignee_id": 9999}, "assignee_id"},
+		{body{"title": "x", "assignee_id": tm.stranger.ID}, "assignee_ids"},
+		{body{"title": "x", "assignee_ids": []int64{tm.owner.ID, 9999}}, "assignee_ids"},
+		{body{"title": "x", "assignee_id": tm.owner.ID, "assignee_ids": []int64{tm.member.ID}}, "assignee_id"},
 		{body{"title": "x", "due_date": "31.01.2027"}, "due_date"},
 		{body{"title": "x", "planned_start_date": "2027-02-30"}, "planned_start_date"},
 		{body{"title": "x", "planned_start_date": "2027-02-02", "due_date": "2027-02-01"}, "planned_start_date"},
@@ -343,7 +344,7 @@ func TestTaskPatch(t *testing.T) {
 	tm.member.patch(taskPath(task.ID), body{"title": " Paint the wall ", "description": "see @Olga Meier", "priority": "high",
 		"assignee_id": tm.owner.ID, "planned_start_date": "2027-03-01", "due_date": "2027-03-05", "label_ids": []int64{ui},
 		"status_id": tm.p.Ready}).ok(t, 200, &got)
-	if got.Title != "Paint the wall" || got.Description != "see @Olga Meier" || got.Priority != "high" || got.Assignee.ID != tm.owner.ID ||
+	if got.Title != "Paint the wall" || got.Description != "see @Olga Meier" || got.Priority != "high" || len(got.Assignees) != 1 || got.Assignees[0].ID != tm.owner.ID ||
 		*got.PlannedStartDate != "2027-03-01" || *got.DueDate != "2027-03-05" || !slices.Equal(got.LabelIDs, []int64{ui}) ||
 		got.StatusID != tm.p.Ready || got.UpdatedAt < task.UpdatedAt {
 		t.Errorf("patched: %+v", got)
@@ -360,7 +361,7 @@ func TestTaskPatch(t *testing.T) {
 		`title_changed {"from":"Paint","to":"Paint the wall"}`,
 		`description_changed {}`,
 		`priority_changed {"from":"medium","to":"high"}`,
-		`assignee_changed {"from":"Max","to":"Olga Meier"}`,
+		`assignee_changed {"from":["Max"],"to":["Olga Meier"]}`,
 		`planned_start_changed {"from":null,"to":"2027-03-01"}`,
 		`due_date_changed {"from":null,"to":"2027-03-05"}`,
 		`status_changed {"from":"Idea","to":"Ready"}`,
@@ -383,10 +384,10 @@ func TestTaskPatch(t *testing.T) {
 
 	// null clears the nullable fields.
 	tm.member.patch(taskPath(task.ID), body{"assignee_id": nil, "planned_start_date": nil, "due_date": nil, "description": nil, "label_ids": nil}).ok(t, 200, &got)
-	if got.Assignee != nil || got.PlannedStartDate != nil || got.DueDate != nil || got.Description != "" || len(got.LabelIDs) != 0 {
+	if len(got.Assignees) != 0 || got.PlannedStartDate != nil || got.DueDate != nil || got.Description != "" || len(got.LabelIDs) != 0 {
 		t.Errorf("cleared: %+v", got)
 	}
-	if log := activityOf(t, tm.viewer, task.ID); !slices.Contains(log, `assignee_changed {"from":"Olga Meier","to":null}`) ||
+	if log := activityOf(t, tm.viewer, task.ID); !slices.Contains(log, `assignee_changed {"from":["Olga Meier"],"to":[]}`) ||
 		!slices.Contains(log, `due_date_changed {"from":"2027-03-05","to":null}`) {
 		t.Errorf("activity after clearing: %q", log)
 	}
@@ -398,7 +399,7 @@ func TestTaskPatch(t *testing.T) {
 		"title":              {"title": ""},
 		"status_id":          {"status_id": other.Ready},
 		"priority":           {"priority": "none"},
-		"assignee_id":        {"assignee_id": tm.stranger.ID},
+		"assignee_ids":       {"assignee_id": tm.stranger.ID},
 		"planned_start_date": {"planned_start_date": "2027-03-06"},
 		"due_date":           {"due_date": "soon"},
 		"label_ids":          {"label_ids": []int64{999}},

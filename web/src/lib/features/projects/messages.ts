@@ -61,6 +61,14 @@ export const t = defineMessages({
 		'general.dateHint': 'The day it is all for: the wedding, the move.',
 		'general.currency': 'Currency',
 		'general.currencyHint': 'For shopping lists and quotes. Amounts are not converted.',
+		'rules.title': 'Tasks',
+		'rules.multiple': 'Several people per task',
+		'rules.multipleHint':
+			'Tasks can be given to more than one person. Switched off, every task is for one person only.',
+		'rules.multipleKept': {
+			one: '{count} open task has several people. They stay on it; nobody else can be added.',
+			other: '{count} open tasks have several people. They stay on them; nobody else can be added.'
+		},
 		'general.unsaved': 'You have unsaved changes',
 		'general.discard': 'Discard',
 		'general.saved': 'Saved',
@@ -265,6 +273,15 @@ export const t = defineMessages({
 		'general.dateHint': 'Der Tag, auf den alles zuläuft: die Hochzeit, der Umzug.',
 		'general.currency': 'Währung',
 		'general.currencyHint': 'Für Einkaufslisten und Angebote. Beträge werden nicht umgerechnet.',
+		'rules.title': 'Aufgaben',
+		'rules.multiple': 'Mehrere Personen pro Aufgabe',
+		'rules.multipleHint':
+			'Eine Aufgabe kann mehreren Personen zugewiesen sein. Ausgeschaltet macht jede Aufgabe nur eine Person.',
+		'rules.multipleKept': {
+			one: '{count} offene Aufgabe hat mehrere Personen. Sie bleiben zugewiesen, es kommt nur niemand mehr dazu.',
+			other:
+				'{count} offene Aufgaben haben mehrere Personen. Sie bleiben zugewiesen, es kommt nur niemand mehr dazu.'
+		},
 		'general.unsaved': 'Du hast ungespeicherte Änderungen',
 		'general.discard': 'Verwerfen',
 		'general.saved': 'Gespeichert',

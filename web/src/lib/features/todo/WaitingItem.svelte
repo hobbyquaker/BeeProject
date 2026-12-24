@@ -6,7 +6,7 @@
 	 */
 	import { CalendarPlus, CircleHelp, Handshake, Hourglass, ShoppingCart } from '@lucide/svelte';
 	import type { TodoWaiting } from '$lib/api';
-	import { Avatar, TaskRef } from '$lib/components/ui';
+	import { Assignees, TaskRef } from '$lib/components/ui';
 	import type { IconComponent } from '$lib/components/ui';
 	import { formatPeriod } from '$lib/features/contractors/format';
 	import { providerMoment, waitingText } from '$lib/features/contractors/provider';
@@ -63,7 +63,7 @@
 	class="relative flex items-start gap-3 rounded-xl border border-line bg-surface/60 py-3 pr-3 pl-3.5 transition-colors duration-200 hover:border-line-strong hover:bg-surface sm:pl-4"
 >
 	<span
-		class="-ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg {booked
+		class="-ml-0.5 flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg {booked
 			? 'bg-success-soft text-success-text'
 			: 'bg-sunken text-muted'}"
 	>
@@ -111,9 +111,9 @@
 			</div>
 		{/if}
 	</div>
-	{#if task.assignee}
-		<span class="relative z-10 flex size-7 shrink-0 items-center justify-center self-center">
-			<Avatar user={task.assignee} tooltip />
+	{#if task.assignees.length}
+		<span class="relative z-10 flex h-7 min-w-7 shrink-0 items-center justify-center self-center">
+			<Assignees users={task.assignees} tooltip />
 		</span>
 	{/if}
 </article>

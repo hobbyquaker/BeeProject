@@ -3,6 +3,7 @@
  * so a filtered board can be bookmarked and survives a reload.
  */
 import type { Id, Priority, TaskSummary } from '$lib/api';
+import { isAssigned } from '$lib/utils/assignees';
 
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
 
@@ -111,9 +112,10 @@ export function matchesFilters(
 	)
 		return false;
 	if (f.assignees.length || f.mine) {
-		const who = task.assignee?.id ?? null;
-		const byList = f.assignees.includes(who ?? 'none');
-		const byMine = f.mine && who !== null && who === ctx.meId;
+		const byList = task.assignees.length
+			? task.assignees.some((u) => f.assignees.includes(u.id))
+			: f.assignees.includes('none');
+		const byMine = f.mine && isAssigned(task, ctx.meId);
 		if (!byList && !byMine) return false;
 	}
 	if (f.labels.length && !f.labels.some((id) => task.label_ids.includes(id))) return false;

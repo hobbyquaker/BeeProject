@@ -2,7 +2,7 @@
 	/** An open decision in the overview: the question, a glance at the options, its task. */
 	import { ArrowRight } from '@lucide/svelte';
 	import type { ProjectDecision } from '$lib/api';
-	import { Avatar, Badge, PriorityIcon, TaskRef } from '$lib/components/ui';
+	import { Assignees, Badge, PriorityIcon, TaskRef } from '$lib/components/ui';
 	import { formatMoney } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { useCurrency } from './currency';
@@ -103,7 +103,7 @@
 		</div>
 	</div>
 	<div class="relative z-10 flex shrink-0 items-center phone:self-start">
-		{#if task.assignee}<Avatar user={task.assignee} size="md" tooltip />{/if}
+		<Assignees users={task.assignees} size="md" tooltip />
 	</div>
 	{#if canEdit}
 		<ArrowRight

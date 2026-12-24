@@ -8,6 +8,7 @@
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { currencyItems } from '../logic';
 	import { t } from '../messages';
+	import AssigneeRule from './AssigneeRule.svelte';
 	import DeleteProjectDialog from './DeleteProjectDialog.svelte';
 	import DescriptionField from './DescriptionField.svelte';
 	import type { GeneralForm } from './general-form.svelte';
@@ -152,6 +153,10 @@
 			</div>
 		{/if}
 	</form>
+
+	<SettingsSection title={t('rules.title')}>
+		<AssigneeRule {project} />
+	</SettingsSection>
 
 	{#if isOwner}
 		<SettingsSection title={`${t('archive.title')} & ${t('delete.title')}`}>

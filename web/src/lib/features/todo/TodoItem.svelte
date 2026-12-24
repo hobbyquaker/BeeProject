@@ -7,6 +7,7 @@
 	import { Play, UserPlus } from '@lucide/svelte';
 	import type { TodoNext } from '$lib/api';
 	import {
+		Assignees,
 		Avatar,
 		Badge,
 		Button,
@@ -83,7 +84,7 @@
 						{#if active}<StatusDot category="active" color={status?.color} />{/if}
 						{active ? t('todo.heroActive') : t('todo.hero')}
 					</p>
-					{#if task.assignee}<Avatar user={task.assignee} size="md" tooltip />{/if}
+					<Assignees users={task.assignees} size="md" tooltip />
 				</div>
 				<h2 class="text-xl leading-snug font-semibold tracking-tight sm:text-2xl">
 					{@render title('')}
@@ -134,7 +135,7 @@
 							{t('todo.done')}
 						</Button>
 					{/if}
-					{#if !task.assignee}
+					{#if task.assignees.length === 0}
 						<Button
 							variant="ghost"
 							icon={UserPlus}
@@ -199,9 +200,9 @@
 					onclick={start}
 				/>
 			{/if}
-			{#if task.assignee}
-				<span class="flex size-7 items-center justify-center touch:size-10">
-					<Avatar user={task.assignee} tooltip />
+			{#if task.assignees.length}
+				<span class="flex h-7 min-w-7 items-center justify-center touch:h-10 touch:min-w-10">
+					<Assignees users={task.assignees} tooltip />
 				</span>
 			{:else if canEdit}
 				<IconButton

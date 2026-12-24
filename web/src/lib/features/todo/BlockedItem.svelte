@@ -2,7 +2,7 @@
 	/** A task that cannot go ahead yet, with the tasks it waits for as links. */
 	import { Handshake, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TodoBlocked } from '$lib/api';
-	import { Avatar, PriorityIcon, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, PriorityIcon, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
 	import { providerShort } from '$lib/features/contractors/provider';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -78,9 +78,9 @@
 			</div>
 		{/if}
 	</div>
-	{#if task.assignee}
-		<span class="relative z-10 flex size-7 shrink-0 items-center justify-center self-center">
-			<Avatar user={task.assignee} tooltip />
+	{#if task.assignees.length}
+		<span class="relative z-10 flex h-7 min-w-7 shrink-0 items-center justify-center self-center">
+			<Assignees users={task.assignees} tooltip />
 		</span>
 	{/if}
 </article>

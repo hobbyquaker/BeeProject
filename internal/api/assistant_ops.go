@@ -97,10 +97,10 @@ type opTaskState struct {
 	Description string `json:"description"`
 	StatusID    int64  `json:"status_id"`
 	Priority    string `json:"priority"`
-	Assignee    *struct {
+	Assignees   []struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
-	} `json:"assignee"`
+	} `json:"assignees"`
 	LabelIDs         []int64 `json:"label_ids"`
 	PlannedStartDate *string `json:"planned_start_date"`
 	DueDate          *string `json:"due_date"`
@@ -122,6 +122,26 @@ type opTaskState struct {
 	} `json:"blocked_by"`
 }
 
+func (s *opTaskState) assigneeNames() []string {
+	names := make([]string, len(s.Assignees))
+	for i, u := range s.Assignees {
+		names[i] = u.Name
+	}
+	return names
+}
+
+// assignedTo is false for a task that does not exist yet (nil).
+func (s *opTaskState) assignedTo(userID int64) bool {
+	if s != nil {
+		for _, u := range s.Assignees {
+			if u.ID == userID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *opTaskState) displayTitle() string {
 	if s.Parent != nil && s.Parent.Title != "" {
 		return s.Parent.Title + ": " + s.Title
@@ -140,11 +160,20 @@ func (s *opTaskState) field(name string) any {
 		return s.StatusID
 	case "priority":
 		return s.Priority
-	case "assignee_id":
-		if s.Assignee == nil {
-			return nil
+	case "assignee_ids":
+		ids := make([]int64, len(s.Assignees))
+		for i, u := range s.Assignees {
+			ids[i] = u.ID
 		}
-		return s.Assignee.ID
+		return ids
+	case "assignee_id": // in the plans of proposals from before a task could have several
+		switch len(s.Assignees) {
+		case 0:
+			return nil
+		case 1:
+			return s.Assignees[0].ID
+		}
+		return s.field("assignee_ids")
 	case "planned_start_date":
 		return ptrValue(s.PlannedStartDate)
 	case "due_date":
@@ -186,6 +215,7 @@ type opProject struct {
 	Name     string `json:"name"`
 	Role     string `json:"role"`
 	Archived bool   `json:"archived"`
+	Multiple bool   `json:"multiple_assignees"`
 	Members  []struct {
 		User struct {
 			ID   int64  `json:"id"`
@@ -549,39 +579,21 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 		}
 		set("priority", "priority", args.str("priority"), from, args.str("priority"))
 	}
-	if args.has("assignee") {
-		who := args.str("assignee")
-		var id, name any
-		switch strings.ToLower(who) {
-		case "", "none", "unassigned":
-		case "me":
-			id, name = c.userID, p.memberName(c.userID)
-			if name == nil {
-				return nil, nil, nil, refusal("assignee: this person is not a member of %s", p.Key)
-			}
-		default:
-			var names []string
-			var hits []int
-			for i, m := range p.Members {
-				names = append(names, m.User.Name)
-				if strings.EqualFold(m.User.Name, who) {
-					hits = []int{i}
-					break
-				}
-				if strings.HasPrefix(strings.ToLower(m.User.Name), strings.ToLower(who)) {
-					hits = append(hits, i)
-				}
-			}
-			if len(hits) != 1 {
-				return nil, nil, nil, refusal("assignee: %q is not a member of %s (or not one alone); its members are: %s", who, p.Key, strings.Join(names, ", "))
-			}
-			id, name = p.Members[hits[0]].User.ID, p.Members[hits[0]].User.Name
+	if args.has("assignees") || args.has("assignee") {
+		ids, names, err := c.assignees(args, p)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if !p.Multiple && len(ids) > 1 && slices.ContainsFunc(ids, func(id int64) bool { return !cur.assignedTo(id) }) {
+			return nil, nil, nil, refusal("assignees: %s allows one person per task (a setting of the project)", p.Key)
 		}
 		var from any
-		if cur != nil && cur.Assignee != nil {
-			from = cur.Assignee.Name
+		if cur != nil {
+			from = cur.assigneeNames()
 		}
-		set("assignee_id", "assignee", id, from, name)
+		if cur != nil || len(ids) > 0 {
+			set("assignee_ids", "assignee", ids, from, names)
+		}
 	}
 	for _, f := range []string{"planned_start_date", "due_date"} {
 		if !args.has(f) {
@@ -649,6 +661,52 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 		}
 	}
 	return body, fields, texts, nil
+}
+
+// assignees reads who shall do a task: "assignees", a list of names, or "assignee", the single
+// name the operation took before a task could have several.
+func (c *opCheck) assignees(args opArgs, p *opProject) (ids []int64, names []string, err error) {
+	list, _ := args["assignees"].([]any)
+	if !args.has("assignees") {
+		list = []any{args.str("assignee")}
+	}
+	ids, names = []int64{}, []string{}
+	for _, v := range list {
+		who, _ := v.(string)
+		who = strings.TrimSpace(who)
+		var id int64
+		var name string
+		switch strings.ToLower(who) {
+		case "", "none", "unassigned":
+			continue
+		case "me":
+			id = c.userID
+			if name, _ = p.memberName(id).(string); name == "" {
+				return nil, nil, refusal("assignees: this person is not a member of %s", p.Key)
+			}
+		default:
+			var all []string
+			var hits []int
+			for i, m := range p.Members {
+				all = append(all, m.User.Name)
+				if strings.EqualFold(m.User.Name, who) {
+					hits = []int{i}
+					break
+				}
+				if strings.HasPrefix(strings.ToLower(m.User.Name), strings.ToLower(who)) {
+					hits = append(hits, i)
+				}
+			}
+			if len(hits) != 1 {
+				return nil, nil, refusal("assignees: %q is not a member of %s (or not one alone); its members are: %s", who, p.Key, strings.Join(all, ", "))
+			}
+			id, name = p.Members[hits[0]].User.ID, p.Members[hits[0]].User.Name
+		}
+		if !slices.Contains(ids, id) {
+			ids, names = append(ids, id), append(names, name)
+		}
+	}
+	return ids, names, nil
 }
 
 func (c *opCheck) createTask(args opArgs) (*assistant.Item, *plannedOp, error) {

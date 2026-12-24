@@ -50,9 +50,27 @@ describe('the history in words', () => {
 			'from Low to Urgent',
 			'von Niedrig auf Dringend'
 		],
-		['assignee_changed', { from: null, to: 'Maja' }, 'Maja took it on', 'Maja hat sie übernommen'],
-		['assignee_changed', { from: null, to: 'Willi' }, 'assigned it to Willi', 'Willi zugewiesen'],
-		['assignee_changed', { from: 'Willi', to: null }, 'took it off Willi', 'Zuweisung an Willi'],
+		['assignee_changed', { from: [], to: ['Maja'] }, 'Maja took it on', 'Maja hat sie übernommen'],
+		['assignee_changed', { from: [], to: ['Willi'] }, 'assigned it to Willi', 'Willi zugewiesen'],
+		['assignee_changed', { from: ['Willi'], to: [] }, 'took it off Willi', 'Zuweisung an Willi'],
+		[
+			'assignee_changed',
+			{ from: ['Maja'], to: ['Maja', 'Willi', 'Flip'] },
+			'assigned it to Willi and Flip',
+			'Willi und Flip zugewiesen'
+		],
+		[
+			'assignee_changed',
+			{ from: ['Maja', 'Willi'], to: ['Willi'] },
+			'Maja is no longer assigned',
+			'wieder abgegeben'
+		],
+		[
+			'assignee_changed',
+			{ from: ['Willi', 'Cassandra'], to: ['Cassandra', 'Flip'] },
+			'passed it from Willi to Flip',
+			'von Willi an Flip übergeben'
+		],
 		['planned_start_changed', { from: null, to: '2027-02-03' }, '3 Feb 2027', '3. Feb. 2027'],
 		[
 			'due_date_changed',

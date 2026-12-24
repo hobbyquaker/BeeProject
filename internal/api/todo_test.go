@@ -98,7 +98,7 @@ func TestTodo(t *testing.T) {
 	task("lamp", dbtest.TaskSpec{StatusID: p.Ready, ParentID: kitchen, AssigneeID: ben.ID})
 	plan := task("plan", dbtest.TaskSpec{StatusID: p.Idea, Priority: dbtest.Prio(0)})
 	party := task("party", dbtest.TaskSpec{ProjectID: secret.ID, StatusID: secret.Ready, Priority: dbtest.Prio(3)})
-	garden := task("garden", dbtest.TaskSpec{StatusID: p.Ready})
+	garden := task("garden", dbtest.TaskSpec{StatusID: p.Ready, AssigneeIDs: []int64{ben.ID, olga.ID}})
 	task("someday", dbtest.TaskSpec{StatusID: p.Idea})
 	task("over", dbtest.TaskSpec{StatusID: p.Done})
 	dbtest.Dependency(t, env.db, party, plan)
@@ -135,9 +135,9 @@ func TestTodo(t *testing.T) {
 
 	// The filter does not change the ranking; "tiles" has nobody itself and counts as Olga's.
 	for filter, want := range map[string]string{
-		"me":                    "tiles | ",
-		fmt.Sprint(ben.ID):      "lamp | ",
-		"unassigned":            "plan | garden",
+		"me":                    "tiles | garden",
+		fmt.Sprint(ben.ID):      "lamp | garden", // garden is Ben's and Olga's
+		"unassigned":            "plan | ",
 		fmt.Sprint(ben.ID + 99): " | ",
 	} {
 		var got jsonTodo

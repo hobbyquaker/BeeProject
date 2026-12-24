@@ -26,10 +26,12 @@ func tk(id int64, category string, priority int, mods ...func(*Task)) Task {
 	return t
 }
 
-func sub(parent int64) func(*Task)     { return func(t *Task) { t.ParentID = parent } }
-func due(date string) func(*Task)      { return func(t *Task) { t.DueDate = date } }
-func in(project int64) func(*Task)     { return func(t *Task) { t.ProjectID = project } }
-func assigned(user int64) func(*Task)  { return func(t *Task) { t.AssigneeID = user } }
+func sub(parent int64) func(*Task) { return func(t *Task) { t.ParentID = parent } }
+func due(date string) func(*Task)  { return func(t *Task) { t.DueDate = date } }
+func in(project int64) func(*Task) { return func(t *Task) { t.ProjectID = project } }
+func assigned(user int64) func(*Task) {
+	return func(t *Task) { t.AssigneeIDs = append(t.AssigneeIDs, user) }
+}
 func created(at time.Time) func(*Task) { return func(t *Task) { t.CreatedAt = at } }
 func completed(second int) func(*Task) {
 	return func(t *Task) { t.CompletedAt = time.Unix(int64(second), 0) }
@@ -292,10 +294,12 @@ func TestAssigneeOfSubtasks(t *testing.T) {
 		tk(2, "ready", medium, sub(1)),
 		tk(3, "ready", medium, sub(1), assigned(8)),
 		tk(4, "ready", medium),
+		tk(5, "ready", medium, assigned(8), assigned(7)),
+		tk(6, "ready", medium, sub(5)),
 	}, nil)
-	for id, want := range map[int64]int64{1: 7, 2: 7, 3: 8, 4: 0} {
-		if e, _ := r.Entry(id); e.AssigneeID != want {
-			t.Errorf("task %d: assignee %d, want %d", id, e.AssigneeID, want)
+	for id, want := range map[int64][]int64{1: {7}, 2: {7}, 3: {8}, 4: nil, 5: {8, 7}, 6: {8, 7}} {
+		if e, _ := r.Entry(id); !slices.Equal(e.AssigneeIDs, want) {
+			t.Errorf("task %d: assignees %d, want %d", id, e.AssigneeIDs, want)
 		}
 	}
 }

@@ -5,10 +5,11 @@
 	 */
 	import { ChevronDown, Handshake, Hourglass } from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
-	import { Avatar } from '$lib/components/ui';
+	import { Assignees } from '$lib/components/ui';
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
+	import { sameAssignees } from '$lib/utils/assignees';
 	import StatusChip from '../task/StatusChip.svelte';
 	import StatusTick from '../task/StatusTick.svelte';
 	import { getBoard } from './context';
@@ -163,8 +164,8 @@
 							onchange={(s) => board.setStatus(sub, s)}
 						/>
 					</span>
-					{#if sub.assignee && sub.assignee.id !== task.assignee?.id}
-						<Avatar user={sub.assignee} size="xs" class="shrink-0" />
+					{#if !sameAssignees(sub, task)}
+						<Assignees users={sub.assignees} size="xs" class="shrink-0" />
 					{/if}
 				</li>
 			{/each}
