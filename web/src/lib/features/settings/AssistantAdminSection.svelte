@@ -160,8 +160,23 @@
 				blocked_domains: sites === 'blocked' ? domainList : []
 			}
 		});
-	const searches = $derived(
-		[...new Set([1, 3, 5, 10, 20, config?.web.max_searches ?? 5])].sort((a, b) => a - b)
+	const counts = (now: number | undefined) =>
+		[...new Set([1, 3, 5, 10, 20, now ?? 5])]
+			.sort((a, b) => a - b)
+			.map((n) => ({ value: n, label: String(n) }));
+	const searches = $derived(counts(config?.web.max_searches));
+	const pages = $derived(counts(config?.web.max_pages));
+	/** How much of a page is read, in tokens; four of them are about three words. */
+	const LENGTHS = [2000, 8000, 20000, 50000] as const;
+	const lengths = $derived(
+		[...new Set([...LENGTHS, config?.web.page_tokens ?? 8000])]
+			.sort((a, b) => a - b)
+			.map((n) => ({
+				value: n,
+				label: (LENGTHS as readonly number[]).includes(n)
+					? t(`web.length.${n as (typeof LENGTHS)[number]}`)
+					: t('web.length.other', { n: n.toLocaleString(i18n.tag) })
+			}))
 	);
 </script>
 
@@ -311,13 +326,32 @@
 						</p>
 					{/if}
 					<div class="flex flex-col gap-4 pl-6.5">
-						<Select
-							class="w-40"
-							label={t('web.max')}
-							value={config.web.max_searches}
-							items={searches.map((n) => ({ value: n, label: String(n) }))}
-							onchange={(max_searches) => void set({ web: { max_searches } })}
-						/>
+						<div class="flex flex-wrap gap-x-4 gap-y-3">
+							<Select
+								class="w-40"
+								label={t('web.max')}
+								value={config.web.max_searches}
+								items={searches}
+								onchange={(max_searches) => void set({ web: { max_searches } })}
+							/>
+							<Select
+								class="w-40"
+								label={t('web.pages')}
+								value={config.web.max_pages}
+								items={pages}
+								onchange={(max_pages) => void set({ web: { max_pages } })}
+							/>
+							<Select
+								class="w-full sm:w-88"
+								label={t('web.length')}
+								value={config.web.page_tokens}
+								items={lengths}
+								onchange={(page_tokens) => void set({ web: { page_tokens } })}
+							/>
+						</div>
+						<p class="-mt-2 max-w-prose text-[0.8125rem] leading-5 text-pretty text-muted">
+							{t('web.lengthHint')}
+						</p>
 						<div class="flex flex-col gap-2">
 							<span class="text-[0.8125rem] leading-5 font-medium text-fg">{t('web.sites')}</span>
 							<SegmentedControl

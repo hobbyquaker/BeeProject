@@ -12,12 +12,24 @@ import {
 	type Conversation,
 	type Proposal
 } from '$lib/api';
+import { goto } from '$app/navigation';
 import { i18n } from '$lib/i18n/index.svelte';
 import { assistant } from './assistant.svelte';
 import { messageContext } from './context';
 import { addressBookChanged } from '$lib/features/contractors/changed';
 import { touchesProviders } from './proposal';
-import { apply, EMPTY, failure, replaceProposal, settle, type Item, type Shown } from './logic';
+import {
+	apply,
+	EMPTY,
+	failure,
+	failureCode,
+	replaceProposal,
+	settle,
+	type Action,
+	type Item,
+	type Shown
+} from './logic';
+import { t } from './messages';
 
 const RETRY = [500, 1000, 2000, 5000, 10_000];
 
@@ -30,6 +42,16 @@ let sending = $state(false);
 let stopping = $state(false);
 /** A request that failed, in words; the state line shows it until the next one. */
 let error = $state<string | null>(null);
+/** Its code, when it is one of the assistant's: what a button beside it can do depends on it. */
+let errorCode = $state('');
+function fail(e: unknown) {
+	error = failure(e);
+	errorCode = failureCode(e);
+}
+function clear() {
+	error = null;
+	errorCode = '';
+}
 let lost = $state(false);
 /** The proposal or note that is being acted on. */
 let acting = $state<number | string | null>(null);
@@ -129,7 +151,7 @@ function remember(c: Conversation) {
 async function open(id: string) {
 	deaf();
 	const mine = ++round;
-	error = null;
+	clear();
 	loading = true;
 	try {
 		const [view, out] = await Promise.all([
@@ -146,7 +168,7 @@ async function open(id: string) {
 		if (isApiError(e, 'not_found')) {
 			list = list.filter((x) => x.id !== id);
 			fresh();
-		} else error = failure(e);
+		} else fail(e);
 	} finally {
 		if (mine === round) loading = false;
 	}
@@ -158,7 +180,7 @@ function fresh() {
 	round++;
 	current = null;
 	shown = EMPTY;
-	error = null;
+	clear();
 	loading = false;
 }
 
@@ -174,7 +196,7 @@ function start(): Promise<void> {
 			await loadList();
 			if (list[0] && !current) await open(list[0].id);
 		} catch (e) {
-			error = failure(e);
+			fail(e);
 			starting = null;
 		} finally {
 			loading = false;
@@ -196,7 +218,7 @@ async function send(message = text): Promise<void> {
 	const body = message.trim();
 	if (!body || running) return;
 	sending = true;
-	error = null;
+	clear();
 	try {
 		await starting;
 		const context = messageContext(assistant.status?.wiki_access ?? false);
@@ -215,11 +237,73 @@ async function send(message = text): Promise<void> {
 		deaf();
 		listen();
 	} catch (e) {
-		error = failure(e);
+		fail(e);
 		// Not lost: a question from a button waits in the input now.
 		if (!text) text = message;
+		// It answers on another device: follow it, so Stop is there.
+		if (failureCode(e) === 'busy' && current && !source) void catchUp(current.id);
 	} finally {
 		sending = false;
+	}
+}
+
+/** The person's last message, '' when there is none. */
+function lastQuestion(): string {
+	const last = shown.items.findLast((i) => i.kind === 'user');
+	return last?.kind === 'user' ? last.text : '';
+}
+
+/** The last message was never answered: after it come only steps and what went wrong. */
+function unanswered(): string {
+	const at = shown.items.findLastIndex((i) => i.kind === 'user');
+	const asked = shown.items[at];
+	if (asked?.kind !== 'user' || shown.items.slice(at + 1).some((i) => i.kind === 'answer'))
+		return '';
+	return asked.text;
+}
+
+/**
+ * Go on in a new conversation that knows this one's questions, answers and sources. A question
+ * that got no answer here is asked again there.
+ */
+async function carry(): Promise<void> {
+	if (!current || running) return;
+	const from = current.id;
+	const open = unanswered();
+	sending = true;
+	clear();
+	try {
+		const made = await api.assistant.create(i18n.locale, from);
+		const first = await api.assistant.events(made.id, 0);
+		deaf();
+		round++;
+		current = made;
+		remember(made);
+		shown = apply(EMPTY, first.events);
+	} catch (e) {
+		fail(e);
+		return;
+	} finally {
+		sending = false;
+	}
+	if (open) await send(open);
+}
+
+/** What the button beside something that went wrong does. */
+async function resolve(action: Action): Promise<void> {
+	switch (action) {
+		case 'continue':
+			return send(t('action.continueText'));
+		case 'resend':
+			// What could not be sent is still in the input.
+			return send(error && text.trim() ? text : lastQuestion() || text);
+		case 'carry':
+			return carry();
+		case 'stop':
+			clear();
+			return stop();
+		case 'settings':
+			await goto('/settings#assistant-admin');
 	}
 }
 
@@ -241,7 +325,7 @@ async function stop() {
 	try {
 		await api.assistant.cancel(current.id);
 	} catch (e) {
-		error = failure(e);
+		fail(e);
 	} finally {
 		stopping = false;
 	}
@@ -261,7 +345,7 @@ async function act(p: Proposal, what: 'apply' | 'discard' | 'undo') {
 		const told = isApiError(e) ? (e.body as { proposal?: Proposal } | undefined)?.proposal : null;
 		if (told) shown = replaceProposal(shown, told);
 		else {
-			error = failure(e);
+			fail(e);
 			// Done on another device meanwhile: take what is so now.
 			if (!source) void catchUp(current?.id ?? '');
 		}
@@ -275,13 +359,13 @@ type NoteItem = Extract<Item, { kind: 'note' }>;
 async function onNote(item: NoteItem, run: (id: string) => Promise<unknown>) {
 	if (acting !== null || !current) return;
 	acting = item.seq;
-	error = null;
+	clear();
 	const mine = round;
 	const id = current.id;
 	try {
 		await run(id);
 	} catch (e) {
-		if (mine === round) error = failure(e);
+		if (mine === round) fail(e);
 	}
 	acting = null;
 	if (mine === round && !source) await catchUp(id);
@@ -330,6 +414,9 @@ export const chat = {
 	get error() {
 		return error;
 	},
+	get errorCode() {
+		return errorCode;
+	},
 	/** The stream broke and does not come back at once. */
 	get lost() {
 		return lost;
@@ -344,6 +431,7 @@ export const chat = {
 	send,
 	ask,
 	stop,
+	resolve,
 	act,
 	undoNote,
 	answerNote,

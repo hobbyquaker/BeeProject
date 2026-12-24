@@ -40,6 +40,14 @@ const (
 	// none is set.
 	MaxWebSearches     = 20
 	DefaultWebSearches = 5
+	// MaxWebFetches bounds the pages read for one answer; DefaultWebFetches is the limit when
+	// none is set.
+	MaxWebFetches     = 20
+	DefaultWebFetches = 5
+	// A page's length in tokens: what one page read adds to the conversation, and is read again
+	// with every later request. The default is llm.DefaultPageTokens.
+	MinPageTokens = 1000
+	MaxPageTokens = 50000
 	// MaxDailyLimit is far above anything a household uses in a day; it keeps the number sane.
 	MaxDailyLimit = 2_000_000_000
 )
@@ -72,8 +80,11 @@ type WebConfig struct {
 	// AllowedDomains or BlockedDomains, never both: "example.org" or "example.org/path".
 	AllowedDomains []string `json:"allowed_domains,omitempty"`
 	BlockedDomains []string `json:"blocked_domains,omitempty"`
-	// MaxSearches is the searches (and, separately, the pages read) of one answer; 0: the default.
+	// MaxSearches is the searches of one answer, MaxPages the pages read for it, PageTokens the
+	// length a page is cut at; 0: the default.
 	MaxSearches int `json:"max_searches,omitempty"`
+	MaxPages    int `json:"max_pages,omitempty"`
+	PageTokens  int `json:"page_tokens,omitempty"`
 }
 
 // Config is what the file holds. The zero value is the default of every switch, so an empty
@@ -118,6 +129,8 @@ type WebView struct {
 	AllowedDomains []string `json:"allowed_domains"`
 	BlockedDomains []string `json:"blocked_domains"`
 	MaxSearches    int      `json:"max_searches"`
+	MaxPages       int      `json:"max_pages"`
+	PageTokens     int      `json:"page_tokens"`
 }
 
 // ConfigView is the settings as an admin's page sees them.
@@ -158,6 +171,11 @@ type Limits struct {
 	Domains        int `json:"domains"`
 	WebSearches    int `json:"web_searches"`
 	DefaultWebUses int `json:"default_web_searches"`
+	WebPages       int `json:"web_pages"`
+	DefaultPages   int `json:"default_web_pages"`
+	MinPageTokens  int `json:"min_page_tokens"`
+	MaxPageTokens  int `json:"max_page_tokens"`
+	DefaultPage    int `json:"default_page_tokens"`
 }
 
 // ProviderInput is a provider as the page sends it. A nil Key keeps the one there is; "" removes
@@ -178,6 +196,8 @@ type WebInput struct {
 	AllowedDomains *[]string `json:"allowed_domains"`
 	BlockedDomains *[]string `json:"blocked_domains"`
 	MaxSearches    *int      `json:"max_searches"`
+	MaxPages       *int      `json:"max_pages"`
+	PageTokens     *int      `json:"page_tokens"`
 }
 
 // ConfigInput is the settings as the page sends them. Providers and Default are the whole list
@@ -353,7 +373,15 @@ func webTools(c Config, p ProviderConfig) *llm.WebTools {
 	if n <= 0 || n > MaxWebSearches {
 		n = DefaultWebSearches
 	}
-	return &llm.WebTools{MaxUses: n, AllowedDomains: slices.Clone(c.Web.AllowedDomains), BlockedDomains: slices.Clone(c.Web.BlockedDomains)}
+	pages := c.Web.MaxPages
+	if pages <= 0 || pages > MaxWebFetches {
+		pages = DefaultWebFetches
+	}
+	length := c.Web.PageTokens
+	if length < MinPageTokens || length > MaxPageTokens {
+		length = llm.DefaultPageTokens
+	}
+	return &llm.WebTools{MaxUses: n, MaxFetches: pages, MaxContentTokens: length, AllowedDomains: slices.Clone(c.Web.AllowedDomains), BlockedDomains: slices.Clone(c.Web.BlockedDomains)}
 }
 
 // LLMConfig is the provider layer's configuration of a provider, with the web tools the
@@ -391,12 +419,19 @@ func (s *Settings) View() ConfigView {
 	c := s.Config()
 	v := ConfigView{Providers: []ProviderView{}, Default: c.Default, DailyLimit: c.DailyLimit, WriteAccess: writeAccess(c),
 		WikiAccess: !c.NoWiki, SharedNotes: !c.NoSharedNotes, SharedInstructions: c.SharedInstructions,
-		Web:   WebView{Access: c.Web.Access, AllowedDomains: orEmpty(c.Web.AllowedDomains), BlockedDomains: orEmpty(c.Web.BlockedDomains), MaxSearches: c.Web.MaxSearches},
+		Web:   WebView{Access: c.Web.Access, AllowedDomains: orEmpty(c.Web.AllowedDomains), BlockedDomains: orEmpty(c.Web.BlockedDomains), MaxSearches: c.Web.MaxSearches, MaxPages: c.Web.MaxPages, PageTokens: c.Web.PageTokens},
 		Ready: s.Ready(), Usage: s.Usage(), Efforts: llm.Efforts, DefaultEffort: llm.DefaultEffort, WriteModes: WriteModes,
-		Limits:     Limits{Providers: MaxProviders, Instructions: MaxInstructions, Domains: MaxDomains, WebSearches: MaxWebSearches, DefaultWebUses: DefaultWebSearches},
+		Limits: Limits{Providers: MaxProviders, Instructions: MaxInstructions, Domains: MaxDomains, WebSearches: MaxWebSearches, DefaultWebUses: DefaultWebSearches,
+			WebPages: MaxWebFetches, DefaultPages: DefaultWebFetches, MinPageTokens: MinPageTokens, MaxPageTokens: MaxPageTokens, DefaultPage: llm.DefaultPageTokens},
 		PricesDate: llm.PricesDate, DefaultsDate: llm.DefaultsDate}
 	if v.Web.MaxSearches <= 0 {
 		v.Web.MaxSearches = DefaultWebSearches
+	}
+	if v.Web.MaxPages <= 0 {
+		v.Web.MaxPages = DefaultWebFetches
+	}
+	if v.Web.PageTokens <= 0 {
+		v.Web.PageTokens = llm.DefaultPageTokens
 	}
 	for _, k := range llm.KindInfos() {
 		v.Kinds = append(v.Kinds, KindView{KindInfo: k, Web: llm.WebSupported(k.Kind, "")})
@@ -562,6 +597,24 @@ func (s *Settings) Set(in ConfigInput) error {
 				c.Web.MaxSearches = 0
 			}
 		}
+		if w.MaxPages != nil {
+			if *w.MaxPages < 1 || *w.MaxPages > MaxWebFetches {
+				return &ConfigError{"web.max_pages", fmt.Sprintf("between 1 and %d pages", MaxWebFetches)}
+			}
+			c.Web.MaxPages = *w.MaxPages
+			if c.Web.MaxPages == DefaultWebFetches {
+				c.Web.MaxPages = 0
+			}
+		}
+		if w.PageTokens != nil {
+			if *w.PageTokens < MinPageTokens || *w.PageTokens > MaxPageTokens {
+				return &ConfigError{"web.page_tokens", fmt.Sprintf("between %d and %d tokens a page", MinPageTokens, MaxPageTokens)}
+			}
+			c.Web.PageTokens = *w.PageTokens
+			if c.Web.PageTokens == llm.DefaultPageTokens {
+				c.Web.PageTokens = 0
+			}
+		}
 	}
 	seen := map[string]bool{}
 	for i, pi := range in.Providers {
@@ -619,7 +672,8 @@ func freeID(seen map[string]bool, in []ProviderInput) string {
 func (s *Settings) write(c Config) error {
 	// nothing set: no file
 	if len(c.Providers) == 0 && c.Default == "" && c.DailyLimit == 0 && c.WriteAccess == "" && !c.NoWiki && !c.NoSharedNotes &&
-		c.SharedInstructions == "" && !c.Web.Access && len(c.Web.AllowedDomains) == 0 && len(c.Web.BlockedDomains) == 0 && c.Web.MaxSearches == 0 {
+		c.SharedInstructions == "" && !c.Web.Access && len(c.Web.AllowedDomains) == 0 && len(c.Web.BlockedDomains) == 0 && c.Web.MaxSearches == 0 &&
+		c.Web.MaxPages == 0 && c.Web.PageTokens == 0 {
 		err := os.Remove(s.path)
 		if os.IsNotExist(err) {
 			return nil

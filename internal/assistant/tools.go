@@ -60,6 +60,8 @@ type turn struct {
 	recovered int
 	before    *sessionState
 	fresh     bool
+	// long: the provider refused the request as too long for its model
+	long bool
 
 	mu       sync.Mutex
 	projects []project

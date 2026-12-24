@@ -117,6 +117,15 @@ export const t = defineMessages({
 		'web.after':
 			'After it has read something from the web, it asks before every change in that conversation.',
 		'web.max': 'Searches per answer',
+		'web.pages': 'Pages per answer',
+		'web.length': 'How much of a page it reads',
+		'web.length.2000': 'The beginning (about 1,500 words)',
+		'web.length.8000': 'Most pages in full (about 6,000 words)',
+		'web.length.20000': 'Long pages too (about 15,000 words)',
+		'web.length.50000': 'Very long pages (about 37,000 words)',
+		'web.length.other': '{n} tokens',
+		'web.lengthHint':
+			'What it has read on a page stays in the conversation and is paid for again with every further question. Long pages make a conversation expensive faster.',
 		'web.sites': 'Websites',
 		'web.sites.all': 'All',
 		'web.sites.allowed': 'Only these',
@@ -251,6 +260,15 @@ export const t = defineMessages({
 		'web.after':
 			'Hat er etwas aus dem Web gelesen, fragt er in diesem Gespräch vor jeder Änderung nach.',
 		'web.max': 'Suchen pro Antwort',
+		'web.pages': 'Seiten pro Antwort',
+		'web.length': 'Wie viel er von einer Seite liest',
+		'web.length.2000': 'Den Anfang (etwa 1.500 Wörter)',
+		'web.length.8000': 'Die meisten Seiten ganz (etwa 6.000 Wörter)',
+		'web.length.20000': 'Auch lange Seiten (etwa 15.000 Wörter)',
+		'web.length.50000': 'Sehr lange Seiten (etwa 37.000 Wörter)',
+		'web.length.other': '{n} Tokens',
+		'web.lengthHint':
+			'Was er auf einer Seite gelesen hat, bleibt im Gespräch und wird mit jeder weiteren Frage wieder bezahlt. Lange Seiten machen ein Gespräch schneller teuer.',
 		'web.sites': 'Webseiten',
 		'web.sites.all': 'Alle',
 		'web.sites.allowed': 'Nur diese',

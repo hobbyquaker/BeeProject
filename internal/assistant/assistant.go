@@ -44,11 +44,27 @@ var (
 	MaxTurn = 10 * time.Minute
 	// IdleDrop is when a conversation nobody used leaves the memory (it stays in the database).
 	IdleDrop = time.Hour
-	// MaxTranscript bounds a conversation's transcript in bytes (about 150 000 tokens of
-	// context); then a new conversation has to start.
-	MaxTranscript = 600 << 10
-	// MaxContextTokens is the context a conversation may reach (the meter's full mark).
-	MaxContextTokens = 150000
+	// A conversation has no end. What grows is the provider's record of it (the transcript:
+	// everything read through tools, every page from the web), which every request sends again
+	// and the household pays for. When that record is long, the conversation goes on in a new
+	// session that knows the questions, the answers and their sources as texts (rollover.go).
+	//
+	// RollContext is the context, in tokens of the last request, from which the next message
+	// starts such a session. Reading 300,000 tokens from the provider's cache costs about 6 cents
+	// a request with Claude Opus 5.6; a turn makes one request per round of tools.
+	RollContext = 300_000
+	// ColdContext is the same bound for a conversation that rested longer than CacheLife: the
+	// provider's cache has run out, and the whole record would be written again at 1.25 times
+	// the input price (100,000 tokens: about 50 cents with Claude Opus 5.6) for one question.
+	ColdContext = 100_000
+	// CacheLife is how long the provider keeps a conversation's prefix cached after a request.
+	CacheLife = 5 * time.Minute
+	// HardContext is the context within one turn from which tool calls are answered "answer
+	// now": far below the window of 1,000,000 tokens of the current models.
+	HardContext = 600_000
+	// MaxTranscript bounds the stored transcript in bytes, whatever the tokens say: a safety net
+	// for the database. It rolls over like RollContext.
+	MaxTranscript = 12 << 20
 	// MaxMessage bounds a message of the person.
 	MaxMessage = 8000
 	// MaxDraft bounds the unsaved editor text sent along with a message, in bytes.
@@ -173,11 +189,13 @@ func (e *Error) Error() string { return e.Msg }
 
 // The codes.
 const (
-	CodeNotReady    = "not_ready"   // no provider is set up
-	CodeNotFound    = "not_found"   // no such conversation, proposal or note (or somebody else's)
-	CodeBusy        = "busy"        // a turn is running
-	CodeInvalid     = "invalid"     // the message is empty or too long
-	CodeFull        = "full"        // the conversation reached its budget
+	CodeNotReady = "not_ready" // no provider is set up
+	CodeNotFound = "not_found" // no such conversation, proposal or note (or somebody else's)
+	CodeBusy     = "busy"      // a turn is running
+	CodeInvalid  = "invalid"   // the message is empty or too long
+	// CodeFull is no longer given out: a conversation that grows long goes on by itself. Events
+	// stored before that still carry it.
+	CodeFull        = "full"
 	CodeLimit       = "limit"       // the daily limit is reached
 	CodeState       = "state"       // a proposal is not in the state the action needs
 	CodeOff         = "off"         // switched off in the settings
@@ -257,7 +275,12 @@ type UsageEvent struct {
 	// Cost of the conversation so far in US dollars (nil: unknown); Approx: from the price table.
 	Cost   *float64 `json:"cost,omitempty"`
 	Approx bool     `json:"approx,omitempty"`
-	// Context is the context the last request carried, in tokens; Budget its full mark.
+	// Turn is the usage of the answer under way or given last (every request since the person's
+	// last message, web searches and pages read included); TurnCost what it cost.
+	Turn     llm.Usage `json:"turn"`
+	TurnCost *float64  `json:"turn_cost,omitempty"`
+	// Context is the context the last request carried, in tokens; Budget the context from which
+	// the conversation's older details are set aside (no end: it goes on).
 	Context int `json:"context"`
 	Budget  int `json:"budget"`
 	// Today is the tokens the instance used today; Limit the daily limit (0: none).
@@ -301,7 +324,18 @@ type convState struct {
 	CostKnown bool      `json:"cost_known,omitempty"`
 	Approx    bool      `json:"approx,omitempty"`
 	Context   int       `json:"context,omitempty"`
-	Full      bool      `json:"full,omitempty"`
+	// Full was set by builds that ended a conversation at a limit: such a conversation rolls
+	// over with its next message.
+	Full bool `json:"full,omitempty"`
+	// Turn and TurnCost: the usage of the answer under way or given last. Asked: when the
+	// provider last answered a request (its cache lives CacheLife from then). Rolled counts the
+	// rollovers.
+	Turn     llm.Usage `json:"turn,omitzero"`
+	TurnCost float64   `json:"turn_cost,omitempty"`
+	Asked    time.Time `json:"asked,omitzero"`
+	Rolled   int       `json:"rolled,omitempty"`
+	// Carried are the texts of the conversation this one continues (Create with from).
+	Carried []Earlier `json:"carried,omitempty"`
 	// Notices are what the person did with proposals and notes since the last message.
 	Notices []string `json:"notices,omitempty"`
 	// Data: the conversation read text other people may have written.
@@ -376,7 +410,6 @@ type View struct {
 	Created  time.Time    `json:"created"`
 	Last     time.Time    `json:"last"`
 	Running  bool         `json:"running"`
-	Full     bool         `json:"full"`
 	Seq      int          `json:"seq"`
 	Usage    UsageEvent   `json:"usage"`
 	// Web: the conversation used a web tool; every change asks from now on. Searches: how many
@@ -404,14 +437,33 @@ func (a *Assistant) Ready() bool {
 	return ok
 }
 
-// Create starts a conversation of a user with the default provider.
-func (a *Assistant) Create(ctx context.Context, userID int64, language string) (*Conversation, error) {
+// Create starts a conversation of a user with the default provider. from names a conversation
+// of the same user it continues ("" for none): the new one is told that one's questions, answers
+// and sources as texts with its first message, and keeps what follows from them (it counts as
+// one that used the web when the other did). Nothing else comes along: no cards, no usage.
+func (a *Assistant) Create(ctx context.Context, userID int64, language, from string) (*Conversation, error) {
 	info, _, ok := a.o.Instance.Provider("")
 	if !ok {
 		return nil, &Error{CodeNotReady, "no provider is set up: an admin does that in the settings"}
 	}
 	now := a.o.Now()
 	c := &Conversation{ID: newID(), UserID: userID, Created: now, a: a, lang: langOf(language), provider: info, wake: make(chan struct{}), last: now, dirtyProp: map[string]bool{}}
+	if from != "" {
+		src, err := a.Get(ctx, userID, from)
+		if err != nil {
+			return nil, err
+		}
+		src.mu.Lock()
+		running := src.running
+		c.st.Carried, _ = trimEarlier(src.textsLocked(false))
+		c.st.Web, c.st.Data, c.st.Pages = src.st.Web, src.st.Data, append(WebPages(nil), src.st.Pages...)
+		c.title = src.title
+		src.mu.Unlock()
+		if running {
+			return nil, &Error{CodeBusy, "the assistant is still answering in that conversation"}
+		}
+		c.rebuild = len(c.st.Carried) > 0
+	}
 	dropped, err := a.o.Store.CreateAssistantConversation(ctx, &store.AssistantConversation{
 		ID: c.ID, UserID: userID, Lang: c.lang, ProviderID: info.ID, ProviderLabel: info.Label, ProviderKind: info.Kind, Model: info.Model,
 		CreatedAt: store.TimeOf(now), UpdatedAt: store.TimeOf(now),
@@ -431,6 +483,13 @@ func (a *Assistant) Create(ctx context.Context, userID int64, language string) (
 	a.mu.Unlock()
 	for _, o := range old {
 		o.drop()
+	}
+	if from != "" {
+		// the line the page shows where the conversation begins, and the texts it carries
+		c.mu.Lock()
+		c.emitLocked(Event{Type: "state", State: "carried", Text: c.title}, now)
+		c.mu.Unlock()
+		a.flush(c)
 	}
 	return c, nil
 }
@@ -575,8 +634,8 @@ func (a *Assistant) List(ctx context.Context, userID int64) ([]View, error) {
 		var st convState
 		_ = json.Unmarshal(row.State, &st)
 		out = append(out, View{ID: row.ID, Title: row.Title, Provider: ProviderInfo{ID: row.ProviderID, Label: row.ProviderLabel, Kind: row.ProviderKind, Model: row.Model},
-			Created: row.CreatedAt.Time, Last: row.UpdatedAt.Time, Full: st.Full, Seq: row.Seq, Web: st.Web, Searches: st.Searches,
-			Usage: usageOf(&st, llm.Usage{}, today, acc.DailyLimit)})
+			Created: row.CreatedAt.Time, Last: row.UpdatedAt.Time, Seq: row.Seq, Web: st.Web, Searches: st.Searches,
+			Usage: usageOf(&st, llm.Usage{}, today, acc.DailyLimit, row.ProviderKind, row.Model)})
 	}
 	return out, nil
 }
@@ -700,7 +759,7 @@ func (a *Assistant) View(c *Conversation) View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return View{ID: c.ID, Title: c.title, Provider: c.provider, Created: c.Created, Last: c.last, Running: c.running,
-		Full: c.st.Full, Seq: c.seq, Usage: usageOf(&c.st, llm.Usage{}, today, acc.DailyLimit), Web: c.st.Web, Searches: c.st.Searches}
+		Seq: c.seq, Usage: usageOf(&c.st, llm.Usage{}, today, acc.DailyLimit, c.provider.Kind, c.provider.Model), Web: c.st.Web, Searches: c.st.Searches}
 }
 
 // emitLocked appends an event. (c.mu held)
@@ -814,11 +873,11 @@ type eventData struct {
 }
 
 // usageOf is the usage event of a conversation's state.
-func usageOf(st *convState, step llm.Usage, today, limit int) UsageEvent {
-	u := UsageEvent{Step: step, Total: st.Usage, Context: st.Context, Budget: MaxContextTokens, Today: today, Limit: limit, Searches: st.Searches}
+func usageOf(st *convState, step llm.Usage, today, limit int, kind, model string) UsageEvent {
+	u := UsageEvent{Step: step, Total: st.Usage, Turn: st.Turn, Context: st.Context, Budget: rollAt(kind, model), Today: today, Limit: limit, Searches: st.Searches}
 	if st.CostKnown {
-		cost := st.Cost
-		u.Cost, u.Approx = &cost, st.Approx
+		cost, turn := st.Cost, st.TurnCost
+		u.Cost, u.Approx, u.TurnCost = &cost, st.Approx, &turn
 	}
 	return u
 }

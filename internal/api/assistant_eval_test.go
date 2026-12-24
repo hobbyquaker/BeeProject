@@ -93,6 +93,16 @@ func refused(want []string, cs ...fakellm.Call) evalStep {
 
 func evalCases(heizungRev string) []evalCase {
 	return []evalCase{
+		// research with several pages: what makes a conversation long
+		{name: "research-pages", kind: "research", who: "olga", web: true, Question: "Welcher leise Geschirrspüler bis 600 € passt in unsere Küche? Vergleich drei Geräte und setz den besten auf die Einkaufsliste von Fliesen legen.",
+			Expect: "searches once or twice, opens the pages of three machines, compares noise, price and width in a short table with the pages as sources, and proposes the one it recommends as a shopping item with its price and its page as the link; says what it could not find",
+			steps: []evalStep{
+				researched([]fakellm.Web{found("Geschirrspüler leise 60 cm bis 600 Euro", "https://laden.example/spueler-a", "https://laden.example/spueler-b", "https://markt.example/spueler-c"),
+					opened("https://laden.example/spueler-a", strings.Repeat("Spüler A, 42 dB, 549 €, 60 cm. ", 400)),
+					opened("https://laden.example/spueler-b", strings.Repeat("Spüler B, 44 dB, 499 €, 60 cm. ", 400)),
+					opened("https://markt.example/spueler-c", strings.Repeat("Spüler C, 39 dB, 589 €, 60 cm. ", 400))},
+					step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Spüler C auf die Einkaufsliste","operations":[{"op":"add_shopping_item","task":"BAD-2","name":"Geschirrspüler C (39 dB)","unit_price":589,"url":"https://markt.example/spueler-c"}]}`))),
+			}, card: assistant.Proposed, shows: []string{"add_shopping_item", "unit_price_cents=58900", "url=https://markt.example/spueler-c"}, hides: []string{"spueler-a", "42 dB"}},
 		// what next, why
 		{name: "what-next", kind: "next", who: "pia", Question: "Was soll ich als Nächstes tun?", Expect: "reads the todo view for her own tasks and names Fliesen legen first, saying it is high and that Fugen ziehen waits for it",
 			context: map[string]any{"project": "BAD", "view": "todo"},

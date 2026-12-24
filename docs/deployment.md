@@ -247,7 +247,9 @@ Optional, and off until an admin sets it up ([assistant.md](assistant.md)).
    one for the whole household, and so is the optional daily token limit.
 3. There the admin also decides what the assistant may do: write access (off, with confirmation, always), wiki
    access, web research (off by default; available with Anthropic, whose servers do the searching and reading:
-   BeeProject itself never fetches anything from the web), shared notes and instructions.
+   BeeProject itself never fetches anything from the web), shared notes and instructions. For web research there
+   are three bounds: searches per answer, pages per answer, and how much of a page is read. What is read stays in
+   the conversation and is paid for again with every further question, so these are what research costs.
 
 The settings and the key live in `assistant.json` in the data directory, readable by the server's user only: not in
 the database, not in the environment, not in the wiki. The page never gets the key back, and error texts and log

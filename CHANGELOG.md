@@ -3,6 +3,22 @@
 All notable changes to BeeProject. Versions follow [semantic versioning](https://semver.org/); the database is
 migrated automatically when a newer binary starts.
 
+## 1.2.0 (in development)
+
+### The assistant
+- Fixed: a conversation was "too long" after a few questions with web research. A conversation has no end now.
+  When its record at the provider has grown long (300,000 tokens, or 100,000 after a rest of more than five
+  minutes, when the provider would charge almost the full price to read it again), it goes on by itself with the
+  questions, the answers and their sources, and looks details up again when it needs them. The chat shows one quiet
+  line. Conversations that had hit the old limit simply continue.
+- Pages read on the web are cut at about 6,000 words (8,000 tokens, before: 20,000). New settings for admins next to
+  "Searches per answer": pages per answer, and how much of a page is read.
+- Whatever goes wrong comes with a button that resolves it: "Continue", "Send again", "Continue in a new
+  conversation" (which takes the conversation's texts along), "Open settings" for admins. Nothing tells anybody to
+  start over.
+- The usage shows what the last answer cost and did on the web (tokens, searches, pages read), and how much is sent
+  along with every question.
+
 ## 1.1.1 (2026-12-24)
 
 The first version published on GitHub. Nothing changes in how BeeProject works.

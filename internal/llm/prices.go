@@ -52,3 +52,36 @@ func Cost(kind, model string, u Usage) (cost *float64, approx bool) {
 	c += float64(u.WebSearches) * anthropicSearchPrice
 	return &c, true
 }
+
+// ContextCap answers how much context a conversation with a model should carry at most before
+// its older part is set aside, where the model gives a reason to stay below the general bound
+// (0: none known). Claude Haiku 5.5 costs five times as much for a prompt over 100,000 tokens;
+// Claude Haiku 4.5 has a window of 200,000 tokens. Every other current Claude model takes
+// 1,000,000 tokens at one price. For other providers the window is not known here: a request
+// that is too long is refused by the provider, and TooLong says so.
+func ContextCap(kind, model string) int {
+	if kind != KindAnthropic {
+		return 0
+	}
+	switch m := strings.TrimSpace(model); {
+	case strings.HasPrefix(m, "claude-haiku-5-5"):
+		return 90_000
+	case strings.HasPrefix(m, "claude-haiku-4-5"):
+		return 120_000
+	}
+	return 0
+}
+
+// ContextCost answers what it costs to send a context of so many tokens once more:
+// read from the provider's cache, and after the cache has run out (written anew). ok false when
+// the model has no price here.
+func ContextCost(kind, model string, tokens int) (warm, cold float64, ok bool) {
+	if kind != KindAnthropic {
+		return 0, 0, false
+	}
+	p, ok := anthropicPrices[strings.TrimSpace(model)]
+	if !ok {
+		return 0, 0, false
+	}
+	return float64(tokens) * p.read / 1e6, float64(tokens) * p.in * 1.25 / 1e6, true
+}

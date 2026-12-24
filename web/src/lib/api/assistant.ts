@@ -88,13 +88,24 @@ export interface AssistantConfig {
 		allowed_domains: string[];
 		blocked_domains: string[];
 		max_searches: number;
+		/** Pages read for one answer, and the length in tokens a page is cut at. */
+		max_pages: number;
+		page_tokens: number;
 	};
 	ready: boolean;
 	usage: AssistantUsage;
 	kinds: ProviderKindInfo[];
 	efforts: string[];
 	default_effort: string;
-	limits: { providers: number; instructions: number; domains: number; web_searches: number };
+	limits: {
+		providers: number;
+		instructions: number;
+		domains: number;
+		web_searches: number;
+		web_pages: number;
+		min_page_tokens: number;
+		max_page_tokens: number;
+	};
 	/** When the price table and the default models were last checked. */
 	prices_date: string;
 	defaults_date: string;
@@ -131,13 +142,22 @@ export interface TokenUsage {
 	output: number;
 	cache_read: number;
 	cache_write: number;
+	/** Searches and pages read on the web. */
+	web_searches?: number;
+	web_fetches?: number;
 }
 export interface UsageEvent {
 	total: TokenUsage;
+	/** The answer under way or given last: every request since the last message. */
+	turn?: TokenUsage;
+	turn_cost?: number;
 	/** US dollars; `approx` when it comes from the price list instead of the provider. */
 	cost?: number;
 	approx?: boolean;
-	/** Tokens of the last request, and how many a conversation may have. */
+	/**
+	 * Tokens the last request carried, and from how many the conversation's older details are set
+	 * aside. A conversation has no end.
+	 */
 	context: number;
 	budget: number;
 	today: number;
@@ -187,8 +207,6 @@ export interface Conversation {
 	created: string;
 	last: string;
 	running: boolean;
-	/** Too long to go on. */
-	full: boolean;
 	seq: number;
 	usage: UsageEvent;
 	/** It has used the web: from then on every change is asked about (D-32). */
@@ -343,7 +361,9 @@ export const assistant = {
 		http
 			.get<{ conversations: Conversation[] }>('/assistant/conversations')
 			.then((r) => r.conversations),
-	create: (lang: string) => http.post<Conversation>('/assistant/conversations', { lang }),
+	/** `from`: a conversation of one's own that the new one continues, with its texts. */
+	create: (lang: string, from?: string) =>
+		http.post<Conversation>('/assistant/conversations', { lang, from }),
 	conversation: (id: string) => http.get<Conversation>(conversation(id)),
 	rename: (id: string, title: string) => http.patch<Conversation>(conversation(id), { title }),
 	remove: (id: string) => http.delete(conversation(id)),

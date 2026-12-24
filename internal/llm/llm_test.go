@@ -635,7 +635,7 @@ func TestWebTools(t *testing.T) {
 		t.Fatalf("tools: %+v", req.Tools)
 	}
 	first := string(f.Requests()[0])
-	for _, want := range []string{`"max_uses":3`, `"blocked_domains":["spam.example"]`, `"allowed_callers":["direct"]`, `"client_tool_results":{"type":"none"}`, `"citations":{"enabled":true}`, `"max_content_tokens":20000`} {
+	for _, want := range []string{`"max_uses":3`, `"blocked_domains":["spam.example"]`, `"allowed_callers":["direct"]`, `"client_tool_results":{"type":"none"}`, `"citations":{"enabled":true}`, `"max_content_tokens":8000`} {
 		if !strings.Contains(first, want) {
 			t.Errorf("request lacks %s: %s", want, first)
 		}

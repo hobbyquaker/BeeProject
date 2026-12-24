@@ -73,13 +73,28 @@ export function mockAssistant(taskRef: () => string) {
 		wiki_access: true,
 		shared_notes: true,
 		shared_instructions: '',
-		web: { access: false, allowed_domains: [], blocked_domains: [], max_searches: 5 },
+		web: {
+			access: false,
+			allowed_domains: [],
+			blocked_domains: [],
+			max_searches: 5,
+			max_pages: 5,
+			page_tokens: 8000
+		},
 		ready: true,
 		usage: day,
 		kinds,
 		efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
 		default_effort: 'medium',
-		limits: { providers: 8, instructions: 2000, domains: 50, web_searches: 20 },
+		limits: {
+			providers: 8,
+			instructions: 2000,
+			domains: 50,
+			web_searches: 20,
+			web_pages: 20,
+			min_page_tokens: 1000,
+			max_page_tokens: 50000
+		},
 		prices_date: '2026-12-23',
 		defaults_date: '2026-12-23'
 	};
@@ -95,7 +110,9 @@ export function mockAssistant(taskRef: () => string) {
 		cost: 0.031,
 		approx: true,
 		context: 9000 + t.events.length * 900,
-		budget: 150_000,
+		turn: { input: 1200, output: 300, cache_read: 2400, cache_write: 0 },
+		turn_cost: 0.012,
+		budget: 300_000,
 		today: day.tokens,
 		limit: config.daily_limit
 	});
@@ -296,7 +313,6 @@ export function mockAssistant(taskRef: () => string) {
 					created: now(),
 					last: now(),
 					running: false,
-					full: false,
 					seq: 0,
 					usage: null as unknown as T.UsageEvent,
 					web: false,

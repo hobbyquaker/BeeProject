@@ -23,14 +23,16 @@ const testKey = "sk-ant-test-1"
 
 // testInstance plays the instance settings (item 71), so a test changes them in one line.
 type testInstance struct {
-	mu     sync.Mutex
-	url    string
-	kind   string
-	none   bool
-	web    bool
-	model  string
-	acc    assistant.Access
-	tokens int
+	mu    sync.Mutex
+	url   string
+	kind  string
+	none  bool
+	web   bool
+	model string
+	// pageTokens: the length a page from the web is cut at (0: the default)
+	pageTokens int
+	acc        assistant.Access
+	tokens     int
 }
 
 func (i *testInstance) Provider(string) (assistant.ProviderInfo, llm.Config, bool) {
@@ -48,7 +50,7 @@ func (i *testInstance) Provider(string) (assistant.ProviderInfo, llm.Config, boo
 	}
 	cfg := llm.Config{Kind: i.kind, BaseURL: base, Key: testKey, Model: model}
 	if i.web && i.kind == llm.KindAnthropic {
-		cfg.Web = &llm.WebTools{}
+		cfg.Web = &llm.WebTools{MaxUses: 5, MaxFetches: 5, MaxContentTokens: i.pageTokens}
 	}
 	return assistant.ProviderInfo{ID: "p-" + i.kind, Label: "Test", Kind: i.kind, Model: model}, cfg, true
 }
@@ -82,6 +84,9 @@ type assistantRig struct {
 	*testEnv
 	fake *fakellm.Server
 	inst *testInstance
+	// meter: the fake counts tokens by the size of each request; window: its model's context
+	meter  bool
+	window int
 }
 
 func newAssistantRig(t *testing.T, rules ...fakellm.Rule) *assistantRig {
@@ -97,7 +102,7 @@ func newAssistantRig(t *testing.T, rules ...fakellm.Rule) *assistantRig {
 }
 
 func (r *assistantRig) script(rules ...fakellm.Rule) {
-	r.fake.SetScript(fakellm.Script{Key: testKey, Rules: rules})
+	r.fake.SetScript(fakellm.Script{Key: testKey, Rules: rules, Meter: r.meter, Window: r.window})
 }
 
 func call(name, input string) fakellm.Call {

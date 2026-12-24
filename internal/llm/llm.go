@@ -6,8 +6,8 @@
 //
 // A session keeps the provider's own message list, verbatim and append-only: what a model
 // answered is sent back exactly as it came (current Claude models bind their thinking to the
-// turn and refuse an edited history), and nothing is trimmed or rewritten. A conversation ends at
-// its budget and a new one starts.
+// turn and refuse an edited history), and nothing is trimmed or rewritten. A conversation that
+// grows too long goes on in a new session (the caller's business).
 package llm
 
 import (
@@ -258,6 +258,23 @@ func ThinkingRefused(err error) bool {
 	m := strings.ToLower(e.Msg)
 	return strings.Contains(m, "thinking") && (strings.Contains(m, "signature") || strings.Contains(m, "different conversation")) ||
 		strings.Contains(m, "prefix_mismatch_behavior")
+}
+
+// TooLong says a provider refused a request because it holds more than the model's context
+// window takes (Anthropic: "prompt is too long"; chat-completions servers: "maximum context
+// length", "context_length_exceeded" and the like). The conversation can go on with less.
+func TooLong(err error) bool {
+	var e *Error
+	if !errors.As(err, &e) || e.Code != CodeRequest {
+		return false
+	}
+	m := strings.ToLower(e.Msg)
+	for _, s := range []string{"prompt is too long", "context length", "context_length", "context window", "too many tokens", "maximum context", "input is too long"} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // Error is a provider's failure with a code.

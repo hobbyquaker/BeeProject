@@ -248,7 +248,7 @@ func (c *Conversation) earlier() string {
 	if !c.rebuild {
 		return ""
 	}
-	return earlierBlock(earlierOf(c.events))
+	return earlierBlock(c.textsLocked(true), c.st.Pages)
 }
 
 func oneLine(s string, limit int) string {

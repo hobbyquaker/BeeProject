@@ -51,7 +51,7 @@ async function ask(page: Page, text: string) {
 	await input(page).press('Enter');
 	await expect(bar(page).getByText(text, { exact: true }).last()).toBeVisible();
 }
-const idle = (page: Page) => expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
+const idle = (page: Page) => expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
 
 test.beforeAll(({}, info) => {
 	origin = info.project.use.baseURL!;
@@ -134,7 +134,7 @@ test('a question: steps in words, the answer, stop, and a reload in the middle',
 	await expect(bar(page).getByRole('button', { name: 'Usage of this conversation' })).toBeVisible();
 
 	// Stop stands where Send was and reaches the server. The answer hangs after its first piece, which is there.
-	const send = (await page.getByRole('button', { name: 'Send' }).boundingBox())!;
+	const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!;
 	await ask(page, 'QQ-hang');
 	const stop = page.getByRole('button', { name: 'Stop', exact: true });
 	await expect(stop).toBeEnabled();
@@ -589,6 +589,145 @@ test('without wiki access there is no wiki button, and errors are said in plain 
 	await setUp(api, { daily_limit: 1 });
 	await ask(page, 'One more').catch(() => {});
 	await expect(bar(page).getByText('The limit for today is used up. It starts again tomorrow.')).toBeVisible();
+	// What only an admin can change comes with the way there.
+	await bar(page).getByRole('status').getByRole('button', { name: 'Open settings' }).click();
+	await expect(page).toHaveURL(/\/settings#assistant-admin$/);
+	await setUp(api);
+});
+
+/** An answer that searches the web and reads pages far longer than a page may be. */
+const research = (n: number, pages = 3) => ({
+	thinking: true,
+	cite: true,
+	text: `Answer ${n}: machine M${n} is the quietest.`,
+	web: [
+		{ search: `quiet dishwasher ${n}`, results: Array.from({ length: pages }, (_, p) => ({ url: `https://shop.example/machine-${n}-${p}`, title: `Machine ${n}/${p}` })) },
+		...Array.from({ length: pages }, (_, p) => ({ fetch: `https://shop.example/machine-${n}-${p}`, title: `Machine ${n}/${p}`, text: `page-${n}-${p} `.repeat(20_000) }))
+	]
+});
+const bounds = (page: Page, query: string) => page.request.post(`${origin}/dev/assistant/bounds?${query}`, { headers: { Origin: origin } });
+type Sent = { tools: unknown; messages: unknown };
+const sentTo = async (page: Page) => (await (await page.request.get(`${origin}/dev/fake-llm/fake/requests`)).json()) as Sent[];
+
+test('a long conversation with web research simply goes on: a quiet line, never a limit', async ({ page, context }) => {
+	const api = await signIn(context, origin);
+	await setUp(api, { web: { access: true } });
+	const project = await api.project('Long');
+	// The model counts tokens by the size of each request; a conversation rolls over at 30,000 of them.
+	expect((await bounds(page, 'roll=30000')).status()).toBe(204);
+	await page.request.put(`${origin}/dev/fake-llm/fake/script`, {
+		data: { key: KEY, meter: true, rules: [1, 2, 3, 4, 5, 6].map((n) => ({ when: `QQ-long-${n}:`, reply: research(n) })).reverse() },
+		headers: { Origin: origin }
+	});
+	await page.request.delete(`${origin}/dev/fake-llm/fake/requests`, { headers: { Origin: origin } });
+	await open(page, `/p/${project.key}/board`);
+	const lines = bar(page).locator('[data-line="rolled"]');
+	for (let n = 1; n <= 6; n++) {
+		// A setting of the web tools changes in the middle: the conversation keeps going.
+		if (n === 4) await setUp(api, { web: { access: true, page_tokens: 2000, max_pages: 3 } });
+		await ask(page, `QQ-long-${n}: which one?`);
+		await expect(bar(page).getByText(`Answer ${n}: machine M${n} is the quietest.`)).toBeVisible({ timeout: 20_000 });
+		await idle(page);
+		await expect(bar(page).getByRole('alert')).toHaveCount(0);
+	}
+	// Every answer adds three pages of 8,000 tokens: the record rolled over more than once, quietly.
+	expect(await lines.count()).toBeGreaterThanOrEqual(2);
+	await expect(lines.first()).toContainText('Long conversation: the assistant goes on with your questions');
+	const requests = await sentTo(page);
+	expect(requests).toHaveLength(6);
+	const last = JSON.stringify(requests[5]);
+	// What the model is told after a rollover: the questions, the answers and the pages, not what the pages said.
+	const told = JSON.stringify(requests.find((r, i) => i > 0 && JSON.stringify(r.messages).includes('earlier conversation'))?.messages);
+	expect(told).toContain('person: QQ-long-1: which one?');
+	expect(told).toContain('you: Answer 1: machine M1 is the quietest.');
+	expect(told).toContain('https://shop.example/machine-1-0');
+	expect(told).not.toContain('page-1-0 ');
+	expect(last).toContain('"max_content_tokens":2000');
+	expect(last).toContain('"max_uses":3');
+	// The usage says what the last answer did on the web.
+	await bar(page).getByRole('button', { name: 'Usage of this conversation' }).click();
+	const usage = page.getByRole('dialog', { name: 'Usage of this conversation' });
+	await expect(usage).toContainText('Last answer');
+	await expect(usage).toContainText('1 search, 3 pages read');
+	await expect(usage).toContainText('sets older details aside and simply goes on');
+	await page.keyboard.press('Escape');
+	// It is all still there after a reload.
+	await page.reload();
+	await expect(bar(page).getByText('Answer 6: machine M6 is the quietest.')).toBeVisible();
+	expect(await lines.count()).toBeGreaterThanOrEqual(2);
+	await bounds(page, '');
+	await setUp(api);
+});
+
+test('what goes wrong comes with a button that goes on, never with the advice to start over', async ({ page, context }) => {
+	const api = await signIn(context, origin);
+	await setUp(api);
+	const project = await api.project('Buttons');
+	await open(page, `/p/${project.key}/board`);
+	const alert = bar(page).getByRole('alert').last();
+
+	// The provider refuses a request: send it again.
+	await script(page, [
+		{ when: 'QQ-refused', times: 1, reply: { status: 400, error: 'messages: something this build does not know' } },
+		{ when: 'QQ-refused', reply: { text: 'Now it works.' } }
+	]);
+	await ask(page, 'QQ-refused');
+	await expect(alert).toContainText('The provider refused this request.');
+	await expect(alert.getByRole('button', { name: 'Continue in a new conversation' })).toBeVisible();
+	await expect(alert.getByRole('button', { name: 'Open settings' })).toBeVisible();
+	await alert.getByRole('button', { name: 'Send again' }).click();
+	await expect(bar(page).getByText('Now it works.')).toBeVisible();
+	await idle(page);
+	// An error that was resolved keeps its words and loses its buttons.
+	await expect(bar(page).getByRole('alert').getByRole('button')).toHaveCount(0);
+
+	// The answer hit its length limit: continue.
+	await script(page, [
+		{ when: 'QQ-cut', reply: { text: 'A long answer that stops in the', stop: 'max_tokens' } },
+		{ when: 'Please continue.', reply: { text: 'middle and now ends.' } }
+	]);
+	await ask(page, 'QQ-cut');
+	await expect(alert).toContainText('The answer became too long and was cut off.');
+	await alert.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(bar(page).getByText('middle and now ends.')).toBeVisible();
+	await idle(page);
+
+	// Stopped: continue.
+	await script(page, [
+		{ when: 'QQ-stop', times: 1, reply: { text: 'I begin and', hang: true } },
+		{ when: 'Please continue.', reply: { text: 'I end.' } }
+	]);
+	await ask(page, 'QQ-stop');
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	await expect(bar(page).getByText('Stopped.')).toBeVisible();
+	await bar(page).getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(bar(page).getByText('I end.')).toBeVisible();
+	await idle(page);
+
+	// Refused again and again: the conversation goes on in a new one that knows its texts, with one click.
+	await script(page, [
+		{ when: 'QQ-stuck', times: 2, reply: { status: 400, error: 'no' } },
+		{ when: 'QQ-stuck', reply: { text: 'Here it goes on.' } }
+	]);
+	await page.request.delete(`${origin}/dev/fake-llm/fake/requests`, { headers: { Origin: origin } });
+	await ask(page, 'QQ-stuck');
+	await alert.getByRole('button', { name: 'Continue in a new conversation' }).click();
+	await expect(bar(page).locator('[data-line="carried"]')).toHaveText('Continues “QQ-refused”');
+	await expect(bar(page).getByText('Here it goes on.')).toBeVisible();
+	await idle(page);
+	await expect(bar(page).getByText('Now it works.')).toHaveCount(0);
+	const requests = await sentTo(page);
+	const told = JSON.stringify(requests[requests.length - 1].messages);
+	expect(told).toContain('person: QQ-cut');
+	expect(told).toContain('you: Now it works.');
+	// Nothing anywhere tells anybody to begin anew.
+	await expect(bar(page).getByText(/start a new|begin a new/i)).toHaveCount(0);
+
+	// What only the settings can fix comes with the way there, for an admin.
+	await script(page, [{ when: 'QQ-key', reply: { status: 401, error: 'invalid x-api-key' } }]);
+	await ask(page, 'QQ-key');
+	await expect(alert).toContainText('The provider does not accept the key.');
+	await expect(alert.getByRole('button', { name: 'Open settings' })).toBeVisible();
 });
 
 test('on a phone: a tab of its own that knows where one comes from, a card under the thumb', async ({ browser }) => {
@@ -652,7 +791,7 @@ test('on a phone: a tab of its own that knows where one comes from, a card under
 	await page.goto('/');
 	await expect(screen).toBeVisible();
 	await page.getByLabel('Message to the assistant').fill('QQ-phone');
-	await page.getByRole('button', { name: 'Send' }).tap();
+	await page.getByRole('button', { name: 'Send', exact: true }).tap();
 	const apply = cards(page).getByRole('button', { name: 'Apply' });
 	expect((await apply.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await apply.tap();
@@ -666,7 +805,7 @@ test('on a phone: a tab of its own that knows where one comes from, a card under
 
 	// A card about a service provider leads to the address book, a tab inside a view of the project.
 	await input(page).fill('QQ-plumber');
-	await page.getByRole('button', { name: 'Send' }).tap();
+	await page.getByRole('button', { name: 'Send', exact: true }).tap();
 	const card = cards(page).last();
 	await card.getByRole('button', { name: 'Apply' }).tap();
 	await expect(card).toHaveAttribute('data-state', 'applied');

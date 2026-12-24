@@ -167,6 +167,10 @@ func TestSettingsRefused(t *testing.T) {
 		{"wildcard", ConfigInput{Web: &WebInput{BlockedDomains: &[]string{"*.example.org"}}}, "web.blocked_domains"},
 		{"searches", ConfigInput{Web: &WebInput{MaxSearches: ptr(MaxWebSearches + 1)}}, "web.max_searches"},
 		{"no searches", ConfigInput{Web: &WebInput{MaxSearches: ptr(0)}}, "web.max_searches"},
+		{"pages", ConfigInput{Web: &WebInput{MaxPages: ptr(MaxWebFetches + 1)}}, "web.max_pages"},
+		{"no pages", ConfigInput{Web: &WebInput{MaxPages: ptr(0)}}, "web.max_pages"},
+		{"short page", ConfigInput{Web: &WebInput{PageTokens: ptr(MinPageTokens - 1)}}, "web.page_tokens"},
+		{"long page", ConfigInput{Web: &WebInput{PageTokens: ptr(MaxPageTokens + 1)}}, "web.page_tokens"},
 	} {
 		if err := s.Set(c.in); err == nil || fieldOf(err) != c.field {
 			t.Errorf("%s: %v (field %s), want field %s", c.name, err, fieldOf(err), c.field)
@@ -363,5 +367,39 @@ func TestProbeDoesNotReadOtherServices(t *testing.T) {
 	res := failure(p, &llm.Error{Code: llm.CodeAuth, Status: 401, Msg: "invalid x-api-key " + key})
 	if res.Message != "invalid x-api-key [key]" || res.Status != 401 || res.Model != llm.DefaultModel(llm.KindAnthropic) {
 		t.Errorf("trusted failure: %+v", res)
+	}
+}
+
+// The bounds of web research: searches and pages of one answer, and the length a page is cut at.
+// The defaults are not written to the file, so a later change of a default reaches the instance.
+func TestWebBounds(t *testing.T) {
+	s := OpenSettings(t.TempDir(), Options{})
+	anthropic := ProviderConfig{Kind: llm.KindAnthropic}
+	if s.WebTools(anthropic) != nil {
+		t.Fatal("web tools without web access")
+	}
+	if err := s.Set(ConfigInput{Web: &WebInput{Access: ptr(true)}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.WebTools(anthropic); w == nil || w.MaxUses != DefaultWebSearches || w.MaxFetches != DefaultWebFetches || w.MaxContentTokens != llm.DefaultPageTokens {
+		t.Fatalf("the defaults: %+v", w)
+	}
+	if v := s.View(); v.Web.MaxPages != DefaultWebFetches || v.Web.PageTokens != llm.DefaultPageTokens || v.Limits.WebPages != MaxWebFetches || v.Limits.MaxPageTokens != MaxPageTokens {
+		t.Fatalf("the view: %+v %+v", v.Web, v.Limits)
+	}
+	if err := s.Set(ConfigInput{Web: &WebInput{MaxPages: ptr(3), PageTokens: ptr(20000)}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.WebTools(anthropic); w.MaxUses != DefaultWebSearches || w.MaxFetches != 3 || w.MaxContentTokens != 20000 {
+		t.Fatalf("set: %+v", w)
+	}
+	if c := s.Config(); c.Web.MaxPages != 3 || c.Web.PageTokens != 20000 {
+		t.Fatalf("stored: %+v", c.Web)
+	}
+	if err := s.Set(ConfigInput{Web: &WebInput{MaxPages: ptr(DefaultWebFetches), PageTokens: ptr(llm.DefaultPageTokens)}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.Config(); c.Web.MaxPages != 0 || c.Web.PageTokens != 0 {
+		t.Fatalf("the defaults are stored: %+v", c.Web)
 	}
 }

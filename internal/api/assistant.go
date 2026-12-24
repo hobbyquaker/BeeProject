@@ -123,11 +123,13 @@ func (a *API) listConversations(w http.ResponseWriter, r *http.Request) error {
 func (a *API) createConversation(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Lang string `json:"lang"`
+		// From is a conversation of the same user that the new one continues, with its texts.
+		From string `json:"from"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
 	}
-	c, err := a.assist.Create(r.Context(), currentUser(r).ID, in.Lang)
+	c, err := a.assist.Create(r.Context(), currentUser(r).ID, in.Lang, in.From)
 	if err != nil {
 		return conversationError(err)
 	}

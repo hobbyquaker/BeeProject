@@ -31,14 +31,24 @@ import (
 
 // WebTools switches the provider's web tools on for a session.
 type WebTools struct {
-	// MaxUses bounds the searches of one answer, and separately the pages read (0: 5).
-	MaxUses int
+	// MaxUses bounds the searches of one answer (0: 5); MaxFetches the pages read (0: as many
+	// as searches). The provider counts both over the whole answer, tool rounds included.
+	MaxUses    int
+	MaxFetches int
 	// AllowedDomains or BlockedDomains, not both: "example.org" or "example.org/path".
 	AllowedDomains []string
 	BlockedDomains []string
-	// MaxContentTokens bounds what one fetched page adds to the conversation (0: 20000).
+	// MaxContentTokens bounds what one fetched page adds to the conversation (0:
+	// DefaultPageTokens). The provider cuts a longer page; it stays in the conversation and is
+	// read again with every later request, so this is what a page costs. A search result has no
+	// such option.
 	MaxContentTokens int
 }
+
+// DefaultPageTokens is the bound of one fetched page when none is set: about 6,000 words, more
+// than a product page, a manual's chapter or an article has (the provider's figure for an average
+// page is 2,500 tokens).
+const DefaultPageTokens = 8000
 
 // WebSupported says whether providers of a kind have web tools this layer can use. The address
 // is asked too, for the day one kind has them only at its own.
@@ -82,9 +92,13 @@ func anthropicWebTools(w *WebTools) []anthropic.ToolUnionParam {
 	if uses <= 0 {
 		uses = 5
 	}
+	fetches := int64(w.MaxFetches)
+	if fetches <= 0 {
+		fetches = uses
+	}
 	content := int64(w.MaxContentTokens)
 	if content <= 0 {
-		content = 20000
+		content = DefaultPageTokens
 	}
 	// Called directly, not from the provider's code execution ("dynamic filtering"): every
 	// search and page then is a block of its own that the chat can show as one line.
@@ -92,7 +106,7 @@ func anthropicWebTools(w *WebTools) []anthropic.ToolUnionParam {
 	none := anthropic.NewWebFetchURLSourceNoneParam()
 	search := anthropic.WebSearchTool20260318Param{MaxUses: anthropic.Int(uses), AllowedCallers: direct}
 	fetch := anthropic.WebFetchTool20260318Param{
-		MaxUses: anthropic.Int(uses), AllowedCallers: direct, MaxContentTokens: anthropic.Int(content),
+		MaxUses: anthropic.Int(fetches), AllowedCallers: direct, MaxContentTokens: anthropic.Int(content),
 		Citations: anthropic.CitationsConfigParam{Enabled: anthropic.Bool(true)},
 		// Only addresses a person wrote or a search found may be fetched. What our own tools
 		// answer does not count: a tool that quotes the model's input back (an error message,

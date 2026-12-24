@@ -3,6 +3,7 @@ import type { AssistantEvent, ToolEvent, UsageEvent } from '$lib/api';
 import { ApiError } from '$lib/api/http';
 import { i18n } from '$lib/i18n/index.svelte';
 import {
+	actionsOf,
 	apply,
 	codeText,
 	cost,
@@ -13,6 +14,8 @@ import {
 	settle,
 	tokens,
 	toolLine,
+	turnTokens,
+	turnWeb,
 	type Shown
 } from './logic';
 
@@ -153,5 +156,75 @@ describe('words', () => {
 		expect(cost(u, 'de-DE')).toBe('≈ $0,031');
 		expect(cost({ ...u, cost: undefined }, 'de-DE')).toBe('');
 		expect(fullness(u)).toBe(0.75);
+	});
+});
+
+describe('what one click can do about an error', () => {
+	it('gives every error its action, and never the advice to start over', () => {
+		expect(actionsOf('full', false)).toEqual(['continue']);
+		expect(actionsOf('max_tokens', false)).toEqual(['continue']);
+		expect(actionsOf('stopped', false)).toEqual(['continue']);
+		expect(actionsOf('interrupted', false)).toEqual(['resend']);
+		expect(actionsOf('rate', false)).toEqual(['resend']);
+		expect(actionsOf('request', false)).toEqual(['resend', 'carry']);
+		expect(actionsOf('request', true)).toEqual(['resend', 'carry', 'settings']);
+		expect(actionsOf('busy', false)).toEqual(['stop']);
+	});
+	it('offers the settings to an admin only', () => {
+		for (const code of ['auth', 'model', 'config', 'no-tools']) {
+			expect(actionsOf(code, true)).toEqual(['settings', 'resend']);
+			expect(actionsOf(code, false)).toEqual(['resend']);
+		}
+		for (const code of ['limit', 'not_ready', 'off']) {
+			expect(actionsOf(code, true)).toEqual(['settings']);
+			expect(actionsOf(code, false)).toEqual([]);
+		}
+		expect(actionsOf('refusal', true)).toEqual([]);
+	});
+	it('says nowhere to begin a new conversation', () => {
+		for (const locale of ['de', 'en'] as const) {
+			i18n.set(locale);
+			for (const code of ['full', 'budget', 'request', 'interrupted', 'max_tokens', 'unknown'])
+				expect(codeText(code)).not.toMatch(/Beginne|neues Gespräch|new one|new conversation/i);
+		}
+	});
+});
+
+describe('quiet lines and the usage of an answer', () => {
+	it('shows a rollover and a continuation as lines, and goes on', () => {
+		const shown = apply(EMPTY, [
+			ev({ type: 'state', state: 'carried', text: 'Spüler' }),
+			ev({ type: 'user', text: 'Und der leiseste?' }),
+			ev({ type: 'state', state: 'rolled', code: 'length' }),
+			ev({ type: 'text', text: 'M3.' }),
+			ev({ type: 'state', state: 'done' })
+		]);
+		expect(shown.items.map((i) => (i.kind === 'line' ? i.what : i.kind))).toEqual([
+			'carried',
+			'user',
+			'rolled',
+			'answer'
+		]);
+		expect(shown.state).toBe('');
+	});
+	it('says what an answer did on the web', () => {
+		i18n.set('de');
+		const u = {
+			total: { input: 1, output: 1, cache_read: 0, cache_write: 0 },
+			turn: {
+				input: 41_000,
+				output: 900,
+				cache_read: 20_000,
+				cache_write: 0,
+				web_searches: 2,
+				web_fetches: 1
+			},
+			context: 61_900,
+			budget: 300_000,
+			today: 0
+		} satisfies UsageEvent;
+		expect(turnTokens(u)).toBe(61_900);
+		expect(turnWeb(u)).toBe('2 Suchen, 1 Seite gelesen');
+		expect(turnWeb({ ...u, turn: undefined })).toBe('');
 	});
 });

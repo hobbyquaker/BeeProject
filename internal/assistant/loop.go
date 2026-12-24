@@ -49,9 +49,6 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 	case c.running:
 		c.mu.Unlock()
 		return &Error{CodeBusy, "the assistant is still answering"}
-	case c.st.Full:
-		c.mu.Unlock()
-		return &Error{CodeFull, "this conversation is full; start a new one"}
 	}
 	if cx.Lang == "de" || cx.Lang == "en" {
 		c.lang = cx.Lang
@@ -62,6 +59,7 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 	tctx, cancel := context.WithTimeout(context.Background(), MaxTurn)
 	now := a.o.Now()
 	c.running, c.cancel, c.last = true, cancel, now
+	c.st.Turn, c.st.TurnCost = llm.Usage{}, 0
 	ev := Event{Type: "user", Text: text}
 	if !acc.Wiki {
 		cx.WikiPage = "" // not accepted as context while the wiki may not be read
@@ -136,15 +134,26 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 
 	c.mu.Lock()
 	session, have, transcript, rebuild, oldConn := c.session, c.declared.clone(), c.transcript, c.rebuild, c.conn
+	size := len(transcript)
+	if session != nil {
+		size = session.Size()
+	}
+	over := c.rollsLocked(a.o.Now(), size)
+	// a session from the texts that was never answered (its first request failed): the next
+	// message starts it again, so the earlier texts are told once and not once per try
+	again := session != nil && rebuild
 	if c.provider != info {
 		c.provider, c.providerDirty = info, true
 	}
 	c.mu.Unlock()
 
-	how, why := sessionKept, ""
+	how, why, rolled := sessionKept, "", ""
 	switch {
-	case session == nil && (len(transcript) == 0 || rebuild):
+	case again, session == nil && (len(transcript) == 0 || rebuild):
 		how = sessionFresh
+	case over != "":
+		// the record has grown long: the conversation goes on from its texts (rollover.go)
+		how, why, rolled = sessionFresh, "its record at the provider has grown long ("+over+")", over
 	case have == nil:
 		// a transcript stored before its prefix was kept with it
 		how, why = sessionRedeclare, "it was stored without its system prompt and tools"
@@ -160,13 +169,13 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 	if err != nil {
 		return err
 	}
-	if session != nil {
+	if session != nil && !again {
 		// the conversation as it is in memory: the same, made anew
 		if tr, err := session.Transcript(); err == nil {
 			transcript = tr
 		}
 	}
-	history := len(transcript) > 0
+	history := (len(transcript) > 0 && !again) || rolled != ""
 	var s llm.Session
 	if how == sessionKept {
 		if s, err = prov.Resume(transcript); err != nil {
@@ -205,7 +214,11 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 		c.declared, c.rebuild = want, true
 		if history {
 			c.transcript, c.transDirty, c.st.Declared = nil, true, nil
-			c.emitLocked(Event{Type: "state", State: "fresh", Text: "the assistant goes on from the texts of this conversation, without what it had read: " + why}, a.o.Now())
+			if rolled != "" {
+				c.rolledLocked(rolled, a.o.Now())
+			} else {
+				c.emitLocked(Event{Type: "state", State: "fresh", Text: "the assistant goes on from the texts of this conversation, without what it had read: " + why}, a.o.Now())
+			}
 		}
 	}
 	c.mu.Unlock()
@@ -233,7 +246,8 @@ func (a *Assistant) recover(ctx context.Context, t *turn, refused error) bool {
 		}
 	}
 	c.mu.Unlock()
-	if asked < 2 {
+	long := llm.TooLong(refused)
+	if asked < 2 && !long {
 		return false // a first message: there is nothing of ours to repair
 	}
 	prov, err := a.o.NewProvider(t.cfg)
@@ -267,7 +281,7 @@ func (a *Assistant) recover(ctx context.Context, t *turn, refused error) bool {
 	c.session, c.declared, c.rebuild = s, want, true
 	c.mu.Unlock()
 	s.User(t.out.render(c.earlier()))
-	t.fresh = true
+	t.fresh, t.long = true, long
 	a.o.Log.Warn("assistant: the provider refused the stored conversation; it goes on in a new session, from its texts", "conversation", c.ID, "err", refused)
 	return true
 }
@@ -281,7 +295,7 @@ func (a *Assistant) unrecovered(t *turn) {
 	c.mu.Lock()
 	c.session, c.declared, c.rebuild = t.before.session, t.before.declared, t.before.rebuild
 	c.mu.Unlock()
-	t.before, t.fresh = nil, false
+	t.before, t.fresh, t.long = nil, false, false
 }
 
 // snapshot keeps the session's transcript for the next write: only between steps, when every
@@ -361,13 +375,6 @@ func (a *Assistant) run(ctx context.Context, t *turn) {
 			a.emit(c, Event{Type: "error", Code: CodeLimit, Text: "the daily limit of tokens is reached"})
 			return
 		}
-		if c.session.Size() > MaxTranscript || c.contextTokens() > MaxContextTokens {
-			c.mu.Lock()
-			c.st.Full = true
-			c.mu.Unlock()
-			a.emit(c, Event{Type: "error", Code: CodeFull, Text: "this conversation is full; start a new one"})
-			return
-		}
 		a.emit(c, Event{Type: "state", State: "thinking"})
 		var text textBuffer
 		step, err := c.session.Step(ctx, func(d llm.Delta) {
@@ -407,7 +414,7 @@ func (a *Assistant) run(ctx context.Context, t *turn) {
 				code, err = llm.CodeTimeout, errors.New("the turn took longer than allowed")
 			}
 			var le *llm.Error
-			if !answered && code == llm.CodeRequest && !(errors.As(err, &le) && le.Streamed) && a.recover(ctx, t, err) {
+			if (!answered || llm.TooLong(err)) && code == llm.CodeRequest && !(errors.As(err, &le) && le.Streamed) && a.recover(ctx, t, err) {
 				round--
 				continue
 			}
@@ -419,7 +426,11 @@ func (a *Assistant) run(ctx context.Context, t *turn) {
 		answered = true
 		if t.before != nil {
 			// the recovery held: the next snapshot stores it in place of what it replaced
-			if t.fresh {
+			if t.fresh && t.long {
+				c.mu.Lock()
+				c.rolledLocked(RolledModel, a.o.Now())
+				c.mu.Unlock()
+			} else if t.fresh {
 				a.emit(c, Event{Type: "state", State: "fresh", Text: "the provider did not take the stored conversation: the assistant goes on from its texts, without what it had read"})
 			}
 			t.before = nil
@@ -456,7 +467,14 @@ func (a *Assistant) run(ctx context.Context, t *turn) {
 			a.emit(c, Event{Type: "error", Code: CodeMaxTokens, Text: "the answer was cut off at its length limit"})
 			return
 		case llm.StopTools:
-			results := a.runTools(ctx, t, step.Calls, round >= MaxRounds)
+			refuse := ""
+			switch {
+			case round >= MaxRounds:
+				refuse = fmt.Sprintf("the limit of %d rounds of tool calls in one turn is reached: answer now with what you have, and say what is still open", MaxRounds)
+			case c.session.Size() > MaxTranscript || c.contextTokens() > hardAt(t.cfg.Kind, t.cfg.Model):
+				refuse = "this turn has read as much as one turn can hold: answer now with what you have, and say what is still open"
+			}
+			results := a.runTools(ctx, t, step.Calls, refuse)
 			// the results go in also when the turn was stopped meanwhile (see above)
 			c.session.Results(results)
 			a.snapshot(c)
@@ -521,19 +539,24 @@ func (a *Assistant) account(c *Conversation, u llm.Usage) {
 	c.st.Usage = c.st.Usage.Add(u)
 	c.st.Searches += u.WebSearches
 	c.st.Context = u.Input + u.CacheRead + u.CacheWrite + u.Output
+	c.st.Turn = c.st.Turn.Add(u)
+	c.st.Turn.Cost = nil
+	c.st.Asked = a.o.Now()
 	if cost != nil {
+		c.st.TurnCost += *cost
 		c.st.Cost += *cost
 		c.st.CostKnown = true
 		c.st.Approx = c.st.Approx || approx
 	}
-	ev := usageOf(&c.st, u, today, acc.DailyLimit)
+	ev := usageOf(&c.st, u, today, acc.DailyLimit, kind, model)
 	c.emitLocked(Event{Type: "usage", Usage: &ev}, a.o.Now())
 	c.mu.Unlock()
 }
 
-// runTools runs a round's calls concurrently; last: the round limit is reached, every call is
-// answered with "answer now". Every call gets a result, also after a stop.
-func (a *Assistant) runTools(ctx context.Context, t *turn, calls []llm.ToolCall, last bool) []llm.ToolResult {
+// runTools runs a round's calls concurrently; refuse, when set, is what every call is answered
+// with instead (the round limit or the turn's size is reached: "answer now"). Every call gets a
+// result, also after a stop.
+func (a *Assistant) runTools(ctx context.Context, t *turn, calls []llm.ToolCall, refuse string) []llm.ToolResult {
 	results := make([]llm.ToolResult, len(calls))
 	var wg sync.WaitGroup
 	// reads run side by side; a round that proposes or changes the memory runs in its order,
@@ -551,10 +574,9 @@ func (a *Assistant) runTools(ctx context.Context, t *turn, calls []llm.ToolCall,
 		}
 		start := ev
 		a.emit(t.c, Event{Type: "tool", Tool: &start})
-		refused := ""
+		refused := refuse
 		switch {
-		case last:
-			refused = fmt.Sprintf("the limit of %d rounds of tool calls in one turn is reached: answer now with what you have, and say what is still open", MaxRounds)
+		case refused != "":
 		case ctx.Err() != nil:
 			refused = "not run: the person stopped the turn"
 		}
@@ -657,4 +679,12 @@ func shortURL(raw string) string {
 		return oneLine(raw, 80)
 	}
 	return oneLine(u.Host+u.Path, 80)
+}
+
+// rolledLocked notes that the conversation goes on in a new session from its texts because its
+// record had grown long, and says so on the page. (c.mu held)
+func (c *Conversation) rolledLocked(why string, now time.Time) {
+	c.st.Full, c.st.Context = false, 0
+	c.st.Rolled++
+	c.emitLocked(Event{Type: "state", State: "rolled", Code: why, Text: "the conversation goes on from its texts: what it had read and looked up so far was set aside"}, now)
 }

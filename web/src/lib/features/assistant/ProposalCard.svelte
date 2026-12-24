@@ -22,6 +22,7 @@
 	import { projects } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { assistant } from './assistant.svelte';
+	import { session } from '$lib/stores/session.svelte';
 	import { chat } from './chat.svelte';
 	import { host } from './logic';
 	import { t } from './messages';
@@ -258,14 +259,21 @@
 					{t('common.undo')}
 				</Button>
 			{:else}
-				<Button
-					variant="primary"
-					loading={busy}
-					disabled={!open || off || chat.acting !== null}
-					onclick={() => void chat.act(proposal, 'apply')}
-				>
-					{t('card.apply')}
-				</Button>
+				{#if off && session.user?.admin}
+					<!-- Only an admin can make it possible again: the way there, in one click. -->
+					<Button variant="secondary" href="/settings#assistant-admin">
+						{t('action.settings')}
+					</Button>
+				{:else}
+					<Button
+						variant="primary"
+						loading={busy}
+						disabled={!open || off || chat.acting !== null}
+						onclick={() => void chat.act(proposal, 'apply')}
+					>
+						{failed && open ? t('card.again') : t('card.apply')}
+					</Button>
+				{/if}
 				<Button
 					variant="ghost"
 					disabled={!open || chat.acting !== null}

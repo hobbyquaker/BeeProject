@@ -18,6 +18,8 @@
 package fakellm
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,6 +36,13 @@ type Script struct {
 	Rules []Rule `json:"rules"`
 	// Models are the models listed (default: one Claude and one other).
 	Models []Model `json:"models,omitempty"`
+	// Meter makes the usage of every answer follow the request, as a provider's does: a token
+	// for every four bytes, read from the cache as far as an earlier request sent the same bytes
+	// and written for the rest. A reply's own Usage still wins.
+	Meter bool `json:"meter,omitempty"`
+	// Window, when set, is the model's context window in tokens (counted like Meter): a longer
+	// request is refused in Anthropic's words, "prompt is too long".
+	Window int `json:"window,omitempty"`
 }
 
 // Model is a listed model.
@@ -130,6 +139,8 @@ type Server struct {
 	requests []json.RawMessage
 	sigs     map[string]bool
 	n        int
+	// sent are the bodies of the newest requests, for Meter's cache
+	sent [][]byte
 }
 
 // New makes a server with a script.
@@ -269,6 +280,19 @@ func (s *Server) models(w http.ResponseWriter, anthropic bool) {
 		data = append(data, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+}
+
+// sealed makes an encrypted_content the server knows again without remembering it: it holds a
+// digest of itself, so a conversation survives a restart of the server the fake is mounted in,
+// and anything else in its place - or a changed one - is still refused.
+func sealed(id string) string {
+	sum := sha256.Sum256([]byte("fakellm web result " + id))
+	return id + "-" + hex.EncodeToString(sum[:6])
+}
+
+func isSealed(enc string) bool {
+	i := strings.LastIndex(enc, "-")
+	return i > 0 && sealed(enc[:i]) == enc
 }
 
 // webDeclared says which of Anthropic's web tools a request declares.
@@ -483,7 +507,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, anthropic bool
 	if anthropic {
 		s.mu.Lock()
 		for _, enc := range encrypted(body) {
-			if !s.sigs[enc] {
+			if !s.sigs[enc] && !isSealed(enc) {
 				s.mu.Unlock()
 				writeJSON(w, http.StatusBadRequest, map[string]any{"type": "error", "error": map[string]any{"type": "invalid_request_error", "message": "web search result: encrypted_content is missing or was modified"}})
 				return
@@ -491,15 +515,48 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, anthropic bool
 		}
 		s.mu.Unlock()
 	}
+	s.mu.Lock()
+	meter, window := s.script.Meter, s.script.Window
+	s.mu.Unlock()
+	if window > 0 && len(body)/4 > window {
+		msg := fmt.Sprintf("prompt is too long: %d tokens > %d maximum", len(body)/4, window)
+		if anthropic {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"type": "error", "error": map[string]any{"type": "invalid_request_error", "message": msg}})
+		} else {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "This model's maximum context length is exceeded: " + msg, "code": 400}})
+		}
+		return
+	}
 	rep := s.pick(text)
 	search, fetch := webDeclared(body)
+	lim := webLimits(body)
 	var web []Web
+	searched, fetched := lim.searched, lim.fetched
 	for _, wb := range rep.Web {
-		if (wb.Fetch != "" && fetch && anthropic) || (wb.Fetch == "" && search && anthropic) {
+		switch {
+		case wb.Fetch != "" && fetch && anthropic:
+			// like the real tool: a page is cut at max_content_tokens, and a call beyond max_uses
+			// in one turn fails
+			fetched++
+			if lim.fetches > 0 && fetched > lim.fetches {
+				wb.Error = "max_uses_exceeded"
+			}
+			if lim.content > 0 && len(wb.Text) > lim.content*4 {
+				wb.Text = wb.Text[:lim.content*4]
+			}
+			web = append(web, wb)
+		case wb.Fetch == "" && search && anthropic:
+			searched++
+			if lim.searches > 0 && searched > lim.searches {
+				wb.Error = "max_uses_exceeded"
+			}
 			web = append(web, wb)
 		}
 	}
 	rep.Web = web
+	if meter && rep.Usage == nil && rep.Status == 0 {
+		rep.Usage = s.metered(body, rep)
+	}
 	if rep.Status != 0 {
 		if rep.RetryAfter != "" {
 			w.Header().Set("Retry-After", rep.RetryAfter)
@@ -524,6 +581,92 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, anthropic bool
 	} else {
 		openAIStream(st, rep, n, bind.mint(n))
 	}
+}
+
+// limits are the web tools' bounds a request declares, and how often the turn it continues has
+// used each tool already.
+type limits struct {
+	searches, fetches, content int
+	searched, fetched          int
+}
+
+func webLimits(body []byte) limits {
+	var req struct {
+		Tools []struct {
+			Type    string `json:"type"`
+			MaxUses int    `json:"max_uses"`
+			Content int    `json:"max_content_tokens"`
+		} `json:"tools"`
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	_ = json.Unmarshal(body, &req)
+	var l limits
+	for _, t := range req.Tools {
+		switch {
+		case strings.HasPrefix(t.Type, "web_search_"):
+			l.searches = t.MaxUses
+		case strings.HasPrefix(t.Type, "web_fetch_"):
+			l.fetches, l.content = t.MaxUses, t.Content
+		}
+	}
+	// a turn spans the requests since the person's last message: one whose last message holds
+	// only tool results continues it
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		m := req.Messages[i]
+		var blocks []block
+		if json.Unmarshal(m.Content, &blocks) != nil {
+			break
+		}
+		if m.Role == "user" {
+			person := false
+			for _, b := range blocks {
+				person = person || b.Type != "tool_result"
+			}
+			if person {
+				break
+			}
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type == "server_tool_use" && b.Name == "web_search" {
+				l.searched++
+			}
+			if b.Type == "server_tool_use" && b.Name == "web_fetch" {
+				l.fetched++
+			}
+		}
+	}
+	return l
+}
+
+// metered answers the usage of a request as a provider would count it (Script.Meter).
+func (s *Server) metered(body []byte, rep Reply) *Usage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cached := 0
+	for _, old := range s.sent {
+		n := 0
+		for n < len(old) && n < len(body) && old[n] == body[n] {
+			n++
+		}
+		cached = max(cached, n)
+	}
+	if cached < 4096 {
+		cached = 0 // a provider caches nothing that short
+	}
+	s.sent = append(s.sent, body)
+	if len(s.sent) > 12 {
+		s.sent = s.sent[len(s.sent)-12:]
+	}
+	// what the web tools return within the answer is read by the model in the same request
+	in := 3
+	for _, wb := range rep.Web {
+		in += (len(wb.Text) + 400*len(wb.Results)) / 4
+	}
+	return &Usage{Input: in, Output: 40 + len(rep.Text)/4, CacheRead: cached / 4, CacheWrite: (len(body) - cached) / 4}
 }
 
 type streamer struct {
@@ -622,10 +765,7 @@ func (s *Server) anthropicStream(st *streamer, rep Reply, n int, sig string) {
 			searches++
 			results := []any{}
 			for j, r := range wb.Results {
-				enc := fmt.Sprintf("enc-%d-%d-%d", n, i, j)
-				s.mu.Lock()
-				s.sigs[enc] = true
-				s.mu.Unlock()
+				enc := sealed(fmt.Sprintf("enc-%d-%d-%d", n, i, j))
 				results = append(results, map[string]any{"type": "web_search_result", "url": r.URL, "title": r.Title, "encrypted_content": enc, "page_age": "December 1, 2026"})
 				cites = append(cites, map[string]any{"type": "web_search_result_location", "url": r.URL, "title": r.Title, "encrypted_index": enc, "cited_text": "…"})
 			}

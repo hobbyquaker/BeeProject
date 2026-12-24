@@ -729,7 +729,8 @@ while the server was down is sent late, up to 12 hours.
 {"providers": [AssistantProvider], "default": "p1",           // the id of the provider new conversations use
  "daily_limit": 500000, "write_access": "ask", "wiki_access": true, "shared_notes": true,
  "shared_instructions": "…",                                  // at most 2,000 characters
- "web": {"access": false, "allowed_domains": [], "blocked_domains": [], "max_searches": 5},
+ "web": {"access": false, "allowed_domains": [], "blocked_domains": [], "max_searches": 5,
+         "max_pages": 5, "page_tokens": 8000},              // pages read for one answer; tokens a page is cut at
  "ready": true, "usage": AssistantUsage,
  // for the form:
  "kinds": [{"kind": "anthropic", "base_url": "https://api.anthropic.com", "model": "claude-opus-5-6",   // the kind's address and default model
@@ -760,7 +761,7 @@ while the server was down is sent late, up to 12 hours.
 - `GET /assistant/config` → `AssistantConfig` (admins; everybody else 403 `forbidden`, as for the three below).
 - `PUT /assistant/config` → `AssistantConfig`. Body: `{providers: [{id?, label?, kind, base_url?, model?, effort?, key?}],
   default?, daily_limit?, write_access?, wiki_access?, shared_notes?, shared_instructions?, web?: {access?,
-  allowed_domains?, blocked_domains?, max_searches?}}`. **`providers` is the whole list**: one that is not named is
+  allowed_domains?, blocked_domains?, max_searches?, max_pages?, page_tokens?}}`. **`providers` is the whole list**: one that is not named is
   removed (at most 8); a provider without `id` is new and gets one (`p1`, `p2` …); `default` empty means the first.
   **Every other field keeps its value when absent.** `key`: absent keeps the stored key, `""` removes it, a text
   replaces it. A stored key stays with its address: changing `kind` or `base_url` of a provider that has a key
@@ -768,7 +769,8 @@ while the server was down is sent late, up to 12 hours.
   server of their own). Refused values are 422 `validation` with `fields` named like the body: `providers` (too
   many, a bad or double id), `providers.<i>.kind|base_url|model|label|effort|key`, `default`, `daily_limit`,
   `write_access`, `shared_instructions`, `web.allowed_domains`, `web.blocked_domains` (also: both lists given),
-  `web.max_searches` (1 to 20). Domains are `example.org` or `example.org/path`, without scheme, port or wildcard.
+  `web.max_searches` (1 to 20), `web.max_pages` (1 to 20), `web.page_tokens` (1,000 to 50,000; `limits` has the
+  bounds). Domains are `example.org` or `example.org/path`, without scheme, port or wildcard.
 - `POST /assistant/test` `{provider: {id?, kind, base_url?, model?, effort?, key?}}` → `AssistantProbe`: one tiny
   request to the provider as the form has it, saved or not (with the stored key of `id` under the rule above).
   `POST /assistant/models` (same body) → `AssistantProbe` with `models` (at most 500). **A provider's failure is an
@@ -794,21 +796,30 @@ while the server was down is sent late, up to 12 hours.
 - **Web research** (`web`) uses the provider's own tools, never a client of BeeProject's. It exists for kind
   `anthropic` (server-side `web_search` and `web_fetch`); for the other kinds `kinds[].web` and `providers[].web`
   are false and the UI says that web research is not available with that provider. `max_searches` bounds the
-  searches of one answer, and the same number the pages read. A search is billed by the provider on top of tokens
-  (`usage.web_searches`).
+  searches of one answer and `max_pages` the pages read for it (the provider counts both over the whole answer);
+  `page_tokens` is the length a page is cut at (`max_content_tokens` of the provider's tool). What is read of a page
+  stays in the conversation and is sent again with every later request, so this is what a page costs. A conversation
+  that began under other values gets the new ones with its next message. A search is billed by the provider on top
+  of tokens (`usage.web_searches`).
 - **Cost** is exact where the provider reports it (OpenRouter), computed from the list prices of `prices_date` for
   Anthropic's models (shown as "about"), and unknown otherwise (`null`).
 - **The fake provider** (tests): with `BEE_DEV_AUTH=true` and `BEE_DEV_FAKE_LLM=true` the server mounts a scripted
   model at `/dev/fake-llm/`. A provider of kind `anthropic` with `base_url` `<BEE_BASE_URL>/dev/fake-llm/anthropic`
   (or any other kind with `…/dev/fake-llm/openai/v1`) then answers from a script: `PUT /dev/fake-llm/fake/script`
   `{key?, rules: [{when, times?, reply: {text?, calls?: [{name, input}], web?: [{search, results: [{url, title}]} |
-  {fetch, title, text} | {…, error}], cite?, thinking?, stop?, status?, error?, delay_ms?, hang?, usage?}}], models?}`;
+  {fetch, title, text} | {…, error}], cite?, thinking?, stop?, status?, error?, delay_ms?, hang?, usage?}}], models?, meter?, window?}`;
   a rule answers when `when` occurs in the newest user message (for tool results: a line `result:<tool> <content>`).
   `GET /dev/fake-llm/fake/requests` shows the requests the server sent. No test reaches a real provider.
   Like Anthropic, the fake binds a `thinking` block to the system prompt, the tools and the messages it was produced
   under and refuses a request that sends it back under others (400, in Anthropic's words), and it refuses a tool call
   without its result in the next turn. `POST /dev/assistant/new-build?mark=<text>` plays a deploy: conversations
   begun from then on get another system prompt and other tool descriptions, and no conversation is left in memory.
+  With `meter: true` the fake reports usage as a provider does (a token for every four bytes of the request, read
+  from the cache as far as an earlier request sent the same bytes); `window` is its model's context in such tokens,
+  and a longer request is refused with "prompt is too long". It cuts a fetched page at the declared
+  `max_content_tokens` and fails a web call beyond `max_uses` in one turn. `POST /dev/assistant/bounds?roll=&cold=
+  &hard=&life=` sets the contexts (tokens) from which a conversation rolls over and the cache's lifetime
+  (milliseconds) for a test; without a parameter the real value is back.
 
 **Conversations.** Everything below belongs to the signed-in user: a conversation, its events and
 proposals, the personal notes and instructions of another user are `404 not_found`, exactly like something that does
@@ -820,7 +831,6 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 {"id": "5f0c…", "title": "Was steht diese Woche an?",       // the start of the first message until renamed
  "provider": {"id": "p1", "label": "Claude", "kind": "anthropic", "model": "claude-opus-5-6"},
  "created": "…", "last": "…", "running": false,            // running: a turn is under way
- "full": false,                                             // true: it reached its budget, start a new one
  "seq": 42,                                                 // the number of its last event
  "web": false, "searches": 0,                               // it used the web (then every change asks, see below); searches the provider ran
  "usage": Usage}
@@ -829,19 +839,27 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 // Usage – of one answer and the conversation
 {"step": {"input": 1200, "output": 300, "cache_read": 9000, "cache_write": 0, "web_searches": 0, "web_fetches": 0},
  "total": {…same…}, "cost": 0.12, "approx": true,           // US dollars so far; absent when unknown; approx: from the price table
- "context": 10500, "budget": 150000,                         // tokens the last request carried, and the full mark of the meter
+ "turn": {…same…}, "turn_cost": 0.03,                        // the answer under way or given last: every request since the
+                                                             // person's message, with its searches and pages; cost as above
+ "context": 10500, "budget": 300000,                         // tokens the last request carried, and the context from which the
+                                                             // next message sets older details aside (state "rolled"); no end
  "today": 48211, "limit": 500000,                            // the instance's tokens today and the daily limit (absent: none)
  "searches": 2}
 
 // Event – one step of a conversation. `seq` counts from 1 per conversation and never repeats.
 {"seq": 7, "type": "…", "time": "…", …}
 //  user      {"text": "…", "context": Context?}             the person's message; context as sent, the draft's text left out
-//  state     {"state": "thinking" | "calling" | "done" | "stopped" | "idle" | "fresh", "text"?}
+//  state     {"state": "thinking" | "calling" | "done" | "stopped" | "idle" | "fresh" | "rolled" | "carried", "text"?, "code"?}
 //            thinking: a request to the model starts. calling: it writes a tool call (text: the tool's name).
 //            done: the answer is complete. stopped: the person stopped it. idle: the turn is over (always the last event
 //            of a turn, after done, stopped or an error). fresh: the conversation goes on in a new session
 //            that knows its texts only, because the provider's format changed, a setting took a tool away, or the
 //            provider refused the stored conversation (text says which, English). Nothing for the person to do.
+//            rolled: the same because the conversation's record at the provider had grown long; code says why:
+//            "length" (the context reached `budget`), "cold" (it reached a third of that and the provider's cache
+//            had run out, so sending it again would cost almost the full price), "model" (the provider refused it as
+//            too long for the model). Show one quiet line: older details were set aside, it goes on.
+//            carried: the first event of a conversation that continues another one; text is that one's title.
 //  text      {"text": "…"}                                  a piece of the answer (markdown); join the pieces between two user events
 //  tool      {"tool": {"id", "name", "label": {"de": "Liest Aufgaben", "en": "Reads tasks"}, "desc": "BAD", "done": false}}
 //            one line per tool step: label in words, desc what this call asks for. It comes twice: when the call starts
@@ -857,8 +875,14 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 //  sources   {"sources": [{"url": "https://…", "title": "…"}]}   the web pages the answer before it rests on: show as links
 //  error     {"code": "…", "text": "…"}                      the turn failed; text is English detail, have words for the codes:
 //            the provider's (config, network, auth, rate, model, request, provider, clock, timeout, empty, redirect,
-//            no-tools, refusal) and limit (daily limit), full, max_tokens (the answer was cut off),
-//            interrupted (the server restarted while it answered: the person sends the message again or goes on)
+//            no-tools, refusal) and limit (daily limit), max_tokens (the answer was cut off),
+//            interrupted (the server restarted while it answered: the person sends the message again or goes on).
+//            full is no longer given out (a conversation has no end); events stored by older versions carry it,
+//            and such a conversation goes on with its next message.
+//            Next to the words belongs the one click that resolves it: send "please continue" (max_tokens, stopped,
+//            full), send the last message again (rate, network, timeout, provider, empty, interrupted, request),
+//            continue in a new conversation (request: `POST /assistant/conversations {from}`), open the settings
+//            (an admin: auth, model, config, no-tools, limit, not_ready, off). Never "start a new conversation".
 //            request: the provider refused the request (HTTP 400) although the server already tried the stored
 //            conversation without the model's reasoning and from its texts; never a reason to start a new
 //            conversation: say "send it again", and that an admin can test the connection.
@@ -910,12 +934,17 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 
 - `GET /assistant/conversations` → `{"conversations": [Conversation], "ready": bool}`, the one used last first. A user keeps
   50; a new one drops the one used longest ago.
-- `POST /assistant/conversations` `{lang?}` → `Conversation` (201) with the default provider. `409 not_ready` without one.
+- `POST /assistant/conversations` `{lang?, from?}` → `Conversation` (201) with the default provider. `409 not_ready`
+  without one. `from`: the id of a conversation of the caller that the new one continues: it is told that one's
+  questions, answers and the web pages they rested on as texts with its first message, has its title, counts as one
+  that used the web when that one did, and begins with a `state: carried` event. Cards and usage do not come along.
+  `404 not_found` for somebody else's, `409 busy` while that one answers.
 - `GET /assistant/conversations/{id}` → `Conversation` with `proposals` and `pending_notes`;
   `PATCH …` `{title}` (1 to 120 characters) → `Conversation`; `DELETE …` → 204 (stops its turn; events and proposals go).
 - `POST /assistant/conversations/{id}/messages` `{text, context?: Context}` → `202` with the `Conversation`. The turn runs
   in the server and goes on when the page is closed. `text` has 1 to 8,000 characters (`422 invalid`); `409 busy` while a
-  turn runs, `409 full`, `409 not_ready`, `429 limit` (the daily limit).
+  turn runs, `409 not_ready`, `429 limit` (the daily limit). A conversation is never too long for a message: when
+  its record at the provider has grown long, the turn goes on from the conversation's texts (`state: rolled`).
 - `POST /assistant/conversations/{id}/cancel` → `Conversation`. Stops the turn, at the provider too.
 - `GET /assistant/conversations/{id}/events?after=<seq>` → the events after `seq`.
   - With `Accept: text/event-stream`: a stream of `id: <seq>` / `data: <Event>` messages while the turn runs, ended by
@@ -980,7 +1009,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
   shared_instructions`, "" for none): every signed-in user may read them, as they shape the answers everybody gets; only
   admins change them, in the config. `PUT …` `{instructions?, notes?}` → the same (`shared` in a body is ignored).
 - `GET /assistant/prompt?lang=de` → `text/plain`: the system prompt a new conversation of the caller would get.
-- Error codes of this part, in the usual envelope: `not_found` (404), `busy`, `not_ready`, `full`, `state`, `off` (409),
+- Error codes of this part, in the usual envelope: `not_found` (404), `busy`, `not_ready`, `state`, `off` (409),
   `limit` (429), `invalid` (422), `apply_failed` (422, with `proposal`).
 
 ### Live updates (SSE)

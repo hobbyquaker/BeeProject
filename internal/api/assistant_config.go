@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/hobbyquaker/BeeProject/internal/assistant"
 	"github.com/hobbyquaker/BeeProject/internal/fakellm"
@@ -52,6 +54,25 @@ func (a *API) mountFakeLLM(root *http.ServeMux) {
 			a.assist.SetBuildMark(mark)
 			a.assist.Forget()
 		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// the bounds from which a conversation rolls over, so a test need not send a million tokens:
+	// roll, cold and hard in tokens, life (of the provider's cache) in milliseconds; a bound that
+	// is not named gets its real value back
+	real := [3]int{assistant.RollContext, assistant.ColdContext, assistant.HardContext}
+	life := assistant.CacheLife
+	root.HandleFunc("POST /dev/assistant/bounds", func(w http.ResponseWriter, r *http.Request) {
+		num := func(name string, def int) int {
+			if n, err := strconv.Atoi(r.URL.Query().Get(name)); err == nil && n > 0 {
+				return n
+			}
+			return def
+		}
+		if a.assist != nil {
+			a.assist.Forget() // no turn reads the bounds while they change
+		}
+		assistant.RollContext, assistant.ColdContext, assistant.HardContext = num("roll", real[0]), num("cold", real[1]), num("hard", real[2])
+		assistant.CacheLife = time.Duration(num("life", int(life/time.Millisecond))) * time.Millisecond
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

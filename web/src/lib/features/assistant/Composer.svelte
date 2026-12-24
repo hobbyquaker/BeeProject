@@ -4,13 +4,25 @@
 	 * assistant starts to work; Stop stands exactly where Send was.
 	 */
 	import { ArrowUp, Eye, Square } from '@lucide/svelte';
-	import { IconButton, Popover, Spinner, Textarea } from '$lib/components/ui';
+	import { Button, IconButton, Popover, Spinner, Textarea } from '$lib/components/ui';
+	import { session } from '$lib/stores/session.svelte';
 	import { i18n } from '$lib/i18n/index.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { assistant } from './assistant.svelte';
 	import { chat } from './chat.svelte';
 	import { seen } from './context';
-	import { codeText, cost, fullness, tokens, totalTokens } from './logic';
+	import {
+		actionLabel,
+		actionsOf,
+		cost,
+		fullness,
+		money as dollars,
+		tokens,
+		totalTokens,
+		turnTokens,
+		turnWeb,
+		type Action
+	} from './logic';
 	import { t } from './messages';
 
 	const MAX = 8000;
@@ -30,15 +42,20 @@
 	});
 	const usage = $derived(chat.shown.usage);
 	const full = $derived(fullness(usage));
-	const ended = $derived(chat.current?.full ?? false);
 	const tooLong = $derived(chat.text.length > MAX);
-	const canSend = $derived(chat.text.trim() !== '' && !tooLong && !ended);
+	const canSend = $derived(chat.text.trim() !== '' && !tooLong);
 	const money = $derived(cost(usage, i18n.tag));
 	const today = $derived(usage?.today ?? assistant.status?.usage.tokens ?? 0);
 	const limit = $derived(usage?.limit ?? assistant.status?.usage.limit ?? 0);
 
-	const line = $derived.by((): { text: string; bad?: boolean; busy?: boolean } => {
-		if (chat.error) return { text: chat.error, bad: true };
+	const line = $derived.by((): { text: string; bad?: boolean; busy?: boolean; action?: Action } => {
+		if (chat.error)
+			return {
+				text: chat.error,
+				bad: true,
+				// One click that resolves it, where there is one.
+				action: actionsOf(chat.errorCode, session.user?.admin ?? false)[0]
+			};
 		if (tooLong) return { text: t('input.tooLong'), bad: true };
 		if (chat.lost) return { text: t('state.connecting') };
 		if (chat.running)
@@ -46,7 +63,6 @@
 				text: t(chat.shown.state === 'writing' ? 'state.writing' : 'state.working'),
 				busy: true
 			};
-		if (ended) return { text: codeText('full') ?? '' };
 		return { text: t('empty.wrong') };
 	});
 
@@ -76,6 +92,16 @@
 	>
 		{#if line.busy}<Spinner size={12} label={null} />{/if}
 		<span class="truncate">{line.text}</span>
+		{#if line.action}
+			<Button
+				size="sm"
+				variant="ghost"
+				class="-my-1 ml-auto h-6 shrink-0 px-2 text-xs"
+				onclick={() => line.action && void chat.resolve(line.action)}
+			>
+				{actionLabel(line.action)}
+			</Button>
+		{/if}
 	</p>
 	<div class="relative">
 		<Textarea
@@ -123,7 +149,7 @@
 			{/if}
 		</span>
 		{#if usage}
-			<Popover align="end" side="top" label={t('foot.details')} class="w-72 p-3.5">
+			<Popover align="end" side="top" label={t('foot.details')} class="w-80 p-3.5">
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -134,7 +160,7 @@
 						<span>{money || t('foot.tokens', { n: tokens(totalTokens(usage), i18n.tag) })}</span>
 						<span class="h-1 w-8 overflow-hidden rounded-full bg-line-strong" aria-hidden="true">
 							<span
-								class="block h-full rounded-full {full > 0.8 ? 'bg-warning' : 'bg-accent'}"
+								class="block h-full rounded-full bg-accent"
 								style:width="{Math.max(6, full * 100)}%"
 							></span>
 						</span>
@@ -147,6 +173,24 @@
 					</dd>
 					<dt class="text-muted">{t('foot.cost')}</dt>
 					<dd class="text-right tabular">{money || t('foot.costUnknown')}</dd>
+					{#if turnTokens(usage)}
+						{const detail = $derived(
+							[dollars(usage.turn_cost, usage.approx ?? false, i18n.tag), turnWeb(usage)]
+								.filter(Boolean)
+								.join(' · ')
+						)}
+						<dt class="text-muted">{t('foot.turn')}</dt>
+						<dd class="text-right tabular" data-usage="turn">
+							{t('foot.tokens', { n: tokens(turnTokens(usage), i18n.tag) })}
+						</dd>
+						{#if detail}
+							<dd class="col-span-2 -mt-1 text-right text-xs text-subtle tabular">{detail}</dd>
+						{/if}
+					{/if}
+					<dt class="text-muted">{t('foot.context')}</dt>
+					<dd class="text-right tabular">
+						{t('foot.tokens', { n: tokens(usage.context, i18n.tag) })}
+					</dd>
 					<dt class="text-muted">{t('foot.today')}</dt>
 					<dd class="text-right tabular">
 						{limit
@@ -159,7 +203,8 @@
 					</dd>
 				</dl>
 				<p class="mt-3 text-xs text-pretty text-subtle">
-					{t('foot.meter', { percent: Math.round(full * 100) })}. {t('foot.tokensHint')}
+					{t('foot.long')}
+					{t('foot.tokensHint')}
 					{usage.approx ? t('foot.approx') : ''}
 				</p>
 			</Popover>

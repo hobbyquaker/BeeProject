@@ -25,6 +25,8 @@ export type Item =
 	/** `at`: the event its Undo takes back (a suggestion becomes a note later). */
 	| { kind: 'note'; seq: number; at: number; event: NoteEvent; undone?: boolean }
 	| { kind: 'sources'; seq: number; sources: Source[] }
+	/** A quiet line: older details were set aside, or the conversation continues another one. */
+	| { kind: 'line'; seq: number; what: 'rolled' | 'carried'; text: string }
 	| { kind: 'error'; seq: number; code: string };
 
 export interface Shown {
@@ -110,7 +112,9 @@ export function apply(shown: Shown, events: readonly AssistantEvent[]): Shown {
 				items.push({ kind: 'error', seq, code: e.code ?? 'unknown' });
 				break;
 			case 'state':
-				if (e.state === 'done' || e.state === 'idle' || e.state === 'error') state = '';
+				if (e.state === 'rolled' || e.state === 'carried')
+					items.push({ kind: 'line', seq, what: e.state, text: e.text ?? '' });
+				else if (e.state === 'done' || e.state === 'idle' || e.state === 'error') state = '';
 				else if (e.state === 'stopped') {
 					state = '';
 					if (last?.kind !== 'error') items.push({ kind: 'error', seq, code: 'stopped' });
@@ -184,6 +188,58 @@ export function codeText(code: string): string | null {
 	return known ? t(`error.${known}`) : null;
 }
 
+/** What one click can do about something that went wrong. */
+export type Action = 'continue' | 'resend' | 'carry' | 'settings' | 'stop';
+
+/**
+ * The actions that resolve an error, the first one first. `admin`: the settings are theirs to
+ * change. Nothing where only other words help (the model declined) or only time (the daily limit,
+ * for somebody who cannot raise it).
+ */
+export function actionsOf(code: string, admin: boolean): Action[] {
+	const settings: Action[] = admin ? ['settings'] : [];
+	switch (code.replaceAll('_', '-')) {
+		case 'full':
+		case 'max-tokens':
+		case 'stopped':
+			return ['continue'];
+		case 'rate':
+		case 'network':
+		case 'timeout':
+		case 'provider':
+		case 'empty':
+		case 'interrupted':
+		case 'unknown':
+			return ['resend'];
+		case 'request':
+			return ['resend', 'carry', ...settings];
+		case 'auth':
+		case 'model':
+		case 'config':
+		case 'no-tools':
+		case 'clock':
+		case 'redirect':
+			return [...settings, 'resend'];
+		case 'limit':
+		case 'budget':
+		case 'not-ready':
+		case 'off':
+			return settings;
+		case 'busy':
+			return ['stop'];
+	}
+	return [];
+}
+
+export function actionLabel(a: Action): string {
+	return t(`action.${a}`);
+}
+
+/** The code of a request that failed, '' when it has none of the assistant's. */
+export function failureCode(e: unknown): string {
+	return e instanceof ApiError && e.status > 0 && codeText(e.code) ? e.code : '';
+}
+
 /** Words for anything that went wrong with a request. */
 export function failure(e: unknown): string {
 	// `network` of the client means this server, not the provider.
@@ -228,18 +284,42 @@ export function totalTokens(u: UsageEvent | null): number {
 	return input + output + cache_read + cache_write;
 }
 
-/** US dollars as the providers bill them; "≈" when calculated from the price list. */
-export function cost(u: UsageEvent | null, tag: string): string {
-	if (!u || u.cost === undefined || u.cost === null) return '';
-	const digits = u.cost < 0.1 ? 3 : 2;
-	const n = u.cost.toLocaleString(tag, {
+/** The tokens of the last answer. */
+export function turnTokens(u: UsageEvent | null): number {
+	if (!u?.turn) return 0;
+	const { input, output, cache_read, cache_write } = u.turn;
+	return input + output + cache_read + cache_write;
+}
+
+/** What the last answer did on the web, in words; '' when nothing. */
+export function turnWeb(u: UsageEvent | null): string {
+	const searches = u?.turn?.web_searches ?? 0;
+	const pages = u?.turn?.web_fetches ?? 0;
+	return [
+		searches ? t('foot.searches', { count: searches }) : '',
+		pages ? t('foot.pages', { count: pages }) : ''
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+/** A cost in US dollars, as the footer writes it. */
+export function money(amount: number | undefined | null, approx: boolean, tag: string): string {
+	if (amount === undefined || amount === null) return '';
+	const digits = amount < 0.1 ? 3 : 2;
+	const n = amount.toLocaleString(tag, {
 		minimumFractionDigits: digits,
 		maximumFractionDigits: digits
 	});
-	return `${u.approx ? '≈ ' : ''}$${n}`;
+	return `${approx ? '≈ ' : ''}$${n}`;
 }
 
-/** How full the conversation is, 0 to 1. */
+/** US dollars as the providers bill them; "≈" when calculated from the price list. */
+export function cost(u: UsageEvent | null, tag: string): string {
+	return money(u?.cost, u?.approx ?? false, tag);
+}
+
+/** How near the conversation is to setting its older details aside, 0 to 1. */
 export function fullness(u: UsageEvent | null): number {
 	return u?.budget ? Math.min(1, u.context / u.budget) : 0;
 }

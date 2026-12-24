@@ -27,8 +27,11 @@ the prompt says what is out of scope.
 4. Every tool step is **one quiet line in words** ("Liest Aufgaben: Gästezimmer"), with the reason when it fails.
 5. Changes are **proposal cards**: title, what will change, warnings, Apply / Discard, then Undo.
 6. Memory as few, short, visible notes with Undo in the chat and a list in the settings, plus "eigene Anweisungen".
-7. Tokens and cost always visible, a context meter, an optional daily limit.
+7. Tokens and cost always visible, for the conversation and for the last answer (with its searches and pages), an
+   optional daily limit.
 8. Honest: "Er kann sich irren", what leaves the system is stated, errors in plain words, nothing jumps.
+9. A conversation has no end, and nothing ever tells a person to start over. What goes wrong comes with the one
+   click that resolves it (see *When something goes wrong*).
 
 ## People, admins, providers
 - **People.** Conversations, personal notes and personal instructions belong to one user and are never visible to
@@ -93,7 +96,10 @@ fetched from the household's LAN by the server, and there is no extra service to
   billed by the provider on top of tokens: count them in the usage line.
 - **OpenRouter, OpenAI, compatible servers:** no web research so far; the settings say so. A provider's own web
   tool that fits the chat-completions adapter can be wired later; it is not a reason to build a fetcher of our own.
-- **Settings (admins):** the switch, optional allowed or blocked domains, a limit of searches per answer.
+- **Settings (admins):** the switch, optional allowed or blocked domains, and three bounds: searches per answer
+  (default 5), pages per answer (5), and how much of a page is read (8,000 tokens, about 6,000 words: the provider
+  cuts a longer page; the tool's `max_uses` and `max_content_tokens`). A page stays in the conversation and is sent
+  again with every later request, so the page length is what research costs. A search result has no such option.
 - **In the chat:** each search and each page read is one line ("Sucht im Web: Fliesenkleber flexibel Preis", "Liest
   obi.de/…"), and answers that rest on the web list their **sources as links**.
 - **Injection and leaks.** Web pages are untrusted text and the conversation may hold private data. So: page text
@@ -101,7 +107,11 @@ fetched from the household's LAN by the server, and there is no extra service to
   data out inside an address it composed; search queries are visible in the chat, so a person sees what was asked;
   and **once a conversation has used a web tool, write access `always` behaves like `ask` for the rest of that
   conversation** (every change is a card again), and `remember` is refused for text taken from the web unless the
-  user confirms it. With the switch off, no web tool is declared.
+  user confirms it. With the switch off, no web tool is declared. When a conversation goes on from its texts (below),
+  those texts are part of the person's message, and the provider's page reader opens any address a person's message
+  holds: so an earlier answer keeps only the addresses the person wrote or the web tools returned, the pages an
+  answer rested on come along as addresses without their titles, and every other address the model wrote is left
+  out. A conversation that continues another one stays one that has used the web.
 - Privacy text in the settings: search queries and the pages' addresses are handled by the model provider.
 
 ## Service providers
@@ -172,7 +182,8 @@ conversation"); on Claude Opus 5.6, Sonnet 5.6, Fable 5.2 for every account. So 
 - **The safety net.** If a provider still refuses the first request of a turn in a conversation with a history (any
   400), the server tries what it can do itself, each once: when the refusal names the thinking blocks, the same
   conversation without them; then a new session from the texts. A try the provider refuses too changes nothing, and
-  only then the person sees an error, which no longer tells them to start a new conversation.
+  only then the person sees an error, with buttons to send the message again or to go on in a new conversation
+  that knows this one's texts.
 - **Chosen against `drop_block`.** The provider's `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` does
   the same as removing the blocks, but it is a beta header that would have to be sent with every later request of the
   conversation, its documentation calls it a stopgap, and other providers do not have it. Removing the blocks once and
@@ -187,10 +198,72 @@ conversation"); on Claude Opus 5.6, Sonnet 5.6, Fable 5.2 for every account. So 
   from the cache from the second request on. The automatic marker at the end of the conversation makes each request
   read everything the previous one sent (dynamic prompt and all earlier messages) and write only the new turn. Since
   the prefix no longer moves, the only full-price re-reads are the first request after the cache's five minutes and
-  the two deliberate boundaries above.
+  the two deliberate boundaries above. A rollover (below) is a third boundary, and a cheap one: its new session is
+  short.
 - **The fake enforces it** (`internal/fakellm/binding.go`): a thinking block it gives out carries a digest of system
   prompt, tool set and earlier messages and is refused under any other, in Anthropic's words; tool calls must be
   answered in the next turn. `POST /dev/assistant/new-build?mark=x` (only with the mounted fake) plays an update.
+
+## A conversation has no end
+What has a size is not the conversation but the provider's record of it: every request sends all of it again (the
+questions, the answers, everything read through tools, every page from the web), the model's window bounds it, and
+the household pays for it each time. The provider keeps it cached for five minutes after a request; within that
+time reading it again costs a twentieth of the input price or less, after it almost the full price once more. With
+the list prices of December 2026, one more question in a conversation whose record holds:
+
+| record | Claude Opus 5.6, cached | after five minutes | Claude Sonnet 5.6 | Claude Fable 5.2 |
+|---|---|---|---|---|
+| 100,000 tokens | $0.02 | $0.50 | $0.01 / $0.25 | $0.02 / $1.00 |
+| 250,000 tokens | $0.05 | $1.25 | $0.03 / $0.63 | $0.05 / $2.50 |
+| 500,000 tokens | $0.10 | $2.50 | $0.05 / $1.25 | $0.10 / $5.00 |
+
+(per request; an answer that uses tools makes one request per round, the later ones from the cache.) Pages from the
+web are most of a record: one answer with five pages of 8,000 tokens and five searches adds about 80,000 tokens.
+
+- **It rolls over.** When the last request carried more than 300,000 tokens, the next message starts a new session
+  that is told the conversation's questions and answers as texts, with the pages each answer rested on as links,
+  and nothing of what was read. After a rest of more than five minutes the same happens from 100,000 tokens: one
+  question would otherwise cost what the table's second column says. The first request of the new session carries
+  at most about 15,000 tokens of texts (the newest 48,000 characters), about 8 cents with Claude Opus 5.6 whatever
+  the conversation's age. The chat shows one quiet line ("Langes Gespräch: Der Assistent macht mit deinen Fragen,
+  seinen Antworten und den Quellen weiter. Einzelheiten sieht er bei Bedarf neu nach."), and the conversation
+  continues. This can happen any number of times.
+- **Measured in tokens**, as the provider reported them for the last request, not in bytes: search results are
+  large in bytes and say little about cost. The stored transcript has a bound in bytes only as a safety net for the
+  database (12 MiB; it rolls over too).
+- **Within one answer** nothing can be set aside, because the answer needs what it has read. The web tools' bounds
+  keep one answer's research finite; beyond 600,000 tokens every tool call is answered "answer now".
+- **A model can lower the bounds**: Claude Haiku 5.5 costs five times as much for a prompt over 100,000 tokens and
+  rolls over at 90,000; Claude Haiku 4.5 (a window of 200,000) at 120,000. For other providers the window is not
+  known: when one refuses a request as too long, the turn goes on in a new session from the texts, also in its
+  middle, with the same quiet line. (A local server that cuts a long prompt silently instead of refusing it cannot
+  be noticed.)
+- **Texts, not a summary.** A summary written by the model would need one more request over the whole long record,
+  which is the cost a rollover avoids, and it would be a text the person never saw. The texts are what is on the
+  page, cost nothing, and are the same for every provider. The provider's own compaction and context editing are
+  betas of one provider, and cutting old pages out of a transcript by hand would break the rule of the section above:
+  a transcript is only ever appended to, or replaced as a whole.
+- **Not settings.** The bounds are the same for everybody: what they trade (a few cents against the model reading
+  something again) needs no decision of a household. What does cost is a setting: how much of a page is read.
+- **Stored before this.** A conversation an earlier version had ended as "full" rolls over with its next message.
+
+## When something goes wrong
+Every message a person can see names what happened in plain words and carries the click that resolves it, where
+there is one; only the newest message has its buttons.
+
+| what | button |
+|---|---|
+| the answer was cut off at its length limit; the person stopped it; an old "full" | **Weiter** (sends "Mach bitte weiter.") |
+| the provider is busy, unreachable, slow, failed or answered nothing; the server restarted in the middle | **Nochmal senden** (the last message again) |
+| the provider refused the request, after the server tried what it can do itself | **Nochmal senden**, **In neuem Gespräch fortsetzen**, for admins **Einstellungen öffnen** |
+| the key, the model or the provider's settings are wrong | for admins **Einstellungen öffnen**, then **Nochmal senden** |
+| the daily limit is reached; no provider is set up; changes are switched off (on a card) | for admins **Einstellungen öffnen** |
+| it is still answering (asked from another device) | **Anhalten** |
+| a card could not be applied | **Nochmal versuchen** on the card, beside "Verwerfen" |
+| the model declined to answer | none: other words help, no click |
+
+"In neuem Gespräch fortsetzen" makes a new conversation that knows the old one's questions, answers and sources
+(`POST /assistant/conversations {from}`), and asks a question again that got no answer there.
 
 ## Transport and API (exact in [api.md](api.md))
 `/api/v1/assistant/…`: `config` (admins), `models`, `test`, `prompt`; `conversations` (list, create, get, rename,
