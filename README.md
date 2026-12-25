@@ -10,6 +10,8 @@ It is made for a household or a few friends, not for a company: no sprints, no s
 One Go binary with the web interface inside, one SQLite file, sign-in through your own identity provider (OIDC).
 The interface speaks German and English, in a light and a dark theme, and has its own layout for the phone.
 
+**New to this kind of tool?** The [illustrated guide](docs/guide/en/README.md) ([auf Deutsch](docs/guide/de/README.md)) is short; in the app it is under "Help".
+
 > **State:** one household's tool, in daily use there and shared as it is. Tested in Chromium and Firefox;
 > **Safari and a real iPhone have not been tried**. See [CHANGELOG.md](CHANGELOG.md) and
 > [Known limits](docs/deployment.md#known-limits).
@@ -50,7 +52,7 @@ three people (Olga, Jonas and Pia). For real use, set up OIDC as described below
 The same with compose, building the image from the source instead: `cp compose.example.yml compose.yml`,
 `docker compose build`, `docker compose run --rm beeproject seed`, `docker compose up -d`.
 
-The image is built for `linux/amd64` and `linux/arm64`; tags are the version (`1.1.1`), the minor line (`1.1`) and
+The image is built for `linux/amd64` and `linux/arm64`; tags are the version (`1.2.0`), the minor line (`1.2`) and
 `latest`. The [releases](https://github.com/hobbyquaker/BeeProject/releases) also have the plain Linux binaries.
 
 From the source (Go 1.27 and Node 24 or newer):
@@ -142,7 +144,8 @@ make seed     # demo data into ./data
 - [docs/api.md](docs/api.md): the architecture and the contract between backend and frontend.
 - [docs/overview.md](docs/overview.md): the features; [docs/assistant.md](docs/assistant.md): how the assistant
   works and what keeps it safe.
-- The screenshots above are taken from the demo data by [e2e/screenshots.mjs](e2e/screenshots.mjs).
+- The screenshots above are taken from the demo data by [e2e/screenshots.mjs](e2e/screenshots.mjs);
+  the pictures of the guide are made by `make guide` ([e2e/guide](e2e/guide/make.mjs)).
 - [CONTRIBUTING.md](CONTRIBUTING.md): how this repository relates to the development, and how to report a problem.
   Security problems: [SECURITY.md](SECURITY.md).
 

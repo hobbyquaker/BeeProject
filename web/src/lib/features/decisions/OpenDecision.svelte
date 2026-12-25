@@ -9,6 +9,7 @@
 	import type { TaskDecisionList } from './decisions.svelte';
 	import { hasFormDraft, questionField } from './drafts';
 	import { t } from './messages';
+	import { dependentCount } from './need';
 	import QuestionForm from './QuestionForm.svelte';
 
 	interface Props {
@@ -25,7 +26,7 @@
 	);
 
 	async function remove() {
-		const waiting = new Set(decision.options.flatMap((o) => o.tasks.map((x) => x.id))).size;
+		const waiting = dependentCount(decision);
 		const sure = await confirm({
 			title: t('decision.deleteTitle'),
 			body: waiting

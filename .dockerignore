@@ -8,6 +8,7 @@
 !web
 !docs/*.md
 !docs/docs.go
+!docs/guide
 **/node_modules
 web/build
 web/.svelte-kit

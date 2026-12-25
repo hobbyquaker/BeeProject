@@ -601,6 +601,27 @@ test('somebody without a project has the areas, too', async ({ browser, baseURL 
 	await kim.context.close();
 });
 
+test("the timeline's controls fit upright, in both languages", async ({ browser, baseURL }) => {
+	const { context, page, api } = await phone(browser, baseURL!);
+	const project = await api.project('Narrow');
+	await api.task(project, 'Paint the hall', { due_date: '2030-06-01' });
+	for (const [lang, legend] of [['de', 'Legende'], ['en', 'Legend']]) {
+		await page.addInitScript((l) => localStorage.setItem('bee.locale', l), lang);
+		for (const path of [`/m/${project.key}/timeline`, '/m/all/timeline']) {
+			await page.goto(path);
+			const button = page.getByRole('button', { name: legend, exact: true });
+			for (const width of [412, 390, 360]) {
+				await page.setViewportSize({ width, height: 844 });
+				// The page's own margin stays free, too.
+				await expect
+					.poll(async () => { const b = (await button.boundingBox())!; return b.x + b.width; }, `${lang}, ${path}, ${width} px`)
+					.toBeLessThanOrEqual(width - 15);
+			}
+		}
+	}
+	await context.close();
+});
+
 test('a finger that goes sideways changes the view only where nothing else is swiped', async ({ browser, baseURL, browserName }) => {
 	test.skip(browserName !== 'chromium', 'real touches come from the DevTools protocol');
 	test.slow(); // every gesture takes its time

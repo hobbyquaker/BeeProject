@@ -287,6 +287,11 @@ func (a *actor) onlyIf(task int64, options ...int64) {
 	}
 }
 
+// waitsFor makes a task wait for a decision, whatever is chosen; it may be on the task itself.
+func (a *actor) waitsFor(task, decision int64) {
+	a.post(fmt.Sprintf("/tasks/%d/decision-dependencies", task), obj{"decision_id": decision})
+}
+
 func (a *actor) comment(task int64, body string) {
 	a.post(fmt.Sprintf("/tasks/%d/comments", task), obj{"body": body})
 }
@@ -474,10 +479,11 @@ func (s *seeder) bathroom(olga, jonas, pia *actor) {
 	olga.buy(fixtures, "Regendusche mit Thermostat", 1, nil, "open", "")
 
 	// Decisions.
-	olga.decision(tiles, "Welche Fliesen kommen an die Wand?", "Der Boden steht fest (Betongrau 60×60). Die Wand sollte dazu passen und das kleine Bad nicht noch kleiner machen.",
+	wall, _ := olga.decision(tiles, "Welche Fliesen kommen an die Wand?", "Der Boden steht fest (Betongrau 60×60). Die Wand sollte dazu passen und das kleine Bad nicht noch kleiner machen.",
 		option{"Weiß matt, 30×60", "Zeitlos, lässt den Raum größer wirken. Fugen fallen kaum auf.", 46240},
 		option{"Salbeigrün glänzend, 10×30", "Der Hingucker aus dem Fliesenstudio. Viel mehr Fugen, mehr Verlegeaufwand.", 91800},
 		option{"Großformat 120×60 in Betonoptik", "Fast fugenlos, aber Zuschnitt um die Nische wird heikel.", 128000})
+	olga.waitsFor(paint, wall) // whatever they choose, the paint has to go with it
 	d, opts := olga.decision(plumbing, "Dusche bodengleich oder mit flacher Wanne?", "",
 		option{"Bodengleich gefliest", "Braucht Gefälle im Estrich und sorgfältige Abdichtung.", 68000},
 		option{"Flache Duschwanne 3 cm", "Schneller und sicher dicht.", 42000})
@@ -539,11 +545,12 @@ func (s *seeder) garden(olga, jonas *actor) {
 	olga.buy(fill, "Tomaten- und Salatpflanzen", 1, nil, "open", "")
 	olga.buy(shed, "Holzlasur schwedenrot 2,5 l", 2, 3495, "open", "")
 
-	_, ways := jonas.decision(water, "Welche Bewässerung?", "Das Hochbeet und die Beete am Zaun sollen im Urlaub versorgt sein.",
+	way, ways := jonas.decision(water, "Welche Bewässerung?", "Das Hochbeet und die Beete am Zaun sollen im Urlaub versorgt sein.",
 		option{"Tropfschlauch mit Zeitschaltuhr", "Einfach, sparsam, reicht für die Beete.", 8900},
 		option{"Versenkregner mit Steuergerät", "Deckt auch den Rasen ab, aber Gräben ziehen.", 42000},
 		option{"Weiter mit der Gießkanne", "Kostet nichts außer den Nachbarn im Urlaub.", 0})
-	// An open decision: what comes next depends on it.
+	// An open decision: the task itself waits for it, and what comes next depends on what is chosen.
+	jonas.waitsFor(water, way)
 	drip := p.task(jonas, "Tropfschlauch in die Beete legen", "ready", obj{"priority": "medium", "assignee_id": jonas.ID, "labels": []string{"Gemüse"}, "due_date": s.day(30)})
 	trench := p.task(jonas, "Gräben für die Regner ziehen", "ready", obj{"priority": "medium", "labels": []string{"Bauen"}, "due_date": s.day(28)})
 	control := p.task(jonas, "Steuergerät montieren", "ready", obj{"priority": "low", "labels": []string{"Bauen"}, "due_date": s.day(34)})

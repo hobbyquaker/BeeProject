@@ -31,7 +31,11 @@ test('set from the task and from the decision, decided in another browser, and k
 	// From the task: only needed if …
 	await page.goto(`/p/${project.key}/board?task=${tiler.ref}`);
 	await panel(page).getByRole('button', { name: 'Dependency', exact: true }).click();
+	// The first of its lines opens by itself, a moment later.
+	const first = page.getByRole('combobox', { name: 'What has to be done or decided first?' });
+	await expect(first).toBeFocused();
 	await page.keyboard.press('Escape');
+	await expect(first).toBeHidden();
 	await panel(page).getByRole('button', { name: 'Is only needed after a certain decision' }).click();
 	await page.getByRole('combobox', { name: 'Only needed if this is chosen:' }).fill('tiles');
 	await expect(page.getByRole('option', { name: 'Tiles' }).first()).toBeVisible();

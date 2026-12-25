@@ -68,6 +68,9 @@ var toldToWatchers = map[string]bool{
 	ActOptionDependencyAdded:   true,
 	ActOptionDependencyRemoved: true,
 
+	ActDecisionDependencyAdded:   true,
+	ActDecisionDependencyRemoved: true,
+
 	ActSubtaskAdded:        true,
 	ActAttachmentAdded:     true,
 	ActAttachmentRemoved:   false,

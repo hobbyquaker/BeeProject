@@ -192,10 +192,12 @@
 			label={tt('tl.zoom')}
 			options={ZOOMS.map((z) => ({ value: z, label: tt(`tl.zoom.${z}`) }))}
 			onchange={(zoom) => onchange({ zoom })}
+			class="max-[380px]:[&>*]:px-2!"
 		/>
+		<!-- Upright on a phone the row is full: there "today" is its icon, so that the legend's button fits. -->
 		<div class="flex items-center gap-1">
 			<Button icon={CalendarCheck} onclick={ontoday} aria-label={tt('tl.goToday')}>
-				<span class="lying:max-md:hidden">{tt('tl.today')}</span>
+				<span class="max-[430px]:hidden lying:max-md:hidden">{tt('tl.today')}</span>
 			</Button>
 			{#if compact}
 				<Popover align="end" label={tt('tl.legend')} class="p-3.5">

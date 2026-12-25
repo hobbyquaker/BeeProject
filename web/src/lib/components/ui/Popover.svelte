@@ -18,6 +18,8 @@
 		/** Accessible name of the panel. */
 		label?: string;
 		class?: string;
+		/** Prevent it to keep the focus from going back to the trigger. */
+		onCloseAutoFocus?: (e: Event) => void;
 		children: Snippet;
 	}
 	let {
@@ -27,6 +29,7 @@
 		side = 'bottom',
 		label,
 		class: className = '',
+		onCloseAutoFocus,
 		children
 	}: Props = $props();
 </script>
@@ -44,6 +47,7 @@
 			sideOffset={6}
 			collisionPadding={8}
 			aria-label={label}
+			{onCloseAutoFocus}
 			class="bee-popover z-50 max-h-[var(--bits-popover-content-available-height)] max-w-[calc(100vw-1rem)] overflow-y-auto {className}"
 		>
 			{@render children()}

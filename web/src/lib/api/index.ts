@@ -137,6 +137,11 @@ export const api = {
 			http.post<T.Task>(`/tasks/${id}/option-dependencies`, { option_id: optionId }),
 		removeOption: (id: T.Id, optionId: T.Id) =>
 			http.delete<T.Task>(`/tasks/${id}/option-dependencies/${optionId}`),
+		/** The task waits until the decision is taken, whatever is chosen. */
+		addDecision: (id: T.Id, decisionId: T.Id) =>
+			http.post<T.Task>(`/tasks/${id}/decision-dependencies`, { decision_id: decisionId }),
+		removeDecision: (id: T.Id, decisionId: T.Id) =>
+			http.delete<T.Task>(`/tasks/${id}/decision-dependencies/${decisionId}`),
 		watch: (id: T.Id) => http.put<T.WatchState>(`/tasks/${id}/watch`),
 		/** Remembered: being involved does not start it again, a new assignment or mention does. */
 		unwatch: (id: T.Id) => http.delete<T.WatchState>(`/tasks/${id}/watch`),

@@ -68,6 +68,20 @@ describe('a proposal in sentences', () => {
 		expect(titles([{ ...item, op: 'remove_option_dependency' }])[0]).toContain('nicht mehr');
 	});
 
+	it('says that a task waits for a decision, whatever is chosen', () => {
+		const item: ProposalItem = {
+			op: 'add_decision_dependency',
+			project: 'HAUS',
+			target: railing,
+			fields: [{ field: 'question', to: 'Fliesen oder Vinyl?' }]
+		};
+		expect(titles([item])[0]).toBe(
+			'„Gästezimmer: Vorhänge montieren“ wartet auf die Entscheidung „Fliesen oder Vinyl?“'
+		);
+		expect(details(item)).toEqual([]);
+		expect(titles([{ ...item, op: 'remove_decision_dependency' }])[0]).toContain('nicht mehr');
+	});
+
 	it('names every kind of change', () => {
 		const at = { project: 'HAUS', target: stairs };
 		const list: ProposalItem[] = [

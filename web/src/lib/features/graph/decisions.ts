@@ -1,6 +1,7 @@
 /**
  * Decisions in the graph (D-46): a decision is a node, each of its options a small one it branches
- * into, and from there the lines lead to the tasks that are only needed if that option is chosen.
+ * into, and from there the lines lead to the tasks that are only needed if that option is chosen. What
+ * waits for the decision whatever is chosen hangs on the decision itself.
  * For the layout they are cards with an id of their own beside the tasks; ids of tasks are
  * positive, these are negative. Pure functions.
  */
@@ -62,6 +63,14 @@ export function branchState(d: GraphDecision, o: GraphOption): BranchState {
 	return o.chosen ? 'chosen' : 'lost';
 }
 
+/** The same for the lines to what waits for the decision whatever is chosen: they are free once it is taken. */
+const wholeState = (d: GraphDecision): BranchState =>
+	d.state === 'decided' ? 'chosen' : isRestricted(d.task) || !d.task.not_needed ? 'open' : 'lost';
+
+/** All tasks that depend on a decision, whichever way. */
+export const dependentsOf = (d: GraphDecision): Set<Id> =>
+	new Set([...d.task_ids, ...d.options.flatMap((o) => o.task_ids)]);
+
 /** The nodes and lines of the decisions. `shows`: whether a task that depends on one is in the picture. */
 export function forksOf(
 	decisions: readonly GraphDecision[],
@@ -72,6 +81,7 @@ export function forksOf(
 	for (const d of decisions) {
 		const root = decisionNode(d.id);
 		nodes.set(root, { kind: 'decision', decision: d });
+		for (const to of d.task_ids) if (shows(to, d)) lines.push({ from: root, to });
 		const all = d.options.map((option) => ({
 			option,
 			taskIds: option.task_ids.filter((id) => shows(id, d))
@@ -104,6 +114,7 @@ export function lineState(nodes: Forks['nodes'], e: DependencyEdge): BranchState
 	const node = nodes.get(e.to) ?? nodes.get(e.from);
 	if (!node) return null;
 	if (node.kind === 'option') return node.state;
+	if (node.kind === 'decision') return wholeState(node.decision);
 	return node.decision.state === 'open' ? 'open' : 'lost';
 }
 
@@ -118,7 +129,7 @@ export function decisionsFor(
 	return {
 		held,
 		decisions: decisions.filter(
-			(d) => held.has(d.id) || d.options.some((o) => o.task_ids.some((id) => own.has(id)))
+			(d) => held.has(d.id) || [...dependentsOf(d)].some((id) => own.has(id))
 		)
 	};
 }

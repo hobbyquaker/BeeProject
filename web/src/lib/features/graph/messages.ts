@@ -25,6 +25,7 @@ export const t = defineMessages({
 		'graph.option.lost': 'Option “{title}”, not chosen',
 		'graph.option.nothing': 'no task depends on it',
 		'graph.option.more': { one: '+{count} more', other: '+{count} more' },
+		'graph.decision.whole': 'Wait for it whatever is chosen',
 		'graph.choose.title': 'Decide for “{title}”?',
 		'graph.choose.yes': 'Decide',
 		'graph.choose.possible': {
@@ -34,6 +35,10 @@ export const t = defineMessages({
 		'graph.choose.lost': {
 			one: '{count} task is not needed.',
 			other: '{count} tasks are not needed.'
+		},
+		'graph.choose.free': {
+			one: '{count} task no longer waits.',
+			other: '{count} tasks no longer wait.'
 		},
 		'graph.choose.none': 'No task depends on this option.',
 		'graph.choose.again': 'Open “{question}” again?',
@@ -123,6 +128,7 @@ export const t = defineMessages({
 		'graph.option.lost': 'Option „{title}“, nicht gewählt',
 		'graph.option.nothing': 'keine Aufgabe hängt daran',
 		'graph.option.more': { one: '+{count} weitere', other: '+{count} weitere' },
+		'graph.decision.whole': 'Warten darauf, egal was gewählt wird',
 		'graph.choose.title': 'Für „{title}“ entscheiden?',
 		'graph.choose.yes': 'Entscheiden',
 		'graph.choose.possible': {
@@ -130,6 +136,10 @@ export const t = defineMessages({
 			other: '{count} Aufgaben sind dann nötig.'
 		},
 		'graph.choose.lost': { one: '{count} Aufgabe entfällt.', other: '{count} Aufgaben entfallen.' },
+		'graph.choose.free': {
+			one: '{count} Aufgabe wartet dann nicht mehr.',
+			other: '{count} Aufgaben warten dann nicht mehr.'
+		},
 		'graph.choose.none': 'An dieser Option hängt keine Aufgabe.',
 		'graph.choose.again': '„{question}“ wieder öffnen?',
 		'graph.choose.againText':

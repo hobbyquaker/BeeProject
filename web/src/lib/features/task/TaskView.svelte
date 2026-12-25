@@ -114,7 +114,12 @@
 		subtasks: detail.subtasks.length > 0,
 		shopping: detail.counts.shopping > 0,
 		commissions: detail.counts.commissions > 0,
-		dependencies: detail.blockedBy.length + detail.blocks.length + detail.options.length > 0,
+		dependencies:
+			detail.blockedBy.length +
+				detail.blocks.length +
+				detail.options.length +
+				detail.decisions.length >
+			0,
 		files: (task?.attachments.length ?? 0) + uploads.list.length > 0
 	});
 	const shows = (id: SectionId) => has[id] || (panel.wanted.has(id) && panel.canEdit);

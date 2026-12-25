@@ -26,7 +26,8 @@ docs/                  this contract
 - Single binary serves `/api/v1/*`, `/auth/*` and the SPA (fallback to `index.html` for unknown non-API paths).
   `GET /healthz` → `{"status": "ok"}` without a session (for the reverse proxy and monitoring).
   `GET /licenses.txt` → the licence and the third-party notices as plain text, without a session.
-- Dev: backend on `:8080`, `vite dev` on `:5173` proxying `/api` and `/auth` to `:8080`.
+  `GET /guide/{language}/{page}.md` and `/guide/{language}/img/{picture}.webp` → the illustrated guide (`docs/guide`), without a session.
+- Dev: backend on `:8080`, `vite dev` on `:5173` proxying `/api`, `/auth` and `/guide` to `:8080`.
 
 ## Configuration (environment)
 
@@ -124,12 +125,12 @@ docs/                  this contract
  "started_at": "…" | null,          // read-only: when the task entered an `active` status (see Tasks)
  "position": 1024.0,
  "subtask_count": 5, "subtask_done_count": 3,        // without the subtasks that are not needed,
- "subtask_not_needed_count": 0,                      //   which are counted here (see "Depending on an option" under Tasks)
+ "subtask_not_needed_count": 0,                      //   which are counted here (see "Depending on a decision" under Tasks)
  "checklist_count": 19, "checklist_done_count": 3,   // the tick boxes in the description (`- [ ]`, `- [x]`), all its lists
                                   // together, and the ticked ones; those in code, quoted text and comments do not count
  "blocked": true,                 // has at least one blocker that is not done (and needed), or waits for a decision
  "open_blocker_ids": [9],         // those blockers, by id; also tasks of projects the caller cannot see. [] without any
- "waiting_decisions": [DecisionRef],   // the open decisions it depends on an option of; [] without any
+ "waiting_decisions": [DecisionRef],   // the open decisions it depends on, as a whole or on an option; [] without any
  "not_needed": DecisionRef + {"chosen": "Vinyl" | null} | null,   // another option was chosen than the one it depends on: which
                                   // decision, and what was chosen. null: needed, or done. Such a task is never `blocked`
  "blocked_by_count": 1, "blocks_count": 2,
@@ -156,6 +157,9 @@ docs/                  this contract
  "depends_on_options": [{"option_id": 4, "decision_id": 3, "state": "open" | "chosen" | "not_chosen",
                          "option": "Fliesen", "question": "Fliesen oder Vinyl?", "chosen": "Vinyl" | null,   // these are null and
                          "task": TaskSummary}],   // the task the decision is on is in the restricted form if the caller cannot see it
+ "depends_on_decisions": [{"decision_id": 3, "state": "open" | "decided", "question": "Fliesen oder Vinyl?", "chosen": "Vinyl" | null,
+                         "options": [{"id": 4, "title": "Fliesen"}],   // waits for it as a whole; question, chosen and options are
+                         "task": TaskSummary}],   // null, null and [] where the task (here also this very one) is in the restricted form
  "attachments": [Attachment],
  "watching": true, "watch_reason": "assigned", "watchers": [User]}   // see Watching
 
@@ -167,7 +171,8 @@ docs/                  this contract
 // Rows written by applying a proposal of the assistant carry "via": "assistant" in data (see Assistant).
 // kinds: task_created, title_changed, description_changed, status_changed, priority_changed,
 //        assignee_changed, planned_start_changed, due_date_changed, label_added, label_removed, parent_changed,
-//        dependency_added, dependency_removed, option_dependency_added, option_dependency_removed, subtask_added, attachment_added, attachment_removed,
+//        dependency_added, dependency_removed, option_dependency_added, option_dependency_removed,
+//        decision_dependency_added, decision_dependency_removed, subtask_added, attachment_added, attachment_removed,
 //        comment_added, shopping_item_added, shopping_item_changed, shopping_item_removed,
 //        decision_added, decision_decided, decision_reopened, decision_removed,
 //        commission_added, commission_changed, commission_moved, commission_removed
@@ -181,6 +186,7 @@ docs/                  this contract
 //   as the other task may be in a project the reader cannot see).
 //   option_dependency_added/_removed, on the waiting task: {"decision_of": ref, "question", "option"}; question and option are
 //   null when the decision is on a task of another project. Also logged when the option or its decision is deleted.
+//   decision_dependency_added/_removed: the same without "option". Where one form replaces the other only the new one is logged.
 // shopping_item_added/_removed: {"name"}; shopping_item_changed: {"name", "changes": [{"field": "state", "from": "open", "to": "ordered"}]}
 //   with field name, state, quantity, unit_price_cents, url, vendor or note (note: from and to are null). Reordering is not logged.
 // decision_added/_removed: {"question"}; decision_decided/_reopened: {"question", "from", "to"} with option titles (null for none).
@@ -212,6 +218,7 @@ docs/                  this contract
               "tasks": [TaskSummary]}],       // that are only needed if this option is chosen (restricted form where not visible)
  "chosen_option_id": 1 | null, "rationale": "markdown" | null,
  "decided_by": User | null, "decided_at": null,
+ "tasks": [TaskSummary],                  // that wait until it is decided, whatever is chosen (restricted form where not visible)
  "created_by": User, "created_at": "…", "updated_at": "…"}
 
 // Contractor – anyone hired or booked: a tradesperson, a caterer, a venue, a band; shared by the whole instance,
@@ -335,10 +342,20 @@ docs/                  this contract
   exception to "viewer: read only", known and kept ([deployment.md](deployment.md), *Known limits*);
   a blocker that does not exist or that the caller cannot see is a `validation` error on `blocked_by_id`. Adding a dependency that exists changes nothing.
 - `DELETE /tasks/{id}/dependencies/{blocked_by_id}` → `Task` (member role in the task's project is enough; 404 if there is no such dependency)
-- **Depending on an option of a decision.** `POST /tasks/{id}/option-dependencies` `{option_id}` → `Task`: the task is only
+- **Depending on a decision.** Either on the decision as a whole (the task waits until it is taken, whatever is chosen) or on one or
+  more of its options (the task is only needed if one of them is chosen). Per task and decision it is one of the two: adding one form
+  replaces the other. Nothing is stored but the dependency, the rest follows from the decision.
+- **As a whole.** `POST /tasks/{id}/decision-dependencies` `{decision_id}` → `Task`; `DELETE /tasks/{id}/decision-dependencies/{decision_id}`
+  → `Task`. Rights, `validation` (on `decision_id`), 404 and adding twice are as for the two calls above. The decision may be on the
+  task itself ("first decide how"); `POST /tasks/{id}/decisions` with `task_waits` does both in one step.
+  - Decision open: the task **waits** (`blocked`, `waiting_decisions`). Taken: free. It is never "not needed" by it.
+  - A decision nobody has to take any more, because it is open on a task that is not needed, holds nothing up.
+  - Waiting for a decision on itself holds up a task's subtasks too, except those the task waits for itself (*Todo view*, rule 2).
+  - The assignees of a task that can be worked on now get `unblocked`. Deleting the decision or its task takes the dependency away.
+- **On an option.** `POST /tasks/{id}/option-dependencies` `{option_id}` → `Task`: the task is only
   needed if that option is chosen. `DELETE /tasks/{id}/option-dependencies/{option_id}` → `Task`. Rights, `validation` (on
   `option_id`), 404 and adding twice are as for the two calls above; the decision may be on a task of any project the caller sees. 409
-  `dependency_cycle` when the decision is on the task itself. Nothing is stored but the dependency, the rest follows from the decision:
+  `dependency_cycle` when the decision is on the task itself.
   - Decision open: the task **waits** (`blocked`, `waiting_decisions`). Its option chosen: free. Another one chosen: **not needed**
     (`not_needed`). Changing or reopening the decision changes it back.
   - Several options of the same decision mean "one of these"; options of several decisions must all be chosen, and one that
@@ -406,7 +423,8 @@ Rules (implemented in `internal/todo`):
 2. A task is **blocked** if any of its blockers is not done. A subtask is also blocked if its parent is blocked, except by
    a blocker that is a subtask of the same parent or that itself waits for this subtask (both would wait forever).
    Open decisions the task depends on (`waiting_decisions`) hold it and its subtasks up in the same way, with the same exceptions: not
-   the subtasks when the decision is on one of them, nor the one that the decision's task waits for.
+   the subtasks when the decision is on one of them, nor the one that the decision's task waits for. A decision on the task
+   itself holds up its subtasks, too, except those it waits for by a dependency.
    `TaskSummary.blocked` only knows the task's own blockers, so a subtask in `blocked` may carry `false` there. A client that
    shows the same elsewhere (the board) works it out from the parent's `open_blocker_ids` and `waiting_decisions`.
    Tasks that are not needed are not listed, block nothing and hand no priority on, as if they were done.
@@ -461,7 +479,8 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   Contains the project's tasks and subtasks that take part in at least one dependency, plus the tasks from other projects on the far end of an edge (`restricted` form if not visible).
   Without `include_done`, dependencies with a done task on either end are left out, and so are tasks that have no others.
   `GraphDecision` is a decision tasks depend on:
-  `{"id", "question", "state", "task": TaskSummary, "parent": TaskSummary | null, "options": [{"id", "title", "chosen": false, "task_ids": [7]}]}`,
+  `{"id", "question", "state", "task": TaskSummary, "parent": TaskSummary | null, "options": [{"id", "title", "chosen": false, "task_ids": [7]}], "task_ids": [9]}`
+  (its own `task_ids`: those that wait for it whatever is chosen),
   with all its options, also those nobody depends on (`task_ids: []`); the tasks are among `nodes`, the one the decision is on
   only if it takes part itself. `question` and `title` are null when the caller cannot see that task. A decision
   stays, open or decided, as long as a task that is not done depends on it; done tasks are left out as above.
@@ -515,7 +534,8 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
 
 ### Decisions
 - `GET /tasks/{id}/decisions` → `[Decision]` (open first, then by creation)
-- `POST /tasks/{id}/decisions` `{question, context?, options: [{title, description?, price_cents?}]}` → `Decision` (201). Options may be empty at first, at most 50 (409 when adding more later).
+- `POST /tasks/{id}/decisions` `{question, context?, options: [{title, description?, price_cents?}], task_waits?}` → `Decision` (201). Options may be empty at first, at most 50 (409 when adding more later).
+  With `task_waits: true` the task waits for the decision from the start (*Tasks*, "Depending on a decision").
 - `PATCH /decisions/{id}` `{question?, context?}` → `Decision`
 - `DELETE /decisions/{id}` → 204
 - `POST /decisions/{id}/options` `{title, description?, price_cents?}` → `Decision`; `PATCH /decision-options/{id}` `{title?, description?, price_cents?}` → `Decision`
@@ -530,7 +550,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   Those that tasks of the todo view wait for come before the others, in the order of `decisions` there, with that priority if it is higher.
   With `all` the open ones come first. Open decisions of done tasks are listed last.
 - Member role to change, viewer to read. Every change emits `task.detail_changed` and `task.updated` (the count).
-- An open decision does not block the task it is on; it holds up those that depend on one of its options (*Tasks*).
+- An open decision by itself does not block the task it is on; it holds up those that depend on it (*Tasks*), which can be that task.
   For the former the todo view and the cards show "decision open" so it is made first.
 
 ### Contractors and commissions
@@ -1024,7 +1044,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
  "error": "…"}                                               // why the last apply or undo failed, or what an undo left (English)
 
 // Item – one operation, as it will be written
-{"op": "create_task" | "update_task" | "add_dependency" | "remove_dependency" | "add_option_dependency" | "remove_option_dependency" | "add_shopping_item" | "add_decision"
+{"op": "create_task" | "update_task" | "add_dependency" | "remove_dependency" | "add_option_dependency" | "remove_option_dependency" | "add_decision_dependency" | "remove_decision_dependency" | "add_shopping_item" | "add_decision"
      | "add_booking" | "add_comment" | "create_provider" | "update_provider" | "create_wiki_page" | "update_wiki_page",
  "project": "BAD",                                           // absent for the wiki and the address book
  "target": {"kind": "task", "ref": "BAD-2", "title": "Bad renovieren: Fliesen legen"}     // the existing thing: the task changed,
@@ -1088,7 +1108,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
   `auto: true` (offer Undo); it still waits as a card (`ask` says why) when it has more than 10 operations (`large`),
   touches a wiki page (`wiki`), or the conversation has used the web (`web`).
 - **What a proposal can do**: create tasks and subtasks; change a task's title, description, status (also "done"),
-  priority, assignee, dates and labels; add or remove a dependency on a task or on an option of a decision; add a shopping item, a decision with options, a
+  priority, assignee, dates and labels; add or remove a dependency on a task, on an option of a decision or on a decision as a whole; add a shopping item, a decision with options, a
   booking (states planned to commissioned, with a service provider that exists or that the same batch creates), a
   comment; create or change a service provider; create or change a wiki page (wiki access on). Never: delete anything, project settings, statuses, labels, members, payments, files. At most 30
   operations a proposal, 100 proposals a conversation. A batch is checked before it becomes a card, with the validators of
@@ -1174,6 +1194,7 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/wiki?new` (`&parent=`, `&title=`) | the form for a new wiki page |
 | `/wiki/_search?q=`, `/wiki/_recent`, `/wiki/_print?path=&subtree` | search, recent changes, print view (no slug has an underscore) |
 | `/t/{ref}` | the task on a page of its own |
+| `/help`, `/help/{page}` | the illustrated guide in the language of the interface; also without being signed in |
 | `/m` | phone layout: where it was left (the last project in its last view, the wiki, the assistant); `?to=shopping` for that view of the last project |
 | `/m/all/{view}` | the same views as under `/all/` in the phone layout, plus `more` and `notifications` (project keys are written in capitals, so `ALL` is still free as one) |
 | `/m/{key}/{view}` | the same views as under `/p/{key}/` in the phone layout, plus `more` and `notifications`; `/m/{key}` is the last view; `/m/projects` is the overview, `/m/more` is "More" for somebody without a project |

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -54,12 +55,13 @@ type plannedOp struct {
 	Providers map[string]string `json:"providers,omitempty"`
 	// What applying wrote, for the undo.
 	Done      bool           `json:"done,omitempty"`
-	ID        int64          `json:"id,omitempty"`      // the thing created; for dependencies the blocker
-	TaskID    int64          `json:"task_id,omitempty"` // the task it is on
-	Stamp     string         `json:"stamp,omitempty"`   // updated_at, a fingerprint or a wiki revision as written
-	Before    map[string]any `json:"before,omitempty"`  // update_task, update_wiki_page, update_provider: what was there
-	After     map[string]any `json:"after,omitempty"`   // update_task, update_provider: what was written
-	Existed   bool           `json:"existed,omitempty"` // add_dependency: it was there already
+	ID        int64          `json:"id,omitempty"`       // the thing created; for dependencies the blocker
+	TaskID    int64          `json:"task_id,omitempty"`  // the task it is on
+	Stamp     string         `json:"stamp,omitempty"`    // updated_at, a fingerprint or a wiki revision as written
+	Before    map[string]any `json:"before,omitempty"`   // update_task, update_wiki_page, update_provider: what was there
+	After     map[string]any `json:"after,omitempty"`    // update_task, update_provider: what was written
+	Existed   bool           `json:"existed,omitempty"`  // add_dependency: it was there already
+	Replaced  int64          `json:"replaced,omitempty"` // add_option_dependency: the decision the task waited for as a whole
 	WikiPath  string         `json:"wiki_path,omitempty"`
 	WikiTitle string         `json:"wiki_title,omitempty"`
 }
@@ -125,6 +127,18 @@ type opTaskState struct {
 		Option   *string `json:"option"` // nil where the person cannot see the decision, like the question
 		Question *string `json:"question"`
 	} `json:"depends_on_options"`
+	Decisions []waitedDecision `json:"depends_on_decisions"`
+}
+
+// waitedDecision is a decision a task depends on as a whole.
+type waitedDecision struct {
+	DecisionID int64   `json:"decision_id"`
+	Question   *string `json:"question"` // nil where the person cannot see it
+}
+
+// dependent is a task that depends on a decision, of which only the id matters here.
+type dependent struct {
+	ID int64 `json:"id"`
 }
 
 func (s *opTaskState) assigneeNames() []string {
@@ -200,6 +214,9 @@ func (s *opTaskState) fingerprint() string {
 		s.DecisionCount, s.CommissionCount, s.ShoppingCount, s.BlockedByCount, s.BlocksCount)
 	if len(s.Options) > 0 { // not for the others: fingerprints from before there were such dependencies stay good
 		print += fmt.Sprint(" options ", len(s.Options))
+	}
+	if len(s.Decisions) > 0 {
+		print += fmt.Sprint(" decisions ", len(s.Decisions))
 	}
 	return print
 }
@@ -503,6 +520,8 @@ func (c *opCheck) one(args opArgs) (*assistant.Item, *plannedOp, error) {
 		return c.dependency(op, args)
 	case "add_option_dependency", "remove_option_dependency":
 		return c.optionDependency(op, args)
+	case "add_decision_dependency", "remove_decision_dependency":
+		return c.decisionDependency(op, args)
 	case "add_shopping_item":
 		return c.shoppingItem(args)
 	case "add_decision":
@@ -1019,6 +1038,9 @@ func (c *opCheck) decision(args opArgs) (*assistant.Item, *plannedOp, error) {
 	return item, op, nil
 }
 
+// decisionPlaceholder stands for the id of a decision the batch creates.
+func decisionPlaceholder(as string) string { return as + "#" }
+
 // optionPlaceholder stands for the id of an option of a decision the batch creates.
 func optionPlaceholder(as string, index int) string { return fmt.Sprintf("%s#%d", as, index) }
 
@@ -1031,7 +1053,7 @@ func (c *opCheck) optionDependency(op string, args opArgs) (*assistant.Item, *pl
 	}
 	want := args.str("option")
 	if want == "" {
-		return nil, nil, refusal("option is missing: name the option of the decision by its title")
+		return nil, nil, refusal("option is missing: name the option of the decision by its title (for a task that waits for the decision whatever is chosen there is add_decision_dependency)")
 	}
 	item := &assistant.Item{Op: op, Project: t.project.Key, Target: t.target()}
 	card := func(question, option string) {
@@ -1063,7 +1085,7 @@ func (c *opCheck) optionDependency(op string, args opArgs) (*assistant.Item, *pl
 	plan := &plannedOp{Op: op, Method: http.MethodPost, Path: "/tasks/" + t.idText() + "/option-dependencies", Task: t.idText()}
 	if d := c.asked[name]; d != nil {
 		if d.on.idText() == t.idText() {
-			return nil, nil, refusal("the decision %q is on that very task: a task cannot wait for its own decision. Put the decision on the task it is about and hang the follow-up tasks on its options", d.question)
+			return nil, nil, refusal("the decision %q is on that very task: a task cannot wait for its own decision. Put the decision on the task it is about and hang the follow-up tasks on its options; to say that the task itself waits until it is decided, use add_decision_dependency", d.question)
 		}
 		i := slices.IndexFunc(d.options, func(o string) bool { return strings.EqualFold(o, want) })
 		if i < 0 {
@@ -1081,7 +1103,7 @@ func (c *opCheck) optionDependency(op string, args opArgs) (*assistant.Item, *pl
 		return nil, nil, refusal("decision: %q is a task of this batch; give the add_decision an as-name and use that", name)
 	}
 	if on.idText() == t.idText() {
-		return nil, nil, refusal("the decision is on that very task: a task cannot wait for its own decision")
+		return nil, nil, refusal("the decision is on that very task: a task cannot depend on an option of its own decision. To say that it waits until it is decided, use add_decision_dependency")
 	}
 	var list []store.Decision
 	if err := c.get(fmt.Sprintf("/tasks/%d/decisions", on.state.ID), &list); err != nil {
@@ -1120,6 +1142,104 @@ func (c *opCheck) optionDependency(op string, args opArgs) (*assistant.Item, *pl
 	}
 	plan.Body = map[string]any{"option_id": hits[0].id}
 	card(hits[0].question, hits[0].option)
+	return item, plan, nil
+}
+
+// decisionDependency is "the task waits until the decision is taken, whatever is chosen". The decision
+// is named as in optionDependency, but may be on the task itself.
+func (c *opCheck) decisionDependency(op string, args opArgs) (*assistant.Item, *plannedOp, error) {
+	t, err := c.onTask(args)
+	if err != nil {
+		return nil, nil, err
+	}
+	if args.str("option") != "" {
+		return nil, nil, refusal("%s is about the decision as a whole and takes no option: for a task that is only needed if one option is chosen use %s",
+			op, strings.Replace(op, "decision", "option", 1))
+	}
+	item := &assistant.Item{Op: op, Project: t.project.Key, Target: t.target()}
+	card := func(question string) {
+		item.Fields = []assistant.FieldChange{{Field: "question", To: question}}
+	}
+	question := args.str("question")
+	if op == "remove_decision_dependency" {
+		if t.pending != "" {
+			return nil, nil, refusal("a task created in this batch has no dependency to remove")
+		}
+		var has []string
+		found := -1
+		for i, d := range t.state.Decisions {
+			if d.Question == nil {
+				continue
+			}
+			if question == "" || strings.EqualFold(*d.Question, question) {
+				found = i
+			}
+			has = append(has, strconv.Quote(*d.Question))
+		}
+		switch {
+		case found < 0:
+			return nil, nil, refusal("%s does not wait for the decision %q as a whole; it waits for: %s", t.state.Ref, question, cmp.Or(strings.Join(has, ", "), "no decision"))
+		case question == "" && len(has) > 1:
+			return nil, nil, refusal("%s waits for several decisions: name the question. They are: %s", t.state.Ref, strings.Join(has, ", "))
+		}
+		d := t.state.Decisions[found]
+		card(*d.Question)
+		return item, &plannedOp{Op: op, Method: http.MethodDelete, Path: fmt.Sprintf("/tasks/%d/decision-dependencies/%d", t.state.ID, d.DecisionID),
+			Task: t.idText(), ID: d.DecisionID, TaskID: t.state.ID}, nil
+	}
+
+	name := args.str("decision")
+	if name == "" {
+		return nil, nil, refusal("decision is missing: the as-name of a decision added earlier in this batch, or the ref of the task the decision is on (the task itself is fine)")
+	}
+	plan := &plannedOp{Op: op, Method: http.MethodPost, Path: "/tasks/" + t.idText() + "/decision-dependencies", Task: t.idText()}
+	if d := c.asked[name]; d != nil {
+		plan.Body = map[string]any{"decision_id": "{" + decisionPlaceholder(name) + "}"}
+		card(d.question)
+		return item, plan, nil
+	}
+	on, err := c.task(name, "decision")
+	if err != nil {
+		return nil, nil, err
+	}
+	if on.pending != "" {
+		return nil, nil, refusal("decision: %q is a task of this batch; give the add_decision an as-name and use that", name)
+	}
+	var list []store.Decision
+	if err := c.get(fmt.Sprintf("/tasks/%d/decisions", on.state.ID), &list); err != nil {
+		return nil, nil, err
+	}
+	var hits []store.Decision
+	var all []string
+	for _, d := range list {
+		if question == "" || strings.EqualFold(d.Question, question) {
+			hits = append(hits, d)
+		}
+		all = append(all, strconv.Quote(d.Question))
+	}
+	switch {
+	case len(list) == 0:
+		return nil, nil, refusal("%s has no decision; add one with add_decision", on.state.Ref)
+	case len(hits) == 0:
+		return nil, nil, refusal("%s has no decision %q; its decisions are: %s", on.state.Ref, question, strings.Join(all, ", "))
+	case len(hits) > 1:
+		return nil, nil, refusal("%s has several decisions: name the question too. They are: %s", on.state.Ref, strings.Join(all, ", "))
+	}
+	d := hits[0]
+	if t.state != nil {
+		for _, w := range t.state.Decisions {
+			if w.DecisionID == d.ID {
+				return nil, nil, refusal("%s waits for %q already", t.state.Ref, d.Question)
+			}
+		}
+		for _, o := range t.state.Options {
+			if slices.ContainsFunc(d.Options, func(x store.DecisionOption) bool { return x.ID == o.OptionID }) {
+				return nil, nil, refusal("%s depends on an option of %q already, and that includes waiting for the decision", t.state.Ref, d.Question)
+			}
+		}
+	}
+	plan.Body = map[string]any{"decision_id": d.ID}
+	card(d.Question)
 	return item, plan, nil
 }
 
@@ -1488,11 +1608,30 @@ func (r *opRun) apply(op *plannedOp, item *assistant.Item) error {
 		for _, o := range before.Options {
 			op.Existed = op.Existed || o.OptionID == option
 		}
+		var after opTaskState
+		if err := r.do(op.Method, path, body, &after); err != nil {
+			return err
+		}
+		// Where the task waited for the decision as a whole, that is replaced: an undo brings it back.
+		for _, d := range before.Decisions {
+			if !slices.ContainsFunc(after.Decisions, func(x waitedDecision) bool { return x.DecisionID == d.DecisionID }) {
+				op.Replaced = d.DecisionID
+			}
+		}
+		op.Done, op.TaskID, op.ID = true, id, option
+	case "add_decision_dependency":
+		id := r.taskID(op)
+		before, err := r.taskState(id)
+		if err != nil {
+			return err
+		}
+		decision := asInt64(body["decision_id"])
+		op.Existed = slices.ContainsFunc(before.Decisions, func(x waitedDecision) bool { return x.DecisionID == decision })
 		if err := r.do(op.Method, path, body, nil); err != nil {
 			return err
 		}
-		op.Done, op.TaskID, op.ID = true, id, option
-	case "remove_option_dependency":
+		op.Done, op.TaskID, op.ID = true, id, decision
+	case "remove_option_dependency", "remove_decision_dependency":
 		if err := r.do(op.Method, path, nil, nil); err != nil {
 			return err
 		}
@@ -1510,6 +1649,7 @@ func (r *opRun) apply(op *plannedOp, item *assistant.Item) error {
 		}
 		op.Done, op.ID, op.TaskID, op.Stamp = true, made.ID, r.taskID(op), made.UpdatedAt
 		if op.As != "" {
+			r.ids[decisionPlaceholder(op.As)] = made.ID
 			for i, o := range made.Options {
 				r.ids[optionPlaceholder(op.As, i)] = o.ID
 			}
@@ -1706,6 +1846,24 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 		if err := r.do(http.MethodDelete, fmt.Sprintf("/tasks/%d/option-dependencies/%d", op.TaskID, op.ID), nil, nil); err != nil && !gone(err) {
 			return "", err
 		}
+		if op.Replaced != 0 {
+			if err := r.do(http.MethodPost, fmt.Sprintf("/tasks/%d/decision-dependencies", op.TaskID), map[string]any{"decision_id": op.Replaced}, nil); err != nil && !gone(err) {
+				return "", err
+			}
+		}
+		return "", nil
+	case "add_decision_dependency":
+		if op.Existed || onDeleted {
+			return "", nil
+		}
+		if err := r.do(http.MethodDelete, fmt.Sprintf("/tasks/%d/decision-dependencies/%d", op.TaskID, op.ID), nil, nil); err != nil && !gone(err) {
+			return "", err
+		}
+		return "", nil
+	case "remove_decision_dependency":
+		if err := r.do(http.MethodPost, fmt.Sprintf("/tasks/%d/decision-dependencies", op.TaskID), map[string]any{"decision_id": op.ID}, nil); err != nil {
+			return "", err
+		}
 		return "", nil
 	case "remove_option_dependency":
 		if err := r.do(http.MethodPost, fmt.Sprintf("/tasks/%d/option-dependencies", op.TaskID), map[string]any{"option_id": op.ID}, nil); err != nil {
@@ -1727,10 +1885,9 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			State     string            `json:"state"`
 			Edited    bool              `json:"edited"`
 			Payments  []json.RawMessage `json:"payments"`
+			Tasks     []dependent       `json:"tasks"` // of a decision
 			Options   []struct {
-				Tasks []struct {
-					ID int64 `json:"id"`
-				} `json:"tasks"`
+				Tasks []dependent `json:"tasks"`
 			} `json:"options"`
 		}
 		if err := r.do(http.MethodGet, fmt.Sprintf("/tasks/%d/%s", op.TaskID, list), nil, &rows); err != nil {
@@ -1747,11 +1904,13 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 				return "it was changed since", nil
 			}
 			// The batch's own dependencies on it are gone by now, or go with their task.
+			waiting := row.Tasks
 			for _, o := range row.Options {
-				for _, t := range o.Tasks {
-					if !fresh && !deleting[t.ID] {
-						return "it was changed since", nil
-					}
+				waiting = append(waiting, o.Tasks...)
+			}
+			for _, t := range waiting {
+				if !fresh && !deleting[t.ID] {
+					return "it was changed since", nil
 				}
 			}
 			if err := r.do(http.MethodDelete, fmt.Sprintf(del, op.ID), nil, nil); err != nil && !gone(err) {

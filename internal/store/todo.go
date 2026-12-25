@@ -75,15 +75,14 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectIDs ...int64)
 	return &TodoRanking{todo.RankProjects(projectIDs, tasks, ranked, waits...)}, nil
 }
 
-// todoDecisions returns which tasks of the projects depend on an option of an open decision.
+// todoDecisions returns which tasks of the projects wait for an open decision.
 func todoDecisions(ctx context.Context, q Queryer, projectIDs []int64) ([]todo.DecisionWait, error) {
 	in, args := In(projectIDs)
 	rows, err := q.QueryContext(ctx, `
-		SELECT DISTINCT od.task_id, d.id, h.id, coalesce(h.parent_id, 0)
-		FROM task_option_dependencies od JOIN tasks t ON t.id = od.task_id
-		JOIN decision_options o ON o.id = od.option_id JOIN decisions d ON d.id = o.decision_id
-		JOIN tasks h ON h.id = d.task_id
-		WHERE d.state = 'open' AND t.project_id IN (`+in+`) ORDER BY od.task_id, d.id`, args...)
+		SELECT od.task_id, d.id, h.id, coalesce(h.parent_id, 0)
+		FROM `+onDecisionsSQL+` od JOIN tasks t ON t.id = od.task_id
+		JOIN decisions d ON d.id = od.decision_id JOIN tasks h ON h.id = d.task_id
+		WHERE d.state = 'open' AND h.id NOT IN `+notNeededSQL+` AND t.project_id IN (`+in+`) ORDER BY od.task_id, d.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +194,8 @@ type GraphDecision struct {
 	// Task is the one the decision is on; it is among the nodes only if it has dependencies itself.
 	Task    TaskSummary   `json:"task"`
 	Parent  *TaskSummary  `json:"parent"`
-	Options []GraphOption `json:"options"` // all of them, by position
+	Options []GraphOption `json:"options"`  // all of them, by position
+	TaskIDs []int64       `json:"task_ids"` // the nodes that wait for it, whatever is chosen, never nil
 }
 
 // GraphOption is a branch of a GraphDecision.
@@ -218,7 +218,7 @@ func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int
 	if err != nil {
 		return nil, err
 	}
-	onOptions, decisions, err := s.graphOptions(ctx, q, here, hereArgs, includeDone)
+	onDecisions, onOptions, decisions, err := s.graphDecisions(ctx, q, here, hereArgs, includeDone)
 	if err != nil {
 		return nil, err
 	}
@@ -226,8 +226,10 @@ func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int
 	for _, e := range found {
 		ids = append(ids, e.From, e.To)
 	}
-	for _, tasks := range onOptions {
-		ids = append(ids, tasks...)
+	for _, on := range []map[int64][]int64{onOptions, onDecisions} {
+		for _, tasks := range on {
+			ids = append(ids, tasks...)
+		}
 	}
 	in, args := In(uniqueIDs(ids))
 	out := &Graph{Decisions: []GraphDecision{}}
@@ -269,7 +271,7 @@ func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int
 			continue
 		}
 		task := tasks[d.TaskID]
-		g := GraphDecision{ID: id, State: d.State, Task: *task, Options: []GraphOption{}}
+		g := GraphDecision{ID: id, State: d.State, Task: *task, Options: []GraphOption{}, TaskIDs: append([]int64{}, onDecisions[id]...)}
 		if task.ParentID != nil && !task.Restricted {
 			g.Parent = tops[*task.ParentID]
 		}
@@ -290,29 +292,36 @@ func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int
 	return out, nil
 }
 
-// graphOptions returns the tasks that depend on options, by option, where they or the decision
-// belong to one of the projects, and the ids of the decisions.
-func (s *Store) graphOptions(ctx context.Context, q Queryer, here string, hereArgs []any, includeDone bool) (map[int64][]int64, []int64, error) {
+// graphDecisions returns the tasks that depend on decisions as a whole, by decision, and those that
+// depend on options, by option, where they or the decision belong to one of the projects, and the ids
+// of the decisions.
+func (s *Store) graphDecisions(ctx context.Context, q Queryer, here string, hereArgs []any, includeDone bool) (onDecisions, onOptions map[int64][]int64, decisions []int64, err error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT od.option_id, od.task_id, d.id FROM task_option_dependencies od
+		SELECT od.option_id, od.task_id, d.id FROM (
+			SELECT od.task_id, od.option_id, o.decision_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
+			UNION ALL SELECT task_id, 0, decision_id FROM task_decision_dependencies) od
 		JOIN tasks t ON t.id = od.task_id JOIN statuses ts ON ts.id = t.status_id
-		JOIN decision_options o ON o.id = od.option_id JOIN decisions d ON d.id = o.decision_id JOIN tasks h ON h.id = d.task_id
+		JOIN decisions d ON d.id = od.decision_id JOIN tasks h ON h.id = d.task_id
 		WHERE (t.project_id IN (`+here+`) OR h.project_id IN (`+here+`)) AND (? OR ts.category <> 'done')
 		ORDER BY d.id, od.option_id, od.task_id`, append(slices.Concat(hereArgs, hereArgs), includeDone)...)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer rows.Close()
-	tasks, decisions := map[int64][]int64{}, []int64{}
+	onDecisions, onOptions = map[int64][]int64{}, map[int64][]int64{}
 	for rows.Next() {
 		var option, task, decision int64
 		if err := rows.Scan(&option, &task, &decision); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		tasks[option] = append(tasks[option], task)
+		if option == 0 {
+			onDecisions[decision] = append(onDecisions[decision], task)
+		} else {
+			onOptions[option] = append(onOptions[option], task)
+		}
 		decisions = append(decisions, decision)
 	}
-	return tasks, uniqueIDs(decisions), rows.Err()
+	return onDecisions, onOptions, uniqueIDs(decisions), rows.Err()
 }
 
 // Timeline returns all tasks of the projects, project by project (by name) in board order, each

@@ -6,10 +6,15 @@ import (
 	"slices"
 )
 
-// Tasks that depend on an option of a decision (roadmap item 90, D-46; docs/api.md, Tasks). Such a
-// task waits while the decision is open, is free when its option is chosen, and is "not needed"
-// when another one is. Nothing of this is stored: it follows from the decisions when it is read.
+// Tasks that depend on a decision (docs/api.md, Tasks). On one of its options (roadmap item 90, D-46):
+// the task waits while the decision is open, is free when its option is chosen, and is "not needed"
+// when another one is. On the decision as a whole (item 94): it waits while the decision is open and is
+// free once it is taken, whatever was chosen. Nothing of this is stored: it follows from the decisions
+// when it is read.
 //
+//   - A task depends on a decision as a whole or on options of it: the later one replaces the other.
+//   - The decision may be on the task itself only as a whole ("first decide how").
+//   - Nobody waits for a decision that nobody has to take any more (see "not needed goes down").
 //   - Several options of one decision: one of them has to be chosen. Of several decisions: each.
 //   - Not needed goes down: to the subtasks, and to the tasks that depend on a decision nobody has
 //     to take any more, because it is open on a task that is not needed itself.
@@ -56,6 +61,10 @@ type NotNeeded struct {
 	Chosen *string `json:"chosen"`
 }
 
+// onDecisionsSQL lists which task depends on which decision, on an option of it or as a whole.
+const onDecisionsSQL = `(SELECT od.task_id, o.decision_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
+	UNION SELECT task_id, decision_id FROM task_decision_dependencies)`
+
 // waitingDecisionsSQL is a JSON array of the open decisions the task t depends on (its own
 // dependencies, not those of its parent), as DecisionRef.
 const waitingDecisionsSQL = `
@@ -63,7 +72,9 @@ const waitingDecisionsSQL = `
                                             'question', CASE WHEN dt.project_id = t.project_id THEN d.question END) ORDER BY d.id)
           FROM decisions d JOIN tasks dt ON dt.id = d.task_id JOIN projects dp ON dp.id = dt.project_id
          WHERE d.state = 'open' AND d.id IN (SELECT o.decision_id FROM task_option_dependencies od
-               JOIN decision_options o ON o.id = od.option_id WHERE od.task_id = t.id))`
+               JOIN decision_options o ON o.id = od.option_id WHERE od.task_id = t.id
+               UNION ALL SELECT dd.decision_id FROM task_decision_dependencies dd WHERE dd.task_id = t.id)
+           AND d.task_id NOT IN ` + notNeededSQL + `)`
 
 // fillNotNeeded puts the reason into the summaries that are not needed (NotNeeded is set, but
 // empty): the task's own decision, else its parent's, else the reason why the open decision it
@@ -215,12 +226,74 @@ func (s *Store) TaskOptionDependencies(ctx context.Context, q Queryer, taskID, v
 	return list, nil
 }
 
-// AttachOptionTasks fills in the tasks that depend on the options of the decisions, as the viewer
-// may see them.
-func (s *Store) AttachOptionTasks(ctx context.Context, q Queryer, viewerID int64, decisions ...*Decision) error {
-	options := map[int64]*DecisionOption{}
-	var ids []int64
+// DecisionDependency is a decision a task depends on as a whole, as the task's detail object lists it.
+type DecisionDependency struct {
+	DecisionID int64  `json:"decision_id"`
+	State      string `json:"state"` // DecisionOpen or DecisionDecided
+	// Question and Chosen are nil where the viewer may not see the decision's task, Chosen also while
+	// the decision is open. Options are empty then.
+	Question *string        `json:"question"`
+	Chosen   *string        `json:"chosen"`
+	Options  []OptionChoice `json:"options"` // by position
+	// Task is the one the decision is on: also the task itself.
+	Task TaskSummary `json:"task"`
+}
+
+// OptionChoice names an option of a decision.
+type OptionChoice struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+// TaskDecisionDependencies returns the decisions a task depends on as a whole.
+func (s *Store) TaskDecisionDependencies(ctx context.Context, q Queryer, taskID, viewerID int64) ([]DecisionDependency, error) {
+	decisions, err := s.decisions(ctx, q, `
+		WHERE d.id IN (SELECT decision_id FROM task_decision_dependencies WHERE task_id = ?) ORDER BY d.created_at, d.id`, taskID)
+	list := []DecisionDependency{}
+	if err != nil || len(decisions) == 0 {
+		return list, err
+	}
+	var holders []int64
 	for _, d := range decisions {
+		holders = append(holders, d.TaskID)
+	}
+	tasks, err := s.TaskSummariesFor(ctx, q, viewerID, uniqueIDs(holders))
+	if err != nil {
+		return nil, err
+	}
+	for i := range decisions {
+		d := &decisions[i]
+		holder := tasks[d.TaskID]
+		if holder == nil {
+			continue
+		}
+		dep := DecisionDependency{DecisionID: d.ID, State: d.State, Options: []OptionChoice{}, Task: *holder}
+		if !holder.Restricted {
+			dep.Question = &d.Question
+			for _, o := range d.Options {
+				dep.Options = append(dep.Options, OptionChoice{o.ID, o.Title})
+				if d.ChosenOptionID != nil && *d.ChosenOptionID == o.ID {
+					dep.Chosen = &o.Title
+				}
+			}
+		}
+		list = append(list, dep)
+	}
+	return list, nil
+}
+
+// AttachDependents fills in the tasks that depend on the decisions as a whole and on their options, as
+// the viewer may see them.
+func (s *Store) AttachDependents(ctx context.Context, q Queryer, viewerID int64, decisions ...*Decision) error {
+	if len(decisions) == 0 {
+		return nil
+	}
+	whole, options := map[int64]*Decision{}, map[int64]*DecisionOption{}
+	var decisionIDs, ids []int64
+	for _, d := range decisions {
+		d.Tasks = []TaskSummary{}
+		whole[d.ID] = d
+		decisionIDs = append(decisionIDs, d.ID)
 		for i := range d.Options {
 			o := &d.Options[i]
 			o.Tasks = []TaskSummary{}
@@ -228,22 +301,23 @@ func (s *Store) AttachOptionTasks(ctx context.Context, q Queryer, viewerID int64
 			ids = append(ids, o.ID)
 		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
 	in, args := In(ids)
+	inWhole, wholeArgs := In(decisionIDs)
 	rows, err := q.QueryContext(ctx, `
-		SELECT option_id, task_id FROM task_option_dependencies WHERE option_id IN (`+in+`) ORDER BY created_at, task_id`, args...)
+		SELECT 0, option_id, task_id, created_at FROM task_option_dependencies WHERE option_id IN (`+in+`)
+		UNION ALL SELECT decision_id, 0, task_id, created_at FROM task_decision_dependencies WHERE decision_id IN (`+inWhole+`)
+		ORDER BY created_at, task_id`, slices.Concat(args, wholeArgs)...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	type pair struct{ option, task int64 }
+	type pair struct{ decision, option, task int64 }
 	var pairs []pair
 	var taskIDs []int64
 	for rows.Next() {
 		var p pair
-		if err := rows.Scan(&p.option, &p.task); err != nil {
+		var at Time
+		if err := rows.Scan(&p.decision, &p.option, &p.task, &at); err != nil {
 			return err
 		}
 		pairs = append(pairs, p)
@@ -258,7 +332,12 @@ func (s *Store) AttachOptionTasks(ctx context.Context, q Queryer, viewerID int64
 		return err
 	}
 	for _, p := range pairs {
-		if t := tasks[p.task]; t != nil {
+		t := tasks[p.task]
+		switch {
+		case t == nil:
+		case p.decision != 0:
+			whole[p.decision].Tasks = append(whole[p.decision].Tasks, *t)
+		default:
 			options[p.option].Tasks = append(options[p.option].Tasks, *t)
 		}
 	}
@@ -268,7 +347,7 @@ func (s *Store) AttachOptionTasks(ctx context.Context, q Queryer, viewerID int64
 // needs is how things stood for the tasks a change can reach, taken before it.
 type needs struct {
 	reached []int64 // those whose own need can change
-	near    []int64 // those they block, whose blockers can change
+	near    []int64 // those they block, and those that wait for a decision on them: what holds them up can change
 	parents []int64
 	idle    []int64 // of reached and near: blocked or not needed
 }
@@ -296,7 +375,9 @@ func (s *Store) needsBefore(ctx context.Context, tx *Tx, tasks ...int64) (*needs
 	}
 	in, args = In(n.reached)
 	if n.near, err = queryIDs(ctx, tx, `
-		SELECT DISTINCT task_id FROM task_dependencies WHERE blocked_by_id IN (`+in+`) ORDER BY task_id`, args...); err != nil {
+		SELECT task_id FROM task_dependencies WHERE blocked_by_id IN (`+in+`)
+		UNION SELECT dd.task_id FROM task_decision_dependencies dd JOIN decisions d ON d.id = dd.decision_id WHERE d.task_id IN (`+in+`)
+		ORDER BY task_id`, slices.Concat(args, args)...); err != nil {
 		return nil, err
 	}
 	if n.parents, err = queryIDs(ctx, tx, `
@@ -346,16 +427,13 @@ func (s *Store) idleAmong(ctx context.Context, q Queryer, tasks []int64) ([]int6
 	return idle, nil
 }
 
-// optionDependents returns the tasks that depend on an option of the decision, or only on the
-// given one (0: any).
-func (s *Store) optionDependents(ctx context.Context, q Queryer, decisionID, optionID int64) ([]int64, error) {
-	return queryIDs(ctx, q, `
-		SELECT DISTINCT od.task_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
-		WHERE o.decision_id = ?1 AND (?2 = 0 OR o.id = ?2) ORDER BY od.task_id`, decisionID, optionID)
+// dependents returns the tasks that depend on the decision, on an option of it or as a whole.
+func (s *Store) dependents(ctx context.Context, q Queryer, decisionID int64) ([]int64, error) {
+	return queryIDs(ctx, q, `SELECT task_id FROM `+onDecisionsSQL+` WHERE decision_id = ? ORDER BY task_id`, decisionID)
 }
 
-// AddOptionDependency records that the task is only needed if the option is chosen. Adding one that
-// exists changes nothing. ErrTaskDependencyCycle if the decision is on the task itself, ErrNotFound
+// AddOptionDependency records that the task is only needed if the option is chosen. It replaces a
+// dependency on the decision as a whole. Adding one that exists changes nothing. ErrTaskDependencyCycle if the decision is on the task itself, ErrNotFound
 // if one of them does not exist. Events: task.updated and task.detail_changed for the task and for
 // the one the decision is on, task.updated for everybody else it touches.
 func (s *Store) AddOptionDependency(ctx context.Context, actorID, taskID, optionID int64) error {
@@ -363,8 +441,13 @@ func (s *Store) AddOptionDependency(ctx context.Context, actorID, taskID, option
 		if exists {
 			return false, nil
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO task_option_dependencies (task_id, option_id, created_by, created_at) VALUES (?, ?, ?, ?)`,
-			taskID, optionID, actorID, Now())
+		if _, err := tx.ExecContext(ctx, `INSERT INTO task_option_dependencies (task_id, option_id, created_by, created_at) VALUES (?, ?, ?, ?)`,
+			taskID, optionID, actorID, Now()); err != nil {
+			return false, err
+		}
+		_, err := tx.ExecContext(ctx, `
+			DELETE FROM task_decision_dependencies WHERE task_id = ? AND decision_id = (SELECT decision_id FROM decision_options WHERE id = ?)`,
+			taskID, optionID)
 		return true, err
 	})
 }
@@ -393,33 +476,92 @@ func (s *Store) changeOptionDependency(ctx context.Context, actorID, taskID, opt
 		if d.TaskID == taskID {
 			return ErrTaskDependencyCycle
 		}
-		before, err := s.needsBefore(ctx, tx, taskID)
-		if err != nil {
-			return err
-		}
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM task_option_dependencies WHERE task_id = ? AND option_id = ?)`,
 			taskID, optionID).Scan(&exists); err != nil {
 			return err
 		}
-		if changed, err := change(tx, exists); err != nil || !changed {
-			return err
-		}
-		if err := s.logOptionDependency(ctx, tx, actorID, kind, taskID, d, optionID); err != nil {
-			return err
-		}
-		touched, err := s.needsAfter(ctx, tx, actorID, before)
-		if err != nil {
-			return err
-		}
-		s.tasksChanged(ctx, tx, actorID, append(touched, taskID, d.TaskID), []int64{taskID, d.TaskID})
-		return nil
+		return s.changeDependency(ctx, tx, actorID, taskID, d, kind, optionID, func() (bool, error) { return change(tx, exists) })
 	})
 }
 
-// logOptionDependency writes the row on the waiting task. Like for a dependency on a task, only the
-// reference is logged if the decision belongs to another project.
-func (s *Store) logOptionDependency(ctx context.Context, tx *Tx, actorID int64, kind string, taskID int64, d *Decision, optionID int64) error {
+// AddDecisionDependency records that the task waits until the decision is taken, whatever is chosen. It
+// replaces dependencies on options of that decision. Adding one that exists changes nothing. The
+// decision may be on the task itself. ErrNotFound if one of them does not exist. Events as for
+// AddOptionDependency.
+func (s *Store) AddDecisionDependency(ctx context.Context, actorID, taskID, decisionID int64) error {
+	return s.Tx(ctx, func(tx *Tx) error {
+		d, err := s.Decision(ctx, tx, decisionID)
+		if err != nil {
+			return err
+		}
+		return s.addDecisionDependency(ctx, tx, actorID, taskID, d)
+	})
+}
+
+func (s *Store) addDecisionDependency(ctx context.Context, tx *Tx, actorID, taskID int64, d *Decision) error {
+	return s.changeDependency(ctx, tx, actorID, taskID, d, ActDecisionDependencyAdded, 0, func() (bool, error) {
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO task_decision_dependencies (task_id, decision_id, created_by, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			taskID, d.ID, actorID, Now())
+		if err != nil {
+			return false, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return false, err
+		}
+		_, err = tx.ExecContext(ctx, `
+			DELETE FROM task_option_dependencies WHERE task_id = ? AND option_id IN (SELECT id FROM decision_options WHERE decision_id = ?)`,
+			taskID, d.ID)
+		return true, err
+	})
+}
+
+// RemoveDecisionDependency removes it. ErrNotFound if there is none.
+func (s *Store) RemoveDecisionDependency(ctx context.Context, actorID, taskID, decisionID int64) error {
+	return s.Tx(ctx, func(tx *Tx) error {
+		d, err := s.Decision(ctx, tx, decisionID)
+		if err != nil {
+			return err
+		}
+		return s.changeDependency(ctx, tx, actorID, taskID, d, ActDecisionDependencyRemoved, 0, func() (bool, error) {
+			res, err := tx.ExecContext(ctx, `DELETE FROM task_decision_dependencies WHERE task_id = ? AND decision_id = ?`, taskID, decisionID)
+			if err != nil {
+				return false, err
+			}
+			n, err := res.RowsAffected()
+			if err == nil && n == 0 {
+				err = ErrNotFound
+			}
+			return true, err
+		})
+	})
+}
+
+// changeDependency runs a change to what the task depends on of the decision, with its activity row
+// (optionID 0: the decision as a whole), notifications and events, unless change reports that it wrote nothing.
+func (s *Store) changeDependency(ctx context.Context, tx *Tx, actorID, taskID int64, d *Decision, kind string, optionID int64, change func() (bool, error)) error {
+	before, err := s.needsBefore(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	if changed, err := change(); err != nil || !changed {
+		return err
+	}
+	if err := s.logDependency(ctx, tx, actorID, kind, taskID, d, optionID); err != nil {
+		return err
+	}
+	touched, err := s.needsAfter(ctx, tx, actorID, before)
+	if err != nil {
+		return err
+	}
+	s.tasksChanged(ctx, tx, actorID, append(touched, taskID, d.TaskID), []int64{taskID, d.TaskID})
+	return nil
+}
+
+// logDependency writes the row on the waiting task (optionID 0: it is about the decision as a whole).
+// Like for a dependency on a task, only the reference is logged if the decision belongs to another project.
+func (s *Store) logDependency(ctx context.Context, tx *Tx, actorID int64, kind string, taskID int64, d *Decision, optionID int64) error {
 	task, err := s.taskRow(ctx, tx, taskID)
 	if err != nil {
 		return err
@@ -428,28 +570,50 @@ func (s *Store) logOptionDependency(ctx context.Context, tx *Tx, actorID int64, 
 	if err != nil {
 		return err
 	}
-	data := map[string]any{"decision_of": holder.ref(), "question": nil, "option": nil}
-	if o := d.option(optionID); o != nil && task.ProjectID == holder.ProjectID {
-		data["question"], data["option"] = d.Question, o.Title
+	data := map[string]any{"decision_of": holder.ref(), "question": nil}
+	visible := task.ProjectID == holder.ProjectID
+	if visible {
+		data["question"] = d.Question
+	}
+	if optionID != 0 {
+		data["option"] = nil
+		if o := d.option(optionID); o != nil && visible {
+			data["option"] = o.Title
+		}
 	}
 	return s.AddActivity(ctx, tx, taskID, actorID, kind, data)
 }
 
-// logOptionDependenciesGone logs, before a decision or one of its options (0: all) is deleted, that
-// the tasks do not depend on it any more.
-func (s *Store) logOptionDependenciesGone(ctx context.Context, tx *Tx, actorID int64, d *Decision, optionID int64) error {
+// logDependenciesGone logs, before a decision (optionID 0) or one of its options is deleted, that the
+// tasks do not depend on it any more.
+func (s *Store) logDependenciesGone(ctx context.Context, tx *Tx, actorID int64, d *Decision, optionID int64) error {
 	for _, o := range d.Options {
 		if optionID != 0 && o.ID != optionID {
 			continue
 		}
-		tasks, err := s.optionDependents(ctx, tx, d.ID, o.ID)
+		tasks, err := queryIDs(ctx, tx, `SELECT task_id FROM task_option_dependencies WHERE option_id = ? ORDER BY task_id`, o.ID)
 		if err != nil {
 			return err
 		}
 		for _, id := range tasks {
-			if err := s.logOptionDependency(ctx, tx, actorID, ActOptionDependencyRemoved, id, d, o.ID); err != nil {
+			if err := s.logDependency(ctx, tx, actorID, ActOptionDependencyRemoved, id, d, o.ID); err != nil {
 				return err
 			}
+		}
+	}
+	if optionID != 0 {
+		return nil
+	}
+	tasks, err := queryIDs(ctx, tx, `SELECT task_id FROM task_decision_dependencies WHERE decision_id = ? ORDER BY task_id`, d.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range tasks {
+		if id == d.TaskID {
+			continue // its log says that the decision is gone
+		}
+		if err := s.logDependency(ctx, tx, actorID, ActDecisionDependencyRemoved, id, d, 0); err != nil {
+			return err
 		}
 	}
 	return nil

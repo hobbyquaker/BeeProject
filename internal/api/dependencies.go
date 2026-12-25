@@ -8,12 +8,14 @@ import (
 	"github.com/hobbyquaker/BeeProject/internal/store"
 )
 
-// Task dependencies (docs/api.md, Tasks). Roadmap items 7 and 90.
+// Task dependencies (docs/api.md, Tasks). Roadmap items 7, 90 and 94.
 func (a *API) registerDependencyRoutes(mux *http.ServeMux) {
 	a.route(mux, "POST /tasks/{id}/dependencies", a.addDependency)
 	a.route(mux, "DELETE /tasks/{id}/dependencies/{blocked_by_id}", a.removeDependency)
 	a.route(mux, "POST /tasks/{id}/option-dependencies", a.addOptionDependency)
 	a.route(mux, "DELETE /tasks/{id}/option-dependencies/{option_id}", a.removeOptionDependency)
+	a.route(mux, "POST /tasks/{id}/decision-dependencies", a.addDecisionDependency)
+	a.route(mux, "DELETE /tasks/{id}/decision-dependencies/{decision_id}", a.removeDecisionDependency)
 }
 
 // addDependency needs the member role in the task's project and at least viewer in the
@@ -82,10 +84,7 @@ func (a *API) addOptionDependency(w http.ResponseWriter, r *http.Request) error 
 	ctx, db := r.Context(), a.store.DB()
 	decisionID, err := a.store.DecisionOfOption(ctx, db, in.OptionID)
 	if err == nil {
-		var d *store.Decision
-		if d, err = a.store.Decision(ctx, db, decisionID); err == nil {
-			_, _, err = a.store.TaskRole(ctx, db, d.TaskID, currentUser(r).ID)
-		}
+		err = a.seesDecision(r, decisionID)
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		return httpx.Invalid("option_id", "decision option not found")
@@ -113,6 +112,64 @@ func (a *API) removeOptionDependency(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	if err := a.store.RemoveOptionDependency(r.Context(), currentUser(r).ID, taskID, optionID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return httpx.NotFound("dependency not found")
+		}
+		return err
+	}
+	return a.writeTask(w, r, http.StatusOK, taskID)
+}
+
+// seesDecision returns store.ErrNotFound if there is no such decision or the caller may not see it.
+func (a *API) seesDecision(r *http.Request, id int64) error {
+	ctx, db := r.Context(), a.store.DB()
+	d, err := a.store.Decision(ctx, db, id)
+	if err == nil {
+		_, _, err = a.store.TaskRole(ctx, db, d.TaskID, currentUser(r).ID)
+	}
+	return err
+}
+
+// addDecisionDependency: the task waits until the decision is taken, whatever is chosen. The rules are
+// those of addOptionDependency, but the decision may be on the task itself.
+func (a *API) addDecisionDependency(w http.ResponseWriter, r *http.Request) error {
+	taskID, _, _, err := a.pathTask(r, store.RoleMember)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		DecisionID int64 `json:"decision_id"`
+	}
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.DecisionID < 1 {
+		return httpx.Invalid("decision_id", "is required")
+	}
+	err = a.seesDecision(r, in.DecisionID)
+	if errors.Is(err, store.ErrNotFound) {
+		return httpx.Invalid("decision_id", "decision not found")
+	}
+	if err != nil {
+		return err
+	}
+	if err := a.store.AddDecisionDependency(r.Context(), currentUser(r).ID, taskID, in.DecisionID); err != nil {
+		return taskError(err)
+	}
+	return a.writeTask(w, r, http.StatusOK, taskID)
+}
+
+// removeDecisionDependency needs the member role in the task's project only, like removeDependency.
+func (a *API) removeDecisionDependency(w http.ResponseWriter, r *http.Request) error {
+	taskID, _, _, err := a.pathTask(r, store.RoleMember)
+	if err != nil {
+		return err
+	}
+	decisionID, err := httpx.PathID(r, "decision_id")
+	if err != nil {
+		return err
+	}
+	if err := a.store.RemoveDecisionDependency(r.Context(), currentUser(r).ID, taskID, decisionID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return httpx.NotFound("dependency not found")
 		}

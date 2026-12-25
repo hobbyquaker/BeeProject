@@ -48,6 +48,9 @@
 	const label = $derived(
 		[
 			`${t(decided ? 'graph.decision.decided' : 'graph.decision.open')}: ${question}`,
+			...(d.task_ids.length
+				? [`${t('graph.decision.whole')}: ${d.task_ids.map(nameOf).filter(Boolean).join(', ')}`]
+				: []),
 			...d.options.map(optionText)
 		].join('. ')
 	);

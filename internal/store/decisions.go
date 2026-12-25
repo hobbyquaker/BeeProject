@@ -41,6 +41,9 @@ type Decision struct {
 	CreatedBy      *User            `json:"created_by"`
 	CreatedAt      Time             `json:"created_at"`
 	UpdatedAt      Time             `json:"updated_at"`
+
+	// Tasks are those that wait until it is taken, whatever is chosen; filled in by AttachDependents.
+	Tasks []TaskSummary `json:"tasks"`
 }
 
 // DecisionOption is one of the answers to choose from.
@@ -51,7 +54,7 @@ type DecisionOption struct {
 	PriceCents  *int64  `json:"price_cents"` // in the project's currency; nil: no price known
 	Position    float64 `json:"position"`
 
-	// Tasks are those that are only needed if this option is chosen; filled in by AttachOptionTasks.
+	// Tasks are those that are only needed if this option is chosen; filled in by AttachDependents.
 	Tasks []TaskSummary `json:"tasks"`
 }
 
@@ -185,8 +188,9 @@ func (s *Store) TaskDecisions(ctx context.Context, q Queryer, taskID int64) ([]D
 	return s.decisions(ctx, q, `WHERE d.task_id = ? ORDER BY d.state = 'decided', d.created_at, d.id`, taskID)
 }
 
-// CreateDecision adds an open decision to a task, with its activity row and events.
-func (s *Store) CreateDecision(ctx context.Context, actorID, taskID int64, f DecisionFields, options []DecisionOptionFields) (*Decision, error) {
+// CreateDecision adds an open decision to a task, with its activity row and events. With taskWaits the
+// task depends on it from the start (AddDecisionDependency).
+func (s *Store) CreateDecision(ctx context.Context, actorID, taskID int64, f DecisionFields, options []DecisionOptionFields, taskWaits bool) (*Decision, error) {
 	if len(options) > MaxDecisionOptions {
 		return nil, ErrTooManyOptions
 	}
@@ -211,9 +215,14 @@ func (s *Store) CreateDecision(ctx context.Context, actorID, taskID int64, f Dec
 		if err := s.AddActivity(ctx, tx, taskID, actorID, ActDecisionAdded, map[string]any{"question": f.Question}); err != nil {
 			return err
 		}
+		if d, err = s.Decision(ctx, tx, id); err != nil {
+			return err
+		}
+		if taskWaits {
+			return s.addDecisionDependency(ctx, tx, actorID, taskID, d)
+		}
 		s.decisionsChanged(ctx, tx, projectID, actorID, taskID)
-		d, err = s.Decision(ctx, tx, id)
-		return err
+		return nil
 	})
 	return d, err
 }
@@ -227,8 +236,8 @@ func addDecisionOption(ctx context.Context, tx *Tx, decisionID int64, o Decision
 }
 
 // changeDecision runs change on the current decision in a transaction. If change reports that
-// it wrote something, updated_at moves and the events go out, also for the tasks that depend on an
-// option of the decision (needs.go); otherwise nothing happens.
+// it wrote something, updated_at moves and the events go out, also for the tasks that depend on
+// the decision (needs.go); otherwise nothing happens.
 func (s *Store) changeDecision(ctx context.Context, actorID, id int64, change func(tx *Tx, d *Decision) (changed bool, err error)) (*Decision, error) {
 	var d *Decision
 	err := s.Tx(ctx, func(tx *Tx) error {
@@ -236,7 +245,7 @@ func (s *Store) changeDecision(ctx context.Context, actorID, id int64, change fu
 		if d, err = s.Decision(ctx, tx, id); err != nil {
 			return err
 		}
-		waited, err := s.optionDependents(ctx, tx, id, 0)
+		waited, err := s.dependents(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -326,7 +335,7 @@ func (s *Store) DeleteDecisionOption(ctx context.Context, actorID, id, optionID 
 		if d.ChosenOptionID != nil && *d.ChosenOptionID == optionID {
 			return false, ErrOptionChosen
 		}
-		if err := s.logOptionDependenciesGone(ctx, tx, actorID, d, optionID); err != nil {
+		if err := s.logDependenciesGone(ctx, tx, actorID, d, optionID); err != nil {
 			return false, err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM decision_options WHERE id = ?`, optionID)
@@ -414,7 +423,7 @@ func (s *Store) DeleteDecision(ctx context.Context, actorID, id int64) error {
 		if err != nil {
 			return err
 		}
-		waited, err := s.optionDependents(ctx, tx, id, 0)
+		waited, err := s.dependents(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -422,7 +431,7 @@ func (s *Store) DeleteDecision(ctx context.Context, actorID, id int64) error {
 		if err != nil {
 			return err
 		}
-		if err := s.logOptionDependenciesGone(ctx, tx, actorID, d, 0); err != nil {
+		if err := s.logDependenciesGone(ctx, tx, actorID, d, 0); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE id = ?`, id); err != nil {

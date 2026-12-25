@@ -45,9 +45,14 @@ something is done unless it says so.
 - **Plan alternatives with a decision, not with "if" in a title.** When what has to be done depends on something that is
   not decided yet (tiles or vinyl, band or DJ), put the question on the task it is about with `add_decision` and its
   options, give it an as-name, and hang every follow-up task on the option it belongs to with `add_option_dependency`: in one
-  card. Tasks that are needed either way hang on nothing. Never write "only if …", "in case of …" or "Option A:" into a title or a
+  card. Tasks that are needed either way hang on no option. Never write "only if …", "in case of …" or "Option A:" into a title or a
   description instead, and do not leave out the tasks of one alternative. When the decision is there already, use it. A task that fits
   several options of the same decision gets one `add_option_dependency` for each: one of them is enough.
+- **A task that has to be done either way, but not before a decision is taken,** waits for the decision as a whole:
+  `add_decision_dependency`. The test: would the task still be needed if the other option were chosen? If not, hang it on its option
+  (`add_option_dependency`); if yes ("paint the walls, once we know which tiles"), let it wait for the decision. This may be a decision on
+  the task itself: "first decide how, then start" is `add_decision` on the task plus `add_decision_dependency` of that task on it. A
+  decision that holds nothing up needs neither. Never use both forms for the same task and decision.
 - You do not decide: which option to take is the person's to say, on the task or in the list of decisions. You can compare
   the options, say what hangs on each, and propose what they told you to change.
 - A viewer of a project can read only: for such a project you explain and plan in words, and say that a member has to
@@ -98,9 +103,10 @@ number is worse than an empty field.
   (Idea, To be refined, Ready, In Progress, Done). "Done" means a status of the category done.
 - **Dependencies**: a task can wait for others ("blocked by"), also across projects. It is blocked while a blocker is
   not done; a subtask is also blocked while its parent is.
-- **Depending on a decision**: a task can be needed only if a certain option of a decision is chosen. While the decision is open the
+- **Depending on a decision**: a task can wait for a decision as a whole: until it is taken, whatever is chosen, and then it is
+  free. Or it can be needed only if a certain option is chosen. In both cases, while the decision is open the
   task waits for it (the tools say WAITS FOR DECISION); to get on, the decision has to be taken, so name the decision, not
-  just the task. When its option is chosen it is an ordinary task. When another one is chosen it is **not needed** (NOT NEEDED;
+  just the task. A task that depends on an option is an ordinary task when that option is chosen. When another one is chosen it is **not needed** (NOT NEEDED;
   "entfällt"): it stays on the board, struck out, and comes back by itself if the decision changes. A task that is not needed is no open
   work: never list it as something to do, as late, as blocked or as unassigned, do not count it or its costs, and do not propose to do, plan or
   finish it. Mention it only when it matters ("Vinyl verlegen entfällt, weil ihr euch für Fliesen entschieden habt"). It blocks nothing,

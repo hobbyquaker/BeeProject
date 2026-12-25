@@ -136,7 +136,7 @@ export interface TaskSummary {
 	checklist_done_count: number;
 	/** Waits for a task (`open_blocker_ids`) or for a decision (`waiting_decisions`). */
 	blocked: boolean;
-	/** The open decisions it depends on an option of (its own, not those of its parent). */
+	/** The open decisions it depends on, as a whole or on an option (its own, not those of its parent). */
 	waiting_decisions: DecisionRef[];
 	/** Another option was chosen than the one it depends on (D-46). It waits for nothing then. */
 	not_needed: NotNeeded | null;
@@ -171,6 +171,18 @@ export interface DecisionRef {
 export interface NotNeeded extends DecisionRef {
 	/** What was chosen; `null` like the question. */
 	chosen: string | null;
+}
+
+/** A decision a task waits for, whatever is chosen. */
+export interface DecisionDependency {
+	decision_id: Id;
+	state: DecisionState;
+	/** `null` (and no options) when the caller cannot see the decision; `chosen` also while it is open. */
+	question: string | null;
+	chosen: string | null;
+	options: { id: Id; title: string }[];
+	/** The task the decision is on: it can be the waiting task itself. */
+	task: TaskLink;
 }
 
 /** An option of a decision a task depends on. */
@@ -216,6 +228,7 @@ export interface Task extends TaskSummary {
 	blocked_by: TaskLink[];
 	blocks: TaskLink[];
 	depends_on_options: OptionDependency[];
+	depends_on_decisions: DecisionDependency[];
 	attachments: Attachment[];
 	/** Whether the caller watches the task, and why; everybody who does (D-29). */
 	watching: boolean;
@@ -257,6 +270,8 @@ export type ActivityKind =
 	| 'dependency_removed'
 	| 'option_dependency_added'
 	| 'option_dependency_removed'
+	| 'decision_dependency_added'
+	| 'decision_dependency_removed'
 	| 'subtask_added'
 	| 'attachment_added'
 	| 'attachment_removed'
@@ -380,6 +395,8 @@ export interface Decision {
 	created_by: User;
 	created_at: Timestamp;
 	updated_at: Timestamp;
+	/** Those that wait until it is taken, whatever is chosen. */
+	tasks: TaskLink[];
 }
 
 export interface ProjectDecision {
@@ -649,6 +666,8 @@ export interface GraphDecision {
 	parent: TaskLink | null;
 	/** All of them, also those nobody depends on. */
 	options: GraphOption[];
+	/** Those that wait for it, whatever is chosen. */
+	task_ids: Id[];
 }
 export interface GraphOption {
 	id: Id;
@@ -746,6 +765,8 @@ export interface DecisionCreate {
 	question: string;
 	context?: string | null;
 	options?: DecisionOptionInput[];
+	/** The task waits for it from the start. */
+	task_waits?: boolean;
 }
 export interface DecisionUpdate {
 	question?: string;

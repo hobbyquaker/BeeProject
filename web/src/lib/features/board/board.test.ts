@@ -340,6 +340,11 @@ describe('subtasks on the board', () => {
 		const holder = task(5, { blocked: true, open_blocker_ids: [11] });
 		expect(waits(a, task(1, by(5)), holder)).toBeUndefined();
 		expect(waits(b, task(1, by(5)), holder)).toEqual([7]);
+		// On the task itself: it holds up all its subtasks but the one the task waits for.
+		expect(waits(a, task(1, by(1)))).toEqual([7]);
+		const first = task(1, { ...by(1), open_blocker_ids: [11] });
+		expect(waits(a, first)).toBeUndefined();
+		expect(waits(b, first)).toEqual([7]);
 	});
 
 	it('own cards: a task whose subtasks are all not needed has its own card again', () => {

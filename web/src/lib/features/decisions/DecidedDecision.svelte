@@ -14,6 +14,7 @@
 	import { hasFormDraft, newOptionField, optionField, questionField } from './drafts';
 	import { chosenOption } from './logic';
 	import { t } from './messages';
+	import { dependentCount } from './need';
 	import QuestionForm from './QuestionForm.svelte';
 
 	interface Props {
@@ -41,7 +42,7 @@
 	const chosen = $derived(chosenOption(decision));
 
 	async function remove() {
-		const waiting = new Set(decision.options.flatMap((o) => o.tasks.map((x) => x.id))).size;
+		const waiting = dependentCount(decision);
 		const sure = await confirm({
 			title: t('decision.deleteTitle'),
 			body: waiting

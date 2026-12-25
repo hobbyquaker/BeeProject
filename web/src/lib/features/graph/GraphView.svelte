@@ -78,7 +78,7 @@
 	} from './layout';
 	import { graphHref } from './links';
 	import { titleOf } from '$lib/features/task/title';
-	import { decisionsFor, forksOf, isTask, lineState, sizeOf } from './decisions';
+	import { decisionsFor, dependentsOf, forksOf, isTask, lineState, sizeOf } from './decisions';
 	import ForkNode from './ForkNode.svelte';
 	import { canEditIn } from '$lib/stores/allProjects.svelte';
 	import { toast } from '$lib/stores/toasts.svelte';
@@ -156,7 +156,7 @@
 					(d) =>
 						!everywhere ||
 						isShown(d.task.id, d.task) ||
-						d.options.some((o) => o.task_ids.some((id) => isShown(id)))
+						[...dependentsOf(d)].some((id) => isShown(id))
 				)
 			);
 		const here = new Set(shown.map((x) => x.id));
@@ -164,7 +164,8 @@
 		const hidden = new Set(own.filter((x) => !here.has(x.id)).map((x) => x.id));
 		return forksOf(
 			mine.decisions,
-			(id, d) => !hidden.has(id) && (mine.held.has(d.id) || here.has(id))
+			// That the task in focus waits for its own decision shows on the task: the frame has no arrow into it.
+			(id, d) => id !== parentId && !hidden.has(id) && (mine.held.has(d.id) || here.has(id))
 		);
 	});
 	const focus = $derived.by(() => {
@@ -549,11 +550,15 @@
 			} else {
 				const lost = new Set(d.options.flatMap((o) => (o === option ? [] : o.task_ids)));
 				for (const id of option.task_ids) lost.delete(id);
+				const freed = d.state === 'open' ? d.task_ids.length : 0;
 				const facts = [
 					option.task_ids.length
 						? t('graph.choose.possible', { count: option.task_ids.length })
-						: t('graph.choose.none'),
-					lost.size ? t('graph.choose.lost', { count: lost.size }) : ''
+						: freed
+							? ''
+							: t('graph.choose.none'),
+					lost.size ? t('graph.choose.lost', { count: lost.size }) : '',
+					freed ? t('graph.choose.free', { count: freed }) : ''
 				];
 				const sure = await confirm({
 					title: t('graph.choose.title', { title }),
@@ -1229,7 +1234,7 @@
 						</span>
 						<span class="shrink-0">
 							{t('graph.decision.facts', {
-								count: new Set(centreFork.options.flatMap((o) => o.task_ids)).size
+								count: dependentsOf(centreFork).size
 							})}
 						</span>
 					{:else}

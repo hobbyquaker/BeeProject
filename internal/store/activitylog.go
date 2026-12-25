@@ -25,6 +25,9 @@ const (
 	ActOptionDependencyAdded   = "option_dependency_added"
 	ActOptionDependencyRemoved = "option_dependency_removed"
 
+	ActDecisionDependencyAdded   = "decision_dependency_added"
+	ActDecisionDependencyRemoved = "decision_dependency_removed"
+
 	ActAttachmentAdded     = "attachment_added"
 	ActAttachmentRemoved   = "attachment_removed"
 	ActCommentAdded        = "comment_added"

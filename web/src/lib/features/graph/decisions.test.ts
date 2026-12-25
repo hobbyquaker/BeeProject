@@ -24,7 +24,13 @@ const holder = (id: number, part: Partial<TaskSummary> = {}) =>
 		...part
 	}) as TaskSummary;
 /** Options as lists of the tasks that depend on them. */
-function decision(id: number, options: number[][], chosen = -1, on = holder(1)): GraphDecision {
+function decision(
+	id: number,
+	options: number[][],
+	chosen = -1,
+	on = holder(1),
+	whole: number[] = []
+): GraphDecision {
 	return {
 		id,
 		question: `Q${id}?`,
@@ -36,7 +42,8 @@ function decision(id: number, options: number[][], chosen = -1, on = holder(1)):
 			title: `O${i}`,
 			chosen: i === chosen,
 			task_ids
-		}))
+		})),
+		task_ids: whole
 	};
 }
 
@@ -73,6 +80,21 @@ describe('decisions in the graph', () => {
 		const { nodes, lines } = forksOf([d]);
 		expect(lines.map((e) => lineState(nodes, e))).toEqual(['lost', 'lost', 'chosen', 'chosen']);
 		expect(lineState(nodes, { from: 5, to: 6 })).toBeNull();
+	});
+	it('leads from the decision itself to what waits for it whatever is chosen', () => {
+		const states = (chosen: number, on?: TaskSummary) => {
+			const { nodes, lines } = forksOf([decision(1, [[5], []], chosen, on, [6, 1])]);
+			const mine = lines.filter((e) => e.from === decisionNode(1) && isTask(e.to));
+			expect(mine.map((e) => e.to)).toEqual([6, 1]);
+			return mine.map((e) => lineState(nodes, e));
+		};
+		expect(states(-1)).toEqual(['open', 'open']);
+		expect(states(1)).toEqual(['chosen', 'chosen']); // whichever it is
+		const reason = { id: 1, task_id: 1, ref: 'T-1', question: null, chosen: null };
+		expect(states(-1, holder(1, { not_needed: reason }))).toEqual(['lost', 'lost']);
+		// It takes part in the focus on one task through it, too.
+		const d = decision(2, [[]], -1, holder(3), [6]);
+		expect(decisionsFor(1, new Set([6]), [d]).decisions).toEqual([d]);
 	});
 	it('is laid out left to right, with room for every node', () => {
 		const { nodes, lines } = forksOf([decision(1, [[5], [6]])]);

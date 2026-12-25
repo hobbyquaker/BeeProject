@@ -42,6 +42,7 @@ function summary(t: TaskSummary): TaskSummary {
 		blocked_by: _b,
 		blocks: _k,
 		depends_on_options: _o,
+		depends_on_decisions: _q,
 		attachments: _a,
 		watching: _w,
 		watch_reason: _r,

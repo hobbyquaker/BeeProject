@@ -242,6 +242,8 @@ export type ProposalOp =
 	| 'remove_dependency'
 	| 'add_option_dependency'
 	| 'remove_option_dependency'
+	| 'add_decision_dependency'
+	| 'remove_decision_dependency'
 	| 'add_shopping_item'
 	| 'add_decision'
 	| 'add_booking'

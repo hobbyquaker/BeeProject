@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * The tasks that are only needed if this option is chosen, on the option's card in the task
-	 * panel: to open, to take off, and to add (a new one right here, or one there is).
+	 * panel: to open, to take off, and to add (a new one right here, or one there is). Without an
+	 * option: those that wait for the decision, whatever is chosen.
 	 */
 	import { Plus, X } from '@lucide/svelte';
 	import {
@@ -21,11 +22,11 @@
 	import { toast } from '$lib/stores/toasts.svelte';
 	import { errorMessage } from '$lib/utils/errors';
 	import { t } from './messages';
-	import { isOver } from './need';
+	import { isOver, waitingTasks } from './need';
 
 	interface Props {
 		decision: Decision;
-		option: DecisionOption;
+		option?: DecisionOption;
 		projectId: Id;
 		canEdit: boolean;
 		/** Something changed: load the decisions again. */
@@ -39,7 +40,13 @@
 	$effect(() => {
 		if (!open) error = null;
 	});
-	const linked = $derived(new Set(option.tasks.map((x) => x.id)));
+	const list = $derived(option ? option.tasks : waitingTasks(decision));
+	const linked = $derived(new Set(list.map((x) => x.id)));
+	const addLabel = $derived(
+		option
+			? t('need.addTo', { title: option.title })
+			: t('need.addToWhole', { title: decision.question })
+	);
 
 	async function add(get: () => Promise<TaskSummary>) {
 		if (busy) return;
@@ -47,7 +54,11 @@
 		error = null;
 		try {
 			const task = await get();
-			tasks.set(await api.tasks.addOption(task.id, option.id));
+			tasks.set(
+				await (option
+					? api.tasks.addOption(task.id, option.id)
+					: api.tasks.addDecision(task.id, decision.id))
+			);
 			open = false;
 			onchange();
 		} catch (e) {
@@ -67,7 +78,11 @@
 	}
 	async function remove(id: Id) {
 		try {
-			tasks.set(await api.tasks.removeOption(id, option.id));
+			tasks.set(
+				await (option
+					? api.tasks.removeOption(id, option.id)
+					: api.tasks.removeDecision(id, decision.id))
+			);
 			onchange();
 		} catch (e) {
 			toast.error(e);
@@ -75,12 +90,12 @@
 	}
 </script>
 
-{#if option.tasks.length || canEdit}
+{#if list.length || canEdit}
 	<div class="relative mt-auto border-t border-line/70 pt-1.5" data-no-pick>
-		{#if option.tasks.length}
-			<p class="mb-0.5 text-xs text-muted">{t('need.only')}</p>
+		{#if list.length}
+			<p class="mb-0.5 text-xs text-muted">{t(option ? 'need.only' : 'need.whole')}</p>
 			<ul>
-				{#each option.tasks as link (link.id)}
+				{#each list as link (link.id)}
 					<li
 						class="group/dep relative flex min-h-7 items-center gap-2 text-[0.8125rem] touch:min-h-10"
 					>
@@ -113,7 +128,7 @@
 			</ul>
 		{/if}
 		{#if canEdit}
-			<Popover bind:open align="start" label={t('need.addTo', { title: option.title })}>
+			<Popover bind:open align="start" label={addLabel}>
 				{#snippet trigger(props)}
 					<Button
 						{...props}
@@ -121,14 +136,15 @@
 						variant="ghost"
 						icon={Plus}
 						class="-ml-2"
-						aria-label={t('need.addTo', { title: option.title })}
+						aria-label={addLabel}
 					>
-						{t('need.add')}
+						{t(option ? 'need.add' : 'need.addWhole')}
 					</Button>
 				{/snippet}
 				<TaskPicker
-					label={t('need.addTo', { title: option.title })}
-					filter={(x) => !linked.has(x.id) && x.id !== decision.task_id}
+					label={addLabel}
+					filter={(x) => !linked.has(x.id) && (!option || x.id !== decision.task_id)}
+					preferNew
 					{error}
 					{busy}
 					oncreate={create}

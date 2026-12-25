@@ -97,7 +97,7 @@ func readTools() map[string]*tool {
 			run: listTasks,
 		},
 		&tool{
-			def: llm.Tool{Name: "get_tasks", Description: "Read tasks in full by their refs (up to 8): description, status, dates, subtasks, what they wait for (blocked_by) and what waits for them (blocks), the options of decisions they are only needed for (depends_on_options), attachments by name, things to buy, decisions with options, bookings of service providers with their payments. With comments: the comments; with history: the activity log (who changed what when).",
+			def: llm.Tool{Name: "get_tasks", Description: "Read tasks in full by their refs (up to 8): description, status, dates, subtasks, what they wait for (blocked_by) and what waits for them (blocks), the decisions they wait for, whatever is chosen (depends_on_decisions), the options of decisions they are only needed for (depends_on_options), attachments by name, things to buy, decisions with options, bookings of service providers with their payments. With comments: the comments; with history: the activity log (who changed what when).",
 				Schema: obj(map[string]any{
 					"refs":     strs("task refs like BAD-12, at most 8"),
 					"comments": boolean("also the comments"),
@@ -141,7 +141,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_dependencies", Description: "The dependency graph of a project: the tasks that wait for others or are waited for, and every edge \"A must be done before B\" (also to tasks of other projects); then the decisions tasks depend on, each option with the tasks that are only needed if it is chosen.",
+			def: llm.Tool{Name: "get_dependencies", Description: "The dependency graph of a project: the tasks that wait for others or are waited for, and every edge \"A must be done before B\" (also to tasks of other projects); then the decisions tasks depend on: the tasks that wait for the decision whatever is chosen, and each option with the tasks that are only needed if it is chosen.",
 				Schema: obj(map[string]any{"project": str(projectArg), "include_done": boolean("also dependencies with a done task (default false)")}, "project")},
 			words:    Words{"Liest die Abhängigkeiten", "Reads the dependencies"},
 			describe: func(in map[string]any) string { return sArg(in, "project") },
@@ -163,7 +163,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_decisions", Description: "Decisions (a question on a task with options, decided later): with project, the decisions of the project (state open, decided or all; default open), the one that holds up the most important work first; with task, the decisions of that task. Each with its options, prices, the choice and the rationale; tasks under an option are those only needed if it is chosen.",
+			def: llm.Tool{Name: "get_decisions", Description: "Decisions (a question on a task with options, decided later): with project, the decisions of the project (state open, decided or all; default open), the one that holds up the most important work first; with task, the decisions of that task. Each with its options, prices, the choice and the rationale; tasks of the decision itself wait until it is taken, tasks under an option are those only needed if it is chosen.",
 				Schema: obj(map[string]any{
 					"project": str("the project's key"),
 					"task":    str("a task ref"),
@@ -497,7 +497,7 @@ func (t *turn) taskGraph(ctx context.Context, in map[string]any, endpoint, listK
 	return b.String(), nil
 }
 
-// decisionLines says what hangs on the options of the decisions in a graph; refs are its tasks.
+// decisionLines says what hangs on the decisions in a graph and on their options; refs are its tasks.
 func decisionLines(raw json.RawMessage, refs map[int64]string) string {
 	var list []struct {
 		Question *string `json:"question"`
@@ -510,6 +510,7 @@ func decisionLines(raw json.RawMessage, refs map[int64]string) string {
 			Chosen  bool    `json:"chosen"`
 			TaskIDs []int64 `json:"task_ids"`
 		} `json:"options"`
+		TaskIDs []int64 `json:"task_ids"`
 	}
 	if json.Unmarshal(raw, &list) != nil || len(list) == 0 {
 		return ""
@@ -518,6 +519,13 @@ func decisionLines(raw json.RawMessage, refs map[int64]string) string {
 	b.WriteString("decisions (the tasks after an option are only needed if it is chosen):\n")
 	for _, d := range list {
 		fmt.Fprintf(&b, "%s (%s)\n", decisionRef{Ref: d.Task.Ref, Question: d.Question}.name(), d.State)
+		if len(d.TaskIDs) > 0 {
+			names := make([]string, len(d.TaskIDs))
+			for i, id := range d.TaskIDs {
+				names[i] = refs[id]
+			}
+			fmt.Fprintf(&b, "  whatever is chosen -> %s\n", strings.Join(names, ", "))
+		}
 		for _, o := range d.Options {
 			title, names := "an option this person cannot see", []string{}
 			if o.Title != nil {

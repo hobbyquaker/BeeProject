@@ -3,7 +3,7 @@
 All notable changes to BeeProject. Versions follow [semantic versioning](https://semver.org/); the database is
 migrated automatically when a newer binary starts.
 
-## 1.2.0 (in development)
+## 1.2.0 (2026-12-25)
 
 ### Tasks
 - A task can be assigned to several people. Everybody assigned finds it under "Up next" and in their summary, is
@@ -26,10 +26,20 @@ migrated automatically when a newer binary starts.
 - For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
   as short for one person. The history's `assignee_changed` carries lists of names.
 
+### Help
+- A short illustrated guide, German and English, for people who have never used a tool like this: what it is good for
+  and the few moves that matter, the assistant included. In the app under *Help* (account menu, on the phone under
+  *More*), and in the repository under [docs/guide](docs/guide/en/README.md).
+
 ### Tasks that depend on a decision
 - A task can depend on an option of a decision: "Hire the tiler" is only needed if "Tiles" is chosen. It is set in the
   task's dependencies (*Only needed if*) or on the decision itself, where every option lists the tasks that hang on it and takes
   new ones. Several options of one decision mean "one of these".
+- A task can also wait for a decision whatever is chosen: "Paint the walls" once it is clear which tiles. The decision may be on the task
+  itself: first decide how, then start. Where it is on another task, the dependency can be narrowed to one option later.
+- What a task waits for is made right there: under *Dependencies*, "Add" is one line that finds tasks and open decisions and makes
+  what is not there yet. A title and Enter is a new task, a question ending in "?" a new decision; its options are
+  typed one after another in the same place. *Holds up* makes a new task the same way.
 - While the decision is open, the task waits for it, and says so on its card, in "Up next", in the timeline and in the summary. "Up
   next" begins with the decisions that hold something up.
 - When its option is chosen, the task can go ahead, and who has it is notified. When another one is chosen, it is **not
@@ -42,9 +52,10 @@ migrated automatically when a newer binary starts.
 - The shopping overview lists the things for such a task under "Not needed"; the list for the shop leaves them out.
 - Quotes and planned bookings of a task that is not needed show up as "still to turn down" and "not needed after all?".
 - The assistant plans alternatives this way: the question as a decision, and what follows on the option it belongs to. It
-  does not count a task that is not needed as open work.
+  does not count a task that is not needed as open work. A task that is needed either way waits for the decision as a whole.
 - Deleting an option or a decision says how many tasks depend on it; they stay and are ordinary tasks again.
-- For users of the API: `POST` and `DELETE /tasks/{id}/option-dependencies`; tasks carry `waiting_decisions`, `not_needed` and
+- For users of the API: `POST` and `DELETE /tasks/{id}/option-dependencies` and `/tasks/{id}/decision-dependencies`; `task_waits` when a
+  decision is created; tasks carry `waiting_decisions`, `not_needed` and
   `subtask_not_needed_count`, and `blocked` is also true while a task waits for a decision; `subtask_count` leaves out subtasks that are
   not needed; `GET …/todo` and `…/graph` have `decisions`.
 

@@ -1,9 +1,16 @@
 /**
- * Tasks that depend on an option of a decision (D-46), in words: they wait while it is open, and are
- * not needed when another option was chosen. The server says which (`waiting_decisions`,
+ * Tasks that depend on a decision (D-46), in words: they wait while it is open, and those that depend on
+ * one of its options are not needed when another one was chosen. The server says which (`waiting_decisions`,
  * `not_needed`); the board, the todo view, the timeline and the task use the same sentences.
  */
-import type { DecisionRef, NotNeeded, OptionDependency, TaskSummary } from '$lib/api';
+import type {
+	Decision,
+	DecisionRef,
+	NotNeeded,
+	OptionDependency,
+	TaskLink,
+	TaskSummary
+} from '$lib/api';
 import { t } from './messages';
 
 /** Struck out and quiet wherever it is listed: done, or not needed. */
@@ -51,3 +58,14 @@ export function groupOptions(list: readonly OptionDependency[]): DependencyGroup
 	}
 	return [...out.values()];
 }
+
+/** How many other tasks depend on a decision, whichever way: what deleting it changes. */
+export const dependentCount = (d: Decision): number =>
+	new Set(
+		[...d.tasks, ...d.options.flatMap((o) => o.tasks)]
+			.map((x) => x.id)
+			.filter((id) => id !== d.task_id)
+	).size;
+
+/** The other tasks that wait for it whatever is chosen. That its own task does stands with that task's dependencies. */
+export const waitingTasks = (d: Decision): TaskLink[] => d.tasks.filter((x) => x.id !== d.task_id);

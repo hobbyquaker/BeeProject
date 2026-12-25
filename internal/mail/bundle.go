@@ -292,6 +292,15 @@ func (d *describer) line(e *event) Line {
 			return say(key+".ref", d.taskName(str(e.data["decision_of"])))
 		}
 		return say(key, quote(e.data["question"]), quote(e.data["option"]))
+	case store.ActDecisionDependencyAdded, store.ActDecisionDependencyRemoved:
+		key := "a.decdep.added"
+		if e.activity == store.ActDecisionDependencyRemoved {
+			key = "a.decdep.removed"
+		}
+		if str(e.data["question"]) == "" { // a decision of another project
+			return say(key+".ref", d.taskName(str(e.data["decision_of"])))
+		}
+		return say(key, quote(e.data["question"]))
 	case store.ActSubtaskAdded:
 		if len(e.names) > 1 {
 			return say("a.subtasks_added", l.list(quoteAll(l, e.names)), len(e.names))

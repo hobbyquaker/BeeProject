@@ -206,8 +206,12 @@ test('the panel is part of the page: it pushes, resizes, and leaves an open task
 	await panel(page).getByRole('button', { name: 'Ask the assistant about this task' }).click();
 	await expect(input(page)).toBeFocused();
 	await expect(bar(page).getByText('Sees: Lay the tiles')).toBeVisible();
-	const drawer = (await panel(page).boundingBox())!;
-	expect(drawer.x + drawer.width).toBeLessThanOrEqual((await box()).x + 1);
+	// It slides in from the right, and under load the click above can come before it has arrived.
+	const overlap = async () => {
+		const drawer = (await panel(page).boundingBox())!;
+		return drawer.x + drawer.width - (await box()).x;
+	};
+	await expect.poll(overlap).toBeLessThanOrEqual(1);
 	// Letters are text here, not the task's shortcuts; Escape closes only where one is.
 	await page.keyboard.type('status');
 	await expect(input(page)).toHaveValue('status');

@@ -45,8 +45,8 @@ type Dependency struct {
 	BlockerID, BlockedID int64
 }
 
-// DecisionWait says that the task TaskID depends on an option of a decision that is still open. The
-// decision is on the task HolderID, a subtask of HolderParentID (0: a top-level task). It can be
+// DecisionWait says that the task TaskID waits for a decision that is still open. The decision is on the
+// task HolderID (it may be TaskID itself), a subtask of HolderParentID (0: a top-level task). It can be
 // taken at any time, so it holds up the task without making its holder a blocker.
 type DecisionWait struct {
 	TaskID, DecisionID, HolderID, HolderParentID int64
@@ -301,7 +301,12 @@ func newGraph(tasks []Task, deps []Dependency, waits []DecisionWait) *graph {
 			continue
 		}
 		for _, sub := range subtasks[w.TaskID] {
-			if order, _ := g.reach(sub); !slices.Contains(order, w.HolderID) {
+			order, waiting := g.reach(sub)
+			first := slices.Contains(order, w.HolderID)
+			if w.HolderID == w.TaskID { // its own decision: its subtasks wait too, but not those it waits for itself
+				first = waiting[w.TaskID]
+			}
+			if !first {
 				g.decisions[sub] = append(g.decisions[sub], w.DecisionID)
 			}
 		}

@@ -41,6 +41,7 @@ const decision = (id: Id, part: Partial<Decision> = {}): Decision => ({
 	})),
 	chosen_option_id: null,
 	rationale: null,
+	tasks: [],
 	decided_by: null,
 	decided_at: null,
 	created_by: { id: 1, name: 'Maja', email: '', avatar_url: null },

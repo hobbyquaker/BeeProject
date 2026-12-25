@@ -3,6 +3,7 @@
 	import {
 		Bell,
 		ChevronRight,
+		CircleQuestionMark,
 		CodeXml,
 		Download,
 		Eye,
@@ -28,6 +29,7 @@
 		Switch
 	} from '$lib/components/ui';
 	import { t as adminMessages } from '$lib/features/admin/messages';
+	import { t as helpMessages } from '$lib/features/help/messages';
 	import { profile, profileMessages } from '$lib/features/profile';
 	import { newProject } from '$lib/features/projects/new-project.svelte';
 	import { setLocale, settingsMessages } from '$lib/features/settings';
@@ -126,6 +128,7 @@
 			)}
 		{/if}
 		{@render link('/settings', Settings, settingsMessages('title'), settingsMessages('menuHint'))}
+		{@render link('/help', CircleQuestionMark, helpMessages('title'))}
 		{#if session.user?.admin}
 			{@render link('/admin', ShieldUser, adminMessages('title'), adminMessages('menuHint'))}
 		{/if}

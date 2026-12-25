@@ -229,7 +229,7 @@ func (a *API) todoDecisions(ctx context.Context, viewer int64, ranking *store.To
 		shown = append(shown, d)
 		out = append(out, todoDecision{d, task, parent, store.Priority(h.priority), h.count})
 	}
-	return out, refs, a.store.AttachOptionTasks(ctx, db, viewer, shown...)
+	return out, refs, a.store.AttachDependents(ctx, db, viewer, shown...)
 }
 
 // assigneeFilter reads ?assignee=me|{user_id}|unassigned as a predicate on an entry of the

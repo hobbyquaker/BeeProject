@@ -104,7 +104,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	httpx.WriteError(w, r, err)
 }
 
-// Handler builds the complete HTTP handler: /api/v1/*, /auth/*, /healthz, /licenses.txt and the SPA.
+// Handler builds the complete HTTP handler: /api/v1/*, /auth/*, /healthz, /licenses.txt, /guide/* and the SPA.
 // Features add their routes in their file's register…Routes method, not here.
 func (a *API) Handler() http.Handler {
 	api := http.NewServeMux()
@@ -148,6 +148,7 @@ func (a *API) Handler() http.Handler {
 	a.mountFakeLLM(root)
 	root.HandleFunc("GET /healthz", a.handleHealth)
 	root.HandleFunc("GET /licenses.txt", licenses.Serve)
+	root.HandleFunc("GET /guide/", handleGuide)
 	root.Handle("/", newSPAHandler(a.web, a.cfg.BaseURL))
 
 	return a.recoverer(a.requestLog(securityHeaders(root)))

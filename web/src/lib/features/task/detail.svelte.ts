@@ -68,6 +68,8 @@ export class TaskDetail {
 	readonly blocks = $derived(fresh(this.#task?.blocks));
 	/** Options of decisions it is only needed for. */
 	readonly options = $derived(this.#task?.depends_on_options ?? []);
+	/** Decisions it waits for, whatever is chosen. */
+	readonly decisions = $derived(this.#task?.depends_on_decisions ?? []);
 	readonly openBlockers = $derived(this.blockedBy.filter((t) => isRestricted(t) || !isOver(t)));
 	readonly subtasks = $derived(this.#task ? tasks.subtasksOf(this.#task.id) : []);
 

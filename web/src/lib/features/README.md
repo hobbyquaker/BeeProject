@@ -66,7 +66,8 @@ The view is the project's own component with the prop `all`, inside `AllProjects
 
 ## Tasks that depend on a decision (`decisions/need.ts`)
 
-A task can be needed only if an option of a decision is chosen. The server says how things stand: `task.waiting_decisions`
+A task can be needed only if an option of a decision is chosen (`depends_on_options`), or wait for a decision whatever is chosen
+(`depends_on_decisions`; also one on the task itself). The server says how things stand: `task.waiting_decisions`
 and `task.not_needed`.
 
 - Wherever a task is listed, strike it out with `isOver(task)` (done or not needed) instead of asking for the category `done`, and show
@@ -75,7 +76,9 @@ and `task.not_needed`.
 - `task.blocked` is also true while a task waits for a decision; `open_blocker_ids` has only tasks. A subtask inherits both from its
   task: `waitingFor()` in `board/model.ts`.
 - In the graph, decisions and options are nodes with negative ids (`graph/decisions.ts`): ask `isTask(id)` before taking an id for a task's,
-  and `sizeOf(id, card)` for its size.
+  and `sizeOf(id, card)` for its size. What waits whatever is chosen hangs on the decision's own node; `dependentsOf(d)` has all.
+- `TaskPicker` finds tasks and, with `decisions`, open decisions, and makes new ones from what was typed (`oncreate`): the first match by
+  title is what Enter takes, else the new one; `preferNew` turns that round.
 
 ## The person's own settings (`settings/`)
 

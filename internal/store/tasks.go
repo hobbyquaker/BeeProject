@@ -80,7 +80,9 @@ type Task struct {
 	Blocks      []TaskSummary
 	// DependsOnOptions are the options of decisions the task is only needed for (needs.go).
 	DependsOnOptions []OptionDependency
-	Attachments      []Attachment
+	// DependsOnDecisions are the decisions the task waits for, whatever is chosen.
+	DependsOnDecisions []DecisionDependency
+	Attachments        []Attachment
 	// Watching and WatchReason are the viewer's (watch.go); Watchers is everybody who watches.
 	Watching    bool
 	WatchReason *string
@@ -102,13 +104,14 @@ func (t Task) MarshalJSON() ([]byte, error) {
 		BlockedBy   []TaskSummary `json:"blocked_by"`
 		Blocks      []TaskSummary `json:"blocks"`
 
-		DependsOnOptions []OptionDependency `json:"depends_on_options"`
+		DependsOnOptions   []OptionDependency   `json:"depends_on_options"`
+		DependsOnDecisions []DecisionDependency `json:"depends_on_decisions"`
 
 		Attachments []Attachment `json:"attachments"`
 		Watching    bool         `json:"watching"`
 		WatchReason *string      `json:"watch_reason"`
 		Watchers    []User       `json:"watchers"`
-	}{t.Description, t.CreatedBy, t.Parent, t.Subtasks, t.BlockedBy, t.Blocks, t.DependsOnOptions, t.Attachments, t.Watching, t.WatchReason, t.Watchers})
+	}{t.Description, t.CreatedBy, t.Parent, t.Subtasks, t.BlockedBy, t.Blocks, t.DependsOnOptions, t.DependsOnDecisions, t.Attachments, t.Watching, t.WatchReason, t.Watchers})
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +159,9 @@ func (s *Store) TaskDetail(ctx context.Context, q Queryer, taskID, viewerID int6
 		return nil, err
 	}
 	if t.DependsOnOptions, err = s.TaskOptionDependencies(ctx, q, taskID, viewerID); err != nil {
+		return nil, err
+	}
+	if t.DependsOnDecisions, err = s.TaskDecisionDependencies(ctx, q, taskID, viewerID); err != nil {
 		return nil, err
 	}
 	if t.Attachments, err = s.TaskAttachments(ctx, q, taskID); err != nil {
@@ -986,10 +992,9 @@ func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
 		if err != nil {
 			return err
 		}
-		// The decisions of the deleted tasks go with them, and what depended on their options is free.
+		// The decisions of the deleted tasks go with them, and what depended on them is free.
 		waited, err := queryIDs(ctx, tx, `
-			SELECT DISTINCT od.task_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
-			JOIN decisions d ON d.id = o.decision_id
+			SELECT DISTINCT od.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
 			WHERE d.task_id IN (`+ph+`) AND od.task_id NOT IN (`+ph+`) ORDER BY od.task_id`, append(slices.Clone(args), args...)...)
 		if err != nil {
 			return err
@@ -1000,8 +1005,7 @@ func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
 		}
 		wereBlocked = slices.DeleteFunc(wereBlocked, func(id int64) bool { return slices.Contains(before.idle, id) }) // once is enough
 		holders, err := queryIDs(ctx, tx, `
-			SELECT DISTINCT d.task_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
-			JOIN decisions d ON d.id = o.decision_id
+			SELECT DISTINCT d.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
 			WHERE od.task_id IN (`+ph+`) AND d.task_id NOT IN (`+ph+`) ORDER BY d.task_id`, append(slices.Clone(args), args...)...)
 		if err != nil {
 			return err

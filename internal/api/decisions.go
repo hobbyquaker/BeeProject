@@ -98,7 +98,7 @@ func (a *API) listDecisions(w http.ResponseWriter, r *http.Request) error {
 	for i := range list {
 		decisions[i] = &list[i]
 	}
-	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
+	if err := a.store.AttachDependents(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
@@ -112,7 +112,8 @@ func (a *API) createDecision(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in struct {
 		decisionInput
-		Options []decisionOptionInput `json:"options"`
+		Options   []decisionOptionInput `json:"options"`
+		TaskWaits bool                  `json:"task_waits"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -133,7 +134,7 @@ func (a *API) createDecision(w http.ResponseWriter, r *http.Request) error {
 	if err := v.Err(); err != nil {
 		return err
 	}
-	d, err := a.store.CreateDecision(r.Context(), currentUser(r).ID, taskID, f, options)
+	d, err := a.store.CreateDecision(r.Context(), currentUser(r).ID, taskID, f, options, in.TaskWaits)
 	return a.writeDecision(w, r, http.StatusCreated, d, err)
 }
 
@@ -152,7 +153,7 @@ func (a *API) writeDecision(w http.ResponseWriter, r *http.Request, status int, 
 	case err != nil:
 		return err
 	}
-	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, d); err != nil {
+	if err := a.store.AttachDependents(r.Context(), a.store.DB(), currentUser(r).ID, d); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, status, d)
@@ -337,7 +338,7 @@ func (a *API) projectDecisions(w http.ResponseWriter, r *http.Request) error {
 	for i := range list {
 		decisions[i] = &list[i].Decision
 	}
-	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
+	if err := a.store.AttachDependents(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)

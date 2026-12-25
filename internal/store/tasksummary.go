@@ -50,7 +50,7 @@ type TaskSummary struct {
 	ShoppingOpenCount   int     `json:"shopping_open_count"`
 	ShoppingOpenCents   int64   `json:"shopping_open_cents"`
 
-	// WaitingDecisions are the open decisions the task depends on an option of; never nil.
+	// WaitingDecisions are the open decisions the task depends on, as a whole or on an option; never nil.
 	WaitingDecisions []DecisionRef `json:"waiting_decisions"`
 	// NotNeeded says why the task is not needed: another option was chosen than the one it, or the
 	// task it belongs to, depends on. nil: it is needed, or done. It then waits for nothing.

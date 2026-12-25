@@ -12,9 +12,12 @@ function scrollerOf(el: Element): Element {
  * Goes to the target of a link (`#section`) and stays with it while the page around it is still
  * loading: what grows above pushes it away, and it only gets to the top once there is enough below.
  * Waits for a target that is not there yet. Ends when somebody scrolls, points or types, or when
- * nothing has moved for a while.
+ * nothing has moved for a while. `nearest` only keeps it in sight.
  */
-export function stayAt(find: () => Element | null | undefined): () => void {
+export function stayAt(
+	find: () => Element | null | undefined,
+	block: 'start' | 'nearest' = 'start'
+): () => void {
 	const done = new AbortController();
 	const stop = () => done.abort();
 	for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
@@ -38,7 +41,7 @@ export function stayAt(find: () => Element | null | undefined): () => void {
 			place = NaN;
 		}
 		if (found && !(Math.abs(placeOf(found) - place) <= 1 && roomIn(scroller) === room)) {
-			found.scrollIntoView({ block: 'start' });
+			found.scrollIntoView({ block });
 			place = placeOf(found);
 			room = roomIn(scroller);
 			until = now + QUIET;

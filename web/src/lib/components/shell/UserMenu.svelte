@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		CircleQuestionMark,
 		CircleUserRound,
 		CodeXml,
 		Languages,
@@ -16,6 +17,7 @@
 	import { page } from '$app/state';
 	import { Avatar, Menu, MenuItem, MenuRadioGroup, MenuSeparator } from '$lib/components/ui';
 	import { t as adminMessages } from '$lib/features/admin/messages';
+	import { t as helpMessages } from '$lib/features/help/messages';
 	import { profile, profileMessages } from '$lib/features/profile';
 	import { setLocale, settingsMessages } from '$lib/features/settings';
 	import { i18n, LOCALE_NAMES, LOCALES, t, type Locale } from '$lib/i18n/index.svelte';
@@ -80,6 +82,7 @@
 			options={LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l], icon: Languages }))}
 		/>
 		<MenuSeparator />
+		<MenuItem icon={CircleQuestionMark} href="/help">{helpMessages('title')}</MenuItem>
 		{#if instance.sourceUrl}
 			<MenuItem icon={CodeXml} href={instance.sourceUrl} external>{t('user.source')}</MenuItem>
 		{/if}

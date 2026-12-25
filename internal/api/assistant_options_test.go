@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -150,11 +151,101 @@ func TestAssistantUndoKeepsADecisionInUse(t *testing.T) {
 	}
 }
 
+// Waiting for a decision whatever is chosen: planned in one card, narrowed, taken back, read.
+func TestAssistantDecisionDependency(t *testing.T) {
+	r := newAssistantRig(t)
+	h := newHousehold(t, r)
+	conv := h.olga.conversation(t)
+	run := func(ops, action string) *assistant.Proposal {
+		t.Helper()
+		evs := r.propose(t, h.olga, conv, "x", ops)
+		if e := toolEvent(evs, "propose_changes"); e.Failed {
+			t.Fatalf("%s: %s", ops, e.Error)
+		}
+		return h.olga.proposalAction(t, conv, lastProposal(evs).ID, action, 200)
+	}
+	form := func(id int64) string {
+		t.Helper()
+		var got wholeTask
+		h.olga.get(taskPath(id)).ok(t, 200, &got)
+		return fmt.Sprintf("%d whole, %d options", len(got.Whole), len(got.Options))
+	}
+
+	// "First decide how", on the task itself, and a task that needs the answer whatever it is.
+	p := run(`{"op":"add_decision","task":"BAD-1","as":"d1","question":"Boden?","options":[{"title":"Fliesen"},{"title":"Vinyl"}]},
+		{"op":"add_decision_dependency","task":"BAD-1","decision":"d1"},
+		{"op":"add_decision_dependency","task":"BAD-2","decision":"d1"}`, "apply")
+	if a, b := form(h.bad), form(h.fliesen); a != "1 whole, 0 options" || b != a {
+		t.Fatalf("applied: %s, %s", a, b)
+	}
+	if f := p.Items[1].Fields; len(f) != 1 || f[0].Field != "question" || f[0].To != "Boden?" {
+		t.Errorf("the card says %+v", f)
+	}
+	h.olga.proposalAction(t, conv, p.ID, "undo", 200)
+	var list []store.Decision
+	h.olga.get(taskPath(h.bad, "/decisions")).ok(t, 200, &list)
+	if len(list) != 0 || form(h.fliesen) != "0 whole, 0 options" {
+		t.Errorf("after undo: %d decisions, %s", len(list), form(h.fliesen))
+	}
+
+	d := addDecision(t, h.olga, h.bad, "Boden?", "Fliesen", "Vinyl")
+	run(`{"op":"add_decision_dependency","task":"BAD-2","decision":"BAD-1"}`, "apply")
+	for op, want := range map[string]string{
+		`{"op":"add_decision_dependency","task":"BAD-2","decision":"BAD-1"}`:                    "already",
+		`{"op":"add_decision_dependency","task":"BAD-2"}`:                                       "decision is missing",
+		`{"op":"add_decision_dependency","task":"BAD-2","decision":"BAD-1","option":"Vinyl"}`:   "use add_option_dependency",
+		`{"op":"add_decision_dependency","task":"BAD-2","decision":"BAD-1","question":"Wand?"}`: `its decisions are: "Boden?"`,
+		`{"op":"add_decision_dependency","task":"BAD-2","decision":"BAD-3"}`:                    "BAD-3 has no decision",
+		`{"op":"remove_decision_dependency","task":"BAD-1"}`:                                    "it waits for: no decision",
+		`{"op":"add_option_dependency","task":"BAD-1","decision":"BAD-1","option":"Vinyl"}`:     "use add_decision_dependency",
+		`{"op":"add_option_dependency","task":"BAD-2","decision":"BAD-1"}`:                      "add_decision_dependency",
+	} {
+		if e := toolEvent(r.propose(t, h.olga, conv, "x", op), "propose_changes"); !e.Failed || !strings.Contains(e.Error, want) {
+			t.Errorf("%s\n got  %q\n want %q", op, e.Error, want)
+		}
+	}
+
+	// Narrowed to an option, and back with the undo.
+	p = run(`{"op":"add_option_dependency","task":"BAD-2","decision":"BAD-1","option":"Vinyl"}`, "apply")
+	if got := form(h.fliesen); got != "0 whole, 1 options" {
+		t.Errorf("narrowed: %s", got)
+	}
+	h.olga.proposalAction(t, conv, p.ID, "undo", 200)
+	if got := form(h.fliesen); got != "1 whole, 0 options" {
+		t.Errorf("narrowing undone: %s", got)
+	}
+
+	read := func(tool, args string, want ...string) {
+		t.Helper()
+		r.script(calls("Lies", call(tool, args)), says("result:", "ok"))
+		h.olga.ask(t, h.olga.conversation(t), "Lies", nil)
+		text := r.sent()
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s lacks %q:\n%s", tool, w, text[max(0, len(text)-2000):])
+			}
+		}
+	}
+	read("get_dependencies", `{"project":"BAD"}`, "whatever is chosen -> BAD-2")
+	read("get_tasks", `{"refs":["BAD-2"]}`, "depends_on_decisions:", `WAITS FOR DECISION "Boden?" on BAD-1`)
+	decideFor(t, h.olga, d, 0)
+	read("get_tasks", `{"refs":["BAD-2"]}`, "state: decided", "chosen: Fliesen")
+
+	p = run(`{"op":"remove_decision_dependency","task":"BAD-2"}`, "apply")
+	if got := form(h.fliesen); got != "0 whole, 0 options" {
+		t.Errorf("removed: %s", got)
+	}
+	h.olga.proposalAction(t, conv, p.ID, "undo", 200)
+	if got := form(h.fliesen); got != "1 whole, 0 options" {
+		t.Errorf("removal undone: %s", got)
+	}
+}
+
 func TestAssistantPromptKnowsAlternatives(t *testing.T) {
 	prompt := strings.Join(strings.Fields(assistant.Static()), " ")
 	for _, want := range []string{
 		"Plan alternatives with a decision", "add_option_dependency", "remove_option_dependency", `Never write "only if …"`,
-		"A task that is not needed is no open work", "You do not decide", "WAITS FOR DECISION", "NOT NEEDED",
+		"A task that is not needed is no open work", "You do not decide", "add_decision_dependency", "whatever is chosen", "first decide how, then start", "WAITS FOR DECISION", "NOT NEEDED",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt lacks %q", want)

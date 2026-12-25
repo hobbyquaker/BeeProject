@@ -236,7 +236,8 @@ export function createMock(
 	const spiegel = addTask(bad, 'Spiegelschrank: mit oder ohne Licht?', 1, { priority: 'low' });
 	choices.add(spiegel, {
 		question: 'Mit oder ohne Licht?',
-		options: [{ title: 'Mit Licht', price_cents: 24900 }, { title: 'Ohne Licht' }]
+		options: [{ title: 'Mit Licht', price_cents: 24900 }, { title: 'Ohne Licht' }],
+		task_waits: true
 	});
 	addTask(bad, 'Handtuchheizkörper', 0, { priority: 'low' });
 	addTask(bad, 'Wände verputzen', 2, {
@@ -381,6 +382,7 @@ export function createMock(
 			blocked_by: d.blocked_by.map((id) => tasks.find((x) => x.id === id)!).filter(Boolean),
 			blocks: tasks.filter((x) => details.get(x.id)?.blocked_by.includes(t.id)),
 			depends_on_options: choices.dependencies(t),
+			depends_on_decisions: choices.waitsFor(t),
 			attachments: [],
 			...watchState(t)
 		};
@@ -488,7 +490,7 @@ export function createMock(
 		const decisions = choices.graph(projectIds, query.get('include_done') === 'true');
 		const ids = new Set([
 			...edges.flatMap((e) => [e.from, e.to]),
-			...decisions.flatMap((d) => d.options.flatMap((o) => o.task_ids))
+			...decisions.flatMap((d) => [...d.task_ids, ...d.options.flatMap((o) => o.task_ids)])
 		]);
 		return { status: 200, body: { nodes: tasks.filter((t) => ids.has(t.id)), edges, decisions } };
 	}

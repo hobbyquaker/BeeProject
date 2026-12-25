@@ -60,10 +60,14 @@ export const t = defineMessages({
 		'need.notElsewhere': 'Not needed because of a decision in {ref}',
 		'need.elsewhere': 'a decision in {ref}',
 		'need.only': 'Only needed then:',
+		'need.whole': 'Waiting for the answer, whatever it is:',
+		'need.addWhole': 'Task that waits',
+		'need.addToWhole': 'A task that waits for the answer to “{title}”',
 		'need.add': 'Task only for this',
 		'need.addTo': 'A task that is only needed for “{title}”',
 		'need.remove': '“{title}” does not depend on this',
-		'need.own': 'This decision is on the task itself. A task cannot wait for its own decision.',
+		'need.own':
+			'This decision is on the task itself. A task cannot depend on an option of its own decision.',
 		'need.pick': 'Only needed if this is chosen:',
 		'need.search': 'Find a decision or an option',
 		'need.nothing': 'No decision fits.',
@@ -74,8 +78,8 @@ export const t = defineMessages({
 			other: '{count} tasks depend on this option. They stay and are ordinary tasks again.'
 		},
 		'need.deleteDecision': {
-			one: '{count} task depends on its options. It stays and is an ordinary task again.',
-			other: '{count} tasks depend on its options. They stay and are ordinary tasks again.'
+			one: '{count} task depends on it. It stays and is an ordinary task again.',
+			other: '{count} tasks depend on it. They stay and are ordinary tasks again.'
 		},
 
 		'decision.pick': 'Pick one',
@@ -220,11 +224,14 @@ export const t = defineMessages({
 		'need.notElsewhere': 'Entfällt wegen einer Entscheidung in {ref}',
 		'need.elsewhere': 'eine Entscheidung in {ref}',
 		'need.only': 'Nur dann nötig:',
+		'need.whole': 'Wartet auf die Antwort, egal welche:',
+		'need.addWhole': 'Aufgabe, die wartet',
+		'need.addToWhole': 'Eine Aufgabe, die auf die Antwort zu „{title}“ wartet',
 		'need.add': 'Aufgabe nur hierfür',
 		'need.addTo': 'Eine Aufgabe, die nur bei „{title}“ nötig ist',
 		'need.remove': '„{title}“ hängt nicht davon ab',
 		'need.own':
-			'Diese Entscheidung gehört zu der Aufgabe selbst. Auf die eigene Entscheidung kann eine Aufgabe nicht warten.',
+			'Diese Entscheidung gehört zu der Aufgabe selbst. Von einer Option der eigenen Entscheidung kann eine Aufgabe nicht abhängen.',
 		'need.pick': 'Nur nötig, wenn das gewählt wird:',
 		'need.search': 'Entscheidung oder Option suchen',
 		'need.nothing': 'Keine passende Entscheidung.',
@@ -236,9 +243,8 @@ export const t = defineMessages({
 				'{count} Aufgaben hängen an dieser Option. Sie bleiben und sind wieder normale Aufgaben.'
 		},
 		'need.deleteDecision': {
-			one: '{count} Aufgabe hängt an ihren Optionen. Sie bleibt und ist wieder eine normale Aufgabe.',
-			other:
-				'{count} Aufgaben hängen an ihren Optionen. Sie bleiben und sind wieder normale Aufgaben.'
+			one: '{count} Aufgabe hängt daran. Sie bleibt und ist wieder eine normale Aufgabe.',
+			other: '{count} Aufgaben hängen daran. Sie bleiben und sind wieder normale Aufgaben.'
 		},
 
 		'decision.pick': 'Wähle eine Option',

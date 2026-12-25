@@ -180,7 +180,8 @@ export interface Waiting {
  * Why a card waits: for its own blockers, or for those of the task it belongs to, which hold up its
  * subtasks too. Not for a blocker that is a subtask of the same task or itself waits for this
  * one: that would be waiting forever (rule 2 of the todo view, docs/api.md). The same goes for the
- * decisions a task depends on, by the task they are on. Nothing that is done or not needed waits.
+ * decisions a task depends on, by the task they are on; its own decision holds up all of its subtasks
+ * but those it waits for itself. Nothing that is done or not needed waits.
  */
 export function waitingFor(
 	task: TaskSummary,
@@ -194,7 +195,10 @@ export function waitingFor(
 	const holdsUp = (id: Id) =>
 		known.get(id)?.parent_id !== parent.id && !waitsFor(id, task.id, known);
 	const blockers = parent.open_blocker_ids.filter(holdsUp);
-	const decisions = parent.waiting_decisions.filter((d) => holdsUp(d.task_id));
+	const first = () => parent.open_blocker_ids.some((id) => waitsFor(id, task.id, known));
+	const decisions = parent.waiting_decisions.filter((d) =>
+		d.task_id === parent.id ? !first() : holdsUp(d.task_id)
+	);
 	return blockers.length + decisions.length ? { task: parent, blockers, decisions } : null;
 }
 

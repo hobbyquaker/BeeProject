@@ -26,6 +26,7 @@
 	import { formKeys } from './escape';
 	import { MAX_OPTIONS, textOrNull } from './logic';
 	import { t } from './messages';
+	import { waitingTasks } from './need';
 	import OptionCard from './OptionCard.svelte';
 	import OptionForm from './OptionForm.svelte';
 	import OptionTasks from './OptionTasks.svelte';
@@ -257,6 +258,10 @@
 		{/each}
 	</div>
 	<p class="sr-only" aria-live="polite">{said}</p>
+
+	{#if waitingTasks(decision).length}
+		<OptionTasks {decision} {projectId} {canEdit} onchange={() => list.reload()} />
+	{/if}
 
 	{#if canEdit}
 		{#if adding}

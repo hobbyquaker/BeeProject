@@ -191,7 +191,7 @@ describe('AppShell', () => {
 			const links = screen
 				.getAllByRole('menuitem')
 				.map((x) => x.getAttribute('href'))
-				.filter((x) => x && x !== '/licenses');
+				.filter((x) => x && x !== '/licenses' && x !== '/help');
 			view.unmount();
 			return links;
 		};

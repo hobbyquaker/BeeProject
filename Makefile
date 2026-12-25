@@ -8,6 +8,7 @@
 #                the gate before a release; not part of `make check`
 #   make check   the gate: gofmt, go vet, Go tests, and for the frontend type check, lint,
 #                unit tests and build (the frontend steps run once web/package.json exists)
+#   make guide   retakes the pictures of the illustrated guide (docs/guide), German and English
 #   make licenses  the licence texts of everything that is built in (internal/licenses), after a dependency
 #                changed; `make check` fails when they do not fit
 #   make clean
@@ -26,7 +27,7 @@ BEE_LISTEN   ?= :8080
 BEE_DATA_DIR ?= ./data
 VITE_PORT    ?= 5173
 
-.PHONY: build web web-deps dev seed test licenses e2e check clean
+.PHONY: build web web-deps dev seed test licenses e2e guide check clean
 
 build: web
 ifneq ($(HAVE_WEB),)
@@ -83,6 +84,13 @@ e2e: build
 	@if [ ! -d e2e/node_modules ] || [ e2e/package-lock.json -nt e2e/node_modules ]; then \
 		$(NPM) --prefix e2e ci && touch e2e/node_modules; fi
 	cd e2e && npx playwright install $(E2E_BROWSERS) && npx playwright test $(foreach b,$(E2E_BROWSERS),--project=$(b)) $(E2E_ARGS)
+
+# The pictures of docs/guide: the real binary with demo data of their own, drawn on by e2e/guide.
+# GUIDE_DONE is a command for afterwards, if a checkout has one.
+guide: build
+	@if [ ! -d e2e/node_modules ]; then $(NPM) --prefix e2e ci; fi
+	cd e2e && npx playwright install chromium && node guide/make.mjs
+	@$(GUIDE_DONE)
 
 check: web-deps
 	@unformatted=$$($(GOFMT) -l cmd internal web/*.go); if [ -n "$$unformatted" ]; then \

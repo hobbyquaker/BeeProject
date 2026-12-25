@@ -75,6 +75,12 @@ function sentence(items: readonly ProposalItem[]): string {
 				at,
 				title: String(valueOf(item, 'option') ?? '?')
 			});
+		case 'add_decision_dependency':
+		case 'remove_decision_dependency':
+			return t(item.op === 'add_decision_dependency' ? 'do.waitsDecision' : 'do.waitsDecisionNot', {
+				at,
+				title: String(valueOf(item, 'question') ?? '?')
+			});
 		case 'add_shopping_item':
 			return count > 1 ? t('do.items', { count, at }) : t('do.item', { title, at });
 		case 'add_decision':
@@ -110,6 +116,8 @@ const SAID: Partial<Record<ProposalItem['op'], readonly string[]>> = {
 	remove_dependency: ['blocked_by'],
 	add_option_dependency: ['option'],
 	remove_option_dependency: ['option'],
+	add_decision_dependency: ['question'],
+	remove_decision_dependency: ['question'],
 	add_booking: ['provider'],
 	update_task: ['done']
 };

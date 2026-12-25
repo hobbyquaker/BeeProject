@@ -4,14 +4,13 @@
 	 * open project first, then those of the person's others. For use in a Popover.
 	 */
 	import { Check, CircleHelp, Search } from '@lucide/svelte';
-	import { untrack } from 'svelte';
-	import { api, type Decision, type Id, type TaskSummary } from '$lib/api';
+	import type { Id } from '$lib/api';
 	import { Input, Spinner } from '$lib/components/ui';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import { projects } from '$lib/stores/projects.svelte';
-	import { tasks } from '$lib/stores/tasks.svelte';
 	import { errorMessage } from '$lib/utils/errors';
 	import { t } from './messages';
+	import { DecisionChoices, hasWords } from './pick.svelte';
 
 	interface Props {
 		projectId: Id;
@@ -28,40 +27,18 @@
 	const uid = $props.id();
 	let query = $state('');
 	let active = $state(0);
-	let entries = $state.raw<{ decision: Decision; task: TaskSummary }[] | null>(null);
-	let failed = $state<unknown>(null);
-
-	$effect(() => {
-		const ctl = new AbortController();
-		const load = (id: Id) => api.decisions.forProject(id, { state: 'all', signal: ctl.signal });
-		entries = null;
-		const add = (lists: { decision: Decision; task: TaskSummary }[][]) => {
-			if (ctl.signal.aborted) return;
-			const more = lists.flat();
-			tasks.setMany(more.map((e) => e.task));
-			entries = [...(untrack(() => entries) ?? []), ...more];
-		};
-		// Once per opening: the list of projects is loaded again whenever something changes in one.
-		const others = untrack(() => projects.list.map((p) => p.id).filter((id) => id !== projectId));
-		// Those of the open project are what is mostly meant: they do not wait for the others.
-		load(projectId)
-			.then((own) => add([own]))
-			.then(() => Promise.all(others.map(load)))
-			.then(add)
-			.catch((e) => !ctl.signal.aborted && (failed = e));
-		return () => ctl.abort();
-	});
+	const choices = new DecisionChoices();
+	const entries = $derived(choices.entries);
+	const failed = $derived(choices.failed);
+	$effect(() => choices.load(projectId, 'all'));
 
 	const shown = $derived.by(() => {
-		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 		return (entries ?? [])
-			.filter(({ decision: d, task }) => {
-				if (task.id === taskId) return false;
-				const text = [d.question, task.title, task.ref, ...d.options.map((o) => o.title)]
-					.join(' ')
-					.toLowerCase();
-				return words.every((w) => text.includes(w));
-			})
+			.filter(
+				({ decision: d, task }) =>
+					task.id !== taskId &&
+					hasWords(query, d.question, task.title, task.ref, ...d.options.map((o) => o.title))
+			)
 			.map((e) => ({ ...e, options: e.decision.options.filter((o) => !taken.has(o.id)) }))
 			.filter((e) => e.options.length)
 			.slice(0, 20);

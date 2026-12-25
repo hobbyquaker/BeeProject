@@ -117,6 +117,7 @@ const shape = (g: Graph): string =>
 			d.question,
 			d.state,
 			d.options,
+			d.task_ids,
 			d.task.id,
 			!isRestricted(d.task) && d.task.not_needed !== null
 		])
