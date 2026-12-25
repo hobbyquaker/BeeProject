@@ -5,7 +5,7 @@
 	import { daysFromToday, i18n, parseDate } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { titleOf as taskTitle } from '$lib/features/task/title';
-	import { formatPeriod } from './format';
+	import { clockOf, formatAppointment, severalDays } from './format';
 	import { isBooked } from './logic';
 	import { t } from './messages';
 
@@ -58,8 +58,10 @@
 									{:else}
 										<Countdown date={start} variant="text" />
 									{/if}
-									{#if c.appointment_end && c.appointment_end !== start}
-										<span>{formatPeriod(start, c.appointment_end)}</span>
+									{#if severalDays(c)}
+										<span>{formatAppointment(c)}</span>
+									{:else if clockOf(c)}
+										<span class="font-medium text-fg tabular">{clockOf(c)}</span>
 									{/if}
 									{#if !isBooked(c)}<Badge size="sm">{t('card.tentative')}</Badge>{/if}
 								</p>

@@ -6,7 +6,7 @@
 	import CommissionMenu from './CommissionMenu.svelte';
 	import CommissionNote from './CommissionNote.svelte';
 	import ContactLinks from './ContactLinks.svelte';
-	import { formatPeriod, headingOf, money } from './format';
+	import { formatAppointment, headingOf, money } from './format';
 	import { changes, draftOf, quietDays, type Offer } from './logic';
 	import { t } from './messages';
 	import Payments from './Payments.svelte';
@@ -101,7 +101,7 @@
 			{#if c.appointment_start}
 				<p class="flex items-center gap-1.5 text-[0.8125rem] text-muted">
 					<CalendarDays size={13} class="shrink-0" aria-hidden="true" />
-					{formatPeriod(c.appointment_start, c.appointment_end)}
+					{formatAppointment(c)}
 				</p>
 			{/if}
 			{#if c.contractor}<ContactLinks contractor={c.contractor} short />{/if}

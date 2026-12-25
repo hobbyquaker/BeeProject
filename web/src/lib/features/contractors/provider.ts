@@ -3,8 +3,8 @@
  * work somebody else does reads like that.
  */
 import type { Commission, CommissionAction, CommissionedSummary } from '$lib/api';
-import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
-import { formatPeriod, nameOf } from './format';
+import { daysFromToday, formatClock, formatDate, formatDay } from '$lib/i18n/index.svelte';
+import { clockOf, formatAppointment, nameOf } from './format';
 import { partlyPaid, quietDays, stepOf } from './logic';
 import { t } from './messages';
 
@@ -26,21 +26,34 @@ export function providerText(c: CommissionedSummary): string {
 	const until = moment === 'now' && end !== null && end !== start;
 	const values = {
 		who: contractor ?? '',
-		date: until ? formatDate(end) : start ? formatPeriod(start, end) : ''
+		date: until ? endText(c) : formatAppointment(c)
 	};
 	const key = until ? 'nowUntil' : moment;
-	return contractor === null ? t(`booked.${key}`, values) : t(`provider.${key}`, values);
+	const text = contractor === null ? t(`booked.${key}`, values) : t(`provider.${key}`, values);
+	return key === 'now' ? withClock(text, c) : text;
 }
 
-/** For a chip or a card: "Miller, 12 Jan". */
+/** "… today, 14:00" */
+const withClock = (text: string, c: CommissionedSummary) =>
+	[text, clockOf(c)].filter(Boolean).join(', ');
+
+/** The last day, with the time it ends: "13 Jan, 16:00". */
+function endText(c: CommissionedSummary): string {
+	const day = formatDate(c.appointment_end ?? c.appointment_start!);
+	return c.appointment_end_time ? `${day}, ${formatClock(c.appointment_end_time)}` : day;
+}
+
+/** For a chip or a card: "Miller, 12 Jan", "Miller, Today, 14:00". */
 export function providerShort(c: CommissionedSummary): string {
 	const moment = providerMoment(c);
+	const day = moment === 'undated' ? '' : formatDay(c.appointment_start!);
+	const at = c.appointment_start_time && formatClock(c.appointment_start_time);
 	const when =
-		moment === 'undated'
-			? ''
-			: moment === 'now'
-				? t('provider.now1')
-				: formatDay(c.appointment_start!);
+		moment === 'now' && !clockOf(c)
+			? t('provider.now1')
+			: at && moment !== 'over'
+				? `${day}, ${at}`
+				: day;
 	return [c.contractor, when].filter(Boolean).join(', ') || t('stage.commissioned');
 }
 
@@ -50,7 +63,9 @@ export function commissionedOf(c: Commission): CommissionedSummary {
 		title: c.title,
 		contractor: c.contractor?.name ?? null,
 		appointment_start: c.appointment_start,
-		appointment_end: c.appointment_end
+		appointment_end: c.appointment_end,
+		appointment_start_time: c.appointment_start_time,
+		appointment_end_time: c.appointment_end_time
 	};
 }
 
@@ -89,6 +104,6 @@ export function comingText(c: CommissionedSummary): string {
 	if (moment === 'ahead')
 		return days === 1 ? t('coming.tomorrow', { who }) : t('coming.ahead', { who, count: days });
 	const left = daysFromToday(end ?? start!);
-	if (left > 0) return t('coming.nowUntil', { who, date: formatDate(end ?? start!) });
-	return t(days === 0 ? 'coming.today' : 'coming.lastDay', { who });
+	if (left > 0) return t('coming.nowUntil', { who, date: endText(c) });
+	return days === 0 ? withClock(t('coming.today', { who }), c) : t('coming.lastDay', { who });
 }

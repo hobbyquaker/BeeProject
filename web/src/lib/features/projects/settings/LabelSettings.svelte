@@ -17,6 +17,7 @@
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { SWATCHES } from '$lib/utils/color';
+	import { allLabelIds } from '$lib/utils/labels';
 	import { freeColor, labelNameTaken } from '../logic';
 	import { t } from '../messages';
 	import InlineName from './InlineName.svelte';
@@ -30,7 +31,7 @@
 	const counts = $derived.by(() => {
 		const map: Record<number, number> = {};
 		for (const x of tasks.inProject(project.id))
-			for (const id of x.label_ids) map[id] = (map[id] ?? 0) + 1;
+			for (const id of allLabelIds(x)) map[id] = (map[id] ?? 0) + 1;
 		return map;
 	});
 	const countsKnown = $derived(tasks.isLoaded(project.id));
@@ -138,7 +139,7 @@
 								<LabelChip {label} />
 							</div>
 							<span
-								class="flex h-9 w-24 shrink-0 items-center justify-end pr-1 text-right text-[0.8125rem] text-muted tabular touch:h-11"
+								class="flex h-9 w-28 shrink-0 items-center justify-end pr-1 text-right text-[0.8125rem] text-muted tabular touch:h-11"
 							>
 								{countsKnown ? t('labels.used', { count: counts[label.id] ?? 0 }) : ''}
 							</span>

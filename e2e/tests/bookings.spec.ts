@@ -316,3 +316,52 @@ test('on the phone: ticking off asks about the two bookings of a task at once', 
 	expect(errors).toEqual([]);
 	await context.close();
 });
+
+test('an appointment can have a time, and the calendar shows it then', async ({ page, context, baseURL }) => {
+	const errors = watchForErrors(page);
+	// Somebody of their own: a calendar link belongs to the person, and the calendar's tests expect Olga to have none.
+	const api = await signIn(context, baseURL!, { name: 'Ida Brandt', email: 'ida.bookings@example.org' });
+	const project = await api.project('Plumbing');
+	const { task, provider } = await booked(api, project, 'Mend the pipe', {}, {});
+	const later = await booked(api, project, 'Read the meter', {}, { appointment_start: inDays(6), appointment_start_time: '16:00' });
+	const booking = async () => ((await api.get(`/tasks/${task.id}/commissions`)) as unknown as Json[])[0];
+
+	await page.goto(`/p/${project.key}/board?task=${task.ref}`);
+	const card = panel(page).locator('[data-section="commissions"]').getByRole('article');
+	await card.getByTestId('booking-step').click();
+	const time = card.getByRole('textbox', { name: 'Time' });
+	const ends = card.getByRole('textbox', { name: 'Ends at' });
+	await card.getByRole('combobox', { name: 'Date' }).fill(inDays(6));
+	await time.fill('noon');
+	await time.press('Enter');
+	await expect(card.getByRole('alert')).toContainText('not a time of day');
+	await time.fill('14');
+	await ends.fill('13.30');
+	await ends.press('Enter');
+	await expect(card.getByRole('alert')).toContainText('after the start');
+	await ends.fill('15.30');
+	// Straight to the button: leaving the field must not move it away.
+	await card.locator('button[type="submit"]').click();
+	await expect.poll(async () => [(await booking()).appointment_start_time, (await booking()).appointment_end_time]).toEqual(['14:00', '15:30']);
+	await expect(card).toContainText('14:00–15:30');
+
+	// By the hour, in the overview and in the todo view.
+	await page.goto(`/p/${project.key}/contractors`);
+	const agenda = page.getByRole('region', { name: 'Coming up' }).getByRole('listitem');
+	await expect(agenda).toHaveCount(2);
+	await expect(agenda.first()).toContainText(provider);
+	await expect(agenda.first()).toContainText('14:00–15:30');
+	await expect(agenda.last()).toContainText(later.provider);
+	await page.goto(`/p/${project.key}/todo`);
+	await expect(page.getByRole('article').filter({ hasText: 'Mend the pipe' })).toContainText('14:00–15:30');
+
+	const { url } = (await api.post('/me/calendar', {})) as unknown as { url: string };
+	const feed = await (await context.request.get(new URL(new URL(url).pathname, baseURL!).href)).text();
+	const event = feed.replaceAll('\r\n ', '').split('BEGIN:VEVENT').find((e) => e.includes(provider))!;
+	expect(event).toMatch(/DTSTART:\d{8}T\d{4}00Z\r\nDTEND:\d{8}T\d{4}00Z\r\n/);
+
+	// Without the day there is no time.
+	await api.patch(`/commissions/${(await booking()).id}`, { appointment_start: null });
+	expect(await booking()).toMatchObject({ appointment_start: null, appointment_start_time: null, appointment_end_time: null });
+	expect(errors).toEqual([]);
+});

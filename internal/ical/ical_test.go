@@ -66,6 +66,28 @@ END:VCALENDAR
 	}
 }
 
+// An event with a time is in UTC, whatever zone its moments come in; without an end it has none.
+func TestEncodeTimed(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	summer := time.Date(2027, 7, 12, 14, 0, 0, 0, berlin)
+	winter := time.Date(2027, 1, 1, 0, 30, 0, 0, berlin)
+	got := string(Calendar{Name: "x", Events: []Event{
+		{UID: "a", Changed: summer, First: day("2027-07-12"), Last: day("2027-07-12"), Start: summer, End: summer.Add(90 * time.Minute)},
+		{UID: "b", Changed: summer, Start: winter, End: winter},
+	}}.Encode())
+	for _, want := range []string{"\r\nDTSTART:20270712T120000Z\r\nDTEND:20270712T133000Z\r\n", "\r\nDTSTART:20261231T233000Z\r\nSUMMARY:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "VALUE=DATE") || strings.Contains(got, "VTIMEZONE") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
 // Nothing in a title may end its line or start a property of its own, and nothing gets lost.
 func TestTextAndFolding(t *testing.T) {
 	for _, tc := range []struct{ name, in, out string }{

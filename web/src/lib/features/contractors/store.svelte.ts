@@ -171,6 +171,7 @@ export abstract class CommissionData extends LiveData {
 		await this.change(() => api.commissions.remove(c.id));
 		const { title, state, quote_cents, final_cents, note } = c;
 		const { appointment_start, appointment_end } = c;
+		const { appointment_start_time, appointment_end_time } = c;
 		return async () => {
 			const data = {
 				title,
@@ -180,6 +181,8 @@ export abstract class CommissionData extends LiveData {
 				final_cents,
 				appointment_start,
 				appointment_end,
+				appointment_start_time,
+				appointment_end_time,
 				note
 			};
 			const again = await this.add(c.task_id, data, { quiet: true });

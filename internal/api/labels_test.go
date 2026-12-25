@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/hobbyquaker/BeeProject/internal/db/dbtest"
@@ -65,4 +66,52 @@ func TestLabels(t *testing.T) {
 	}
 	tap.none(t)
 	c.member.delete(path).fail(t, 404, "not_found")
+}
+
+// A subtask has the labels of its task besides its own (item 108): live, and nothing is written into it.
+func TestInheritedLabels(t *testing.T) {
+	tm := newTeam(t)
+	bug := dbtest.Exec(t, tm.db, `INSERT INTO labels (project_id, name, color) VALUES (?, 'bug', '#f00')`, tm.p.ID)
+	ui := dbtest.Exec(t, tm.db, `INSERT INTO labels (project_id, name, color) VALUES (?, 'ui', '#0f0')`, tm.p.ID)
+	bath := tm.newTask(t, body{"title": "Bath"})
+	tiles := tm.newTask(t, body{"title": "Tiles", "parent_id": bath.ID, "label_ids": []int64{ui}})
+	other := tm.newTask(t, body{"title": "Garden"})
+	check := func(id int64, own, inherited []int64) {
+		t.Helper()
+		if got := tm.task(t, id); !slices.Equal(got.LabelIDs, own) || !slices.Equal(got.Inherited, inherited) || got.Inherited == nil {
+			t.Errorf("%s: own %v, inherited %v; want %v and %v", got.Ref, got.LabelIDs, got.Inherited, own, inherited)
+		}
+	}
+	tap := tm.viewer.listen()
+	setLabels := func(id int64, labels ...int64) {
+		t.Helper()
+		tm.member.patch(taskPath(id), body{"label_ids": append([]int64{}, labels...)}).ok(t, 200, nil)
+	}
+
+	setLabels(bath.ID, bug, ui)
+	wantEvents(t, tap, "task.updated BEE-1", "task.updated BEE-2")
+	check(bath.ID, []int64{bug, ui}, []int64{})
+	check(tiles.ID, []int64{ui}, []int64{bug, ui}) // ui is both
+	setLabels(bath.ID, bug, ui)                    // nothing new
+	setLabels(tiles.ID)
+	wantEvents(t, tap, "task.updated BEE-2")
+	check(tiles.ID, []int64{}, []int64{bug, ui})
+	setLabels(bath.ID, bug)
+	check(tiles.ID, []int64{}, []int64{bug})
+
+	// It follows the task it belongs to, and loses them when it becomes a task of its own.
+	setLabels(other.ID, ui)
+	var got tk
+	tm.member.patch(taskPath(tiles.ID), body{"parent_id": other.ID}).ok(t, 200, &got)
+	check(tiles.ID, []int64{}, []int64{ui})
+	tm.member.patch(taskPath(tiles.ID), body{"parent_id": nil}).ok(t, 200, &got)
+	check(tiles.ID, []int64{}, []int64{})
+	tm.member.patch(taskPath(tiles.ID), body{"parent_id": bath.ID}).ok(t, 200, &got)
+	check(tiles.ID, []int64{}, []int64{bug})
+
+	// Deleting the label tells the subtasks as well.
+	tap.events()
+	tm.member.delete(fmt.Sprintf("/labels/%d", bug)).ok(t, 204, nil)
+	wantEvents(t, tap, "project.updated 0", "task.updated BEE-1", "task.updated BEE-2")
+	check(tiles.ID, []int64{}, []int64{})
 }

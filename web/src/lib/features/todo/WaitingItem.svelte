@@ -9,7 +9,7 @@
 	import { Assignees } from '$lib/components/ui';
 	import type { IconComponent } from '$lib/components/ui';
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
-	import { formatPeriod } from '$lib/features/contractors/format';
+	import { formatAppointment } from '$lib/features/contractors/format';
 	import { providerMoment, waitingText } from '$lib/features/contractors/provider';
 	import { formatMoney } from '$lib/i18n/index.svelte';
 	import { projectOf } from '$lib/stores/allProjects.svelte';
@@ -45,7 +45,7 @@
 	const facts = $derived.by(() => {
 		const out: string[] = [];
 		if (booked && c.appointment_start && providerMoment(c) === 'ahead')
-			out.push(formatPeriod(c.appointment_start, c.appointment_end));
+			out.push(formatAppointment(c));
 		if (entry.unblocks_count > 0)
 			out.push(t(booked ? 'waiting.unblocks' : 'waiting.others', { count: entry.unblocks_count }));
 		if (c.open_cents)

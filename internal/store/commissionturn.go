@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -136,16 +135,7 @@ func CompareWaiting(a, b *Commission) int {
 	if a.State == CommissionRequested {
 		return a.StateSince.Compare(b.StateSince.Time)
 	}
-	switch x, y := a.AppointmentStart, b.AppointmentStart; {
-	case x == nil && y == nil:
-		return 0
-	case x == nil:
-		return 1
-	case y == nil:
-		return -1
-	default:
-		return cmp.Compare(*x, *y)
-	}
+	return a.CompareAppointment(b)
 }
 
 // CommissionTurns returns the turn of every task of the projects that has commissions, by task id.

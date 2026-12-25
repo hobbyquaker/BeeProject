@@ -105,7 +105,7 @@ func decodeOrdered(dec *json.Decoder) (any, error) {
 // dropped are keys the model has no use for.
 var dropped = map[string]bool{
 	"id": true, "project_id": true, "task_id": true, "position": true, "avatar_url": true, "email": true,
-	"label_ids": true, "status_id": true, "parent_id": true, "number": true, "chosen_option_id": true,
+	"label_ids": true, "inherited_label_ids": true, "status_id": true, "parent_id": true, "number": true, "chosen_option_id": true,
 	"created_at": true, "updated_at": true, "is_image": true, "url_raw": true, "watchers": true,
 	"watching": true, "watch_reason": true, "html": true, "state_since": true,
 	"option_id": true, "decision_id": true, "open_blocker_ids": true,

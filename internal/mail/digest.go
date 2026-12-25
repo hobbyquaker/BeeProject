@@ -170,7 +170,11 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 				case c.State == store.CommissionRequested:
 					tv.Note = l.t("digest.provider.quote", who)
 				case c.AppointmentStart != nil:
-					tv.Note = l.t("digest.provider.date", who, l.date(*c.AppointmentStart))
+					date := l.date(*c.AppointmentStart)
+					if c.AppointmentStartTime != nil {
+						date += ", " + l.t("time", *c.AppointmentStartTime)
+					}
+					tv.Note = l.t("digest.provider.date", who, date)
 				default:
 					tv.Note = l.t("digest.provider.booked", who)
 				}

@@ -429,6 +429,8 @@ export interface Draft {
 	paid: boolean;
 	appointment_start: string;
 	appointment_end: string;
+	appointment_start_time: string;
+	appointment_end_time: string;
 	note: string;
 }
 
@@ -442,6 +444,8 @@ export function emptyDraft(): Draft {
 		paid: false,
 		appointment_start: '',
 		appointment_end: '',
+		appointment_start_time: '',
+		appointment_end_time: '',
 		note: ''
 	};
 }
@@ -456,6 +460,8 @@ export function draftOf(c: Commission): Draft {
 		paid: c.paid,
 		appointment_start: c.appointment_start ?? '',
 		appointment_end: c.appointment_end ?? '',
+		appointment_start_time: c.appointment_start_time ?? '',
+		appointment_end_time: c.appointment_end_time ?? '',
 		note: c.note ?? ''
 	};
 }
@@ -470,6 +476,23 @@ export function canBePaid(state: CommissionState): boolean {
 	return state === 'commissioned' || state === 'done';
 }
 
+export type DraftAppointment = Pick<
+	Draft,
+	'appointment_start' | 'appointment_end' | 'appointment_start_time' | 'appointment_end_time'
+>;
+
+/** What goes to the API: no end without a start, no time without a day. */
+export function appointmentData(d: DraftAppointment) {
+	const start = d.appointment_start || null;
+	const time = (start && d.appointment_start_time) || null;
+	return {
+		appointment_start: start,
+		appointment_end: (start && d.appointment_end) || null,
+		appointment_start_time: time,
+		appointment_end_time: (time && d.appointment_end_time) || null
+	};
+}
+
 export function createData(d: Draft): CommissionCreate & CommissionUpdate & { title: string } {
 	return {
 		title: d.title.trim(),
@@ -478,8 +501,7 @@ export function createData(d: Draft): CommissionCreate & CommissionUpdate & { ti
 		quote_cents: d.quote_cents,
 		final_cents: canBePaid(d.state) ? d.final_cents : null,
 		paid: canBePaid(d.state) && d.paid,
-		appointment_start: d.appointment_start || null,
-		appointment_end: (d.appointment_start && d.appointment_end) || null,
+		...appointmentData(d),
 		note: d.note.trim() || null
 	};
 }
@@ -498,12 +520,15 @@ export function changes(c: Commission, d: Draft): CommissionUpdate {
 	) as CommissionUpdate;
 }
 
-export type DraftError = 'appointment_start' | 'appointment_end';
-export function checkDraft(d: Draft): DraftError[] {
+export type DraftError = keyof DraftAppointment;
+export function checkDraft(d: DraftAppointment): DraftError[] {
 	const out: DraftError[] = [];
-	if (d.appointment_end && !d.appointment_start) out.push('appointment_start');
-	if (d.appointment_start && d.appointment_end && d.appointment_end < d.appointment_start)
-		out.push('appointment_end');
+	const { appointment_start: start, appointment_end: end } = d;
+	const { appointment_start_time: from, appointment_end_time: to } = d;
+	if (!start && (end || from || to)) out.push('appointment_start');
+	if (start && end && end < start) out.push('appointment_end');
+	if (to && !from) out.push('appointment_start_time');
+	if (from && to && to <= from && (!end || end === start)) out.push('appointment_end_time');
 	return out;
 }
 

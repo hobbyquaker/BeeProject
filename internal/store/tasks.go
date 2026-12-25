@@ -817,7 +817,14 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 			if err != nil {
 				return err
 			}
-			changed = changed || labelsChanged
+			if labelsChanged { // they hold for its subtasks too
+				changed = true
+				subtasks, err := queryIDs(ctx, tx, `SELECT id FROM tasks WHERE parent_id = ? ORDER BY position, id`, taskID)
+				if err != nil {
+					return err
+				}
+				touched = append(touched, subtasks...)
+			}
 		}
 
 		if !changed {

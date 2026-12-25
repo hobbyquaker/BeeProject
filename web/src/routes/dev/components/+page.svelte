@@ -69,6 +69,7 @@
 		Tabs,
 		TaskRef,
 		Textarea,
+		TimeField,
 		toast,
 		Toolbar,
 		Tooltip
@@ -457,8 +458,8 @@
 	</Showcase>
 
 	<Showcase
-		title="DateField, DateRangeField, DatePicker"
-		note="The one date field. Type 24.12., 12/24, tomorrow, friday or +3; arrow down goes into the month."
+		title="DateField, DateRangeField, DatePicker, TimeField"
+		note="The one date field. Type 24.12., 12/24, tomorrow, friday or +3; arrow down goes into the month. A time: 14, 14.30, 2 pm."
 	>
 		<div class="grid w-full gap-4 sm:grid-cols-2">
 			<DateField
@@ -485,6 +486,7 @@
 					<Button {...props}>{day ? formatDate(day) : 'No date'}</Button>
 				{/snippet}
 			</DatePicker>
+			<TimeField label="Time" value="14:00" optional />
 		</div>
 	</Showcase>
 

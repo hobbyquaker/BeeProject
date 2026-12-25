@@ -39,7 +39,7 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   decision, its own or another task's, whatever is chosen. Or it depends on an option: it waits for the decision, goes ahead when
   its option is chosen, and is not needed when another one is. Such a task is struck out, left out of what to do next and of the planned costs, never deleted, and back when the decision changes.
 - Commissions: planning to hire or book a service provider for a task (a tradesperson, a caterer, a venue),
-  from finding one over quotes to the appointment and payment, with part payments such as a deposit. Booked work
+  from finding one over quotes to the appointment (with a time, if there is one) and payment, with part payments such as a deposit. Booked work
   can become a subtask of its own, so that other tasks can wait for it.
 - Shopping lists: things to buy for a task, with link, quantity, price and state. A project's list also opens without a
   connection once it was seen on the device, and can be ticked off; the ticks are sent later.

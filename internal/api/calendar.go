@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -124,11 +125,11 @@ func (a *API) handleCalendar(w http.ResponseWriter, r *http.Request) {
 // calendarRefresh is how often a calendar is asked to look again.
 const calendarRefresh = time.Hour
 
-type calendarText struct{ target, targetOf, project, task, open string }
+type calendarText struct{ target, targetOf, project, task, open, from string }
 
 var calendarTexts = map[string]calendarText{
-	"en": {"Target date", "Target date of the project", "Project", "Task", "not booked yet"},
-	"de": {"Zieltermin", "Zieltermin des Projekts", "Projekt", "Aufgabe", "noch nicht beauftragt"},
+	"en": {"Target date", "Target date of the project", "Project", "Task", "not booked yet", "from %s"},
+	"de": {"Zieltermin", "Zieltermin des Projekts", "Projekt", "Aufgabe", "noch nicht beauftragt", "ab %s Uhr"},
 }
 
 // calendar builds the feed behind a token from what its owner may see right now.
@@ -187,6 +188,9 @@ func (a *API) calendar(r *http.Request, token string) ([]byte, error) {
 			if c.Contractor != "" {
 				e.Summary = c.Contractor + ": " + e.Summary
 			}
+			if e.Start, e.End = appointmentTimes(c, settings.Location()); c.StartTime != "" && e.Start.IsZero() {
+				e.Summary += " (" + fmt.Sprintf(l.from, c.StartTime) + ")"
+			}
 			if !c.Fixed {
 				e.Summary += " (" + l.open + ")"
 			}
@@ -204,6 +208,30 @@ func (a *API) calendar(r *http.Request, token string) ([]byte, error) {
 		}
 	}
 	return cal.Encode(), nil
+}
+
+// appointmentLength is how long an appointment takes in the calendar when nobody said until when.
+const appointmentLength = time.Hour
+
+// appointmentTimes says from when to when an appointment is, on the clock of that zone: the person's own, so
+// that their calendar shows the time that BeeProject shows them. Zero for one that fills whole days: without
+// a time, or over several days with only the hour they come on the first.
+func appointmentTimes(c store.CalendarAppointment, zone *time.Location) (start, end time.Time) {
+	if c.StartTime == "" || c.EndTime == "" && c.End != c.Start {
+		return
+	}
+	const layout = store.DateFormat + " 15:04"
+	start, err := time.ParseInLocation(layout, c.Start+" "+c.StartTime, zone)
+	if err != nil {
+		return time.Time{}, time.Time{} // the API stores no such time
+	}
+	if c.EndTime != "" {
+		end, err = time.ParseInLocation(layout, c.End+" "+c.EndTime, zone)
+	}
+	if err != nil || !end.After(start) { // also in the night in which the clocks change
+		end = start.Add(appointmentLength)
+	}
+	return start, end
 }
 
 // calendarTitle names a task as it is named wherever it stands alone.

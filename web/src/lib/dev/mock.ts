@@ -141,6 +141,7 @@ export function createMock(
 			priority: 'medium',
 			assignees: [],
 			label_ids: [],
+			inherited_label_ids: [],
 			planned_start_date: null,
 			due_date: null,
 			repeat: null,
@@ -202,6 +203,7 @@ export function createMock(
 		for (const t of tasks) {
 			const subs = counted(t);
 			t.subtask_count = subs.length;
+			t.inherited_label_ids = tasks.find((x) => x.id === t.parent_id)?.label_ids ?? [];
 			t.subtask_not_needed_count = tasks.filter((s) => s.parent_id === t.id).length - subs.length;
 			t.subtask_done_count = subs.filter((s) => s.status_category === 'done').length;
 			// Good enough for sample texts: the server also leaves out code and quoted text.

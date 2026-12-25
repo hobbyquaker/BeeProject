@@ -265,6 +265,60 @@ func TestCalendarAppointments(t *testing.T) {
 	wantSummaries(t, env, path)
 }
 
+// An appointment with a time is shown at that time on the clock of the calendar's owner.
+func TestCalendarAppointmentTimes(t *testing.T) {
+	env := newTestEnv(t)
+	olga := env.user("Olga")
+	p := dbtest.Project(t, env.db, "BAD", olga.ID)
+	task := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID, Title: "Bad"})
+	dbtest.Exec(t, env.db, `INSERT INTO user_settings (user_id, locale, timezone, updated_at) VALUES (?, 'de', 'Europe/Berlin', ?)`, olga.ID, dbtest.Now())
+	path := subscribe(t, olga)
+	add := func(title, start, end, from, to string) {
+		in := map[string]any{"title": title, "state": "commissioned", "appointment_start": start}
+		for k, v := range map[string]string{"appointment_end": end, "appointment_start_time": from, "appointment_end_time": to} {
+			if v != "" {
+				in[k] = v
+			}
+		}
+		addCommission(t, olga, task, in)
+	}
+	add("Nachmittag", "2027-01-12", "", "14:00", "")
+	add("Vormittag", "2027-01-12", "2027-01-12", "08:00", "12:00")
+	add("Ganztags", "2027-01-12", "", "", "")
+	add("Sommer", "2027-07-01", "", "00:30", "")
+	add("Woche", "2027-08-02", "2027-08-06", "08:00", "")
+	add("Feier", "2027-08-07", "2027-08-08", "18:00", "02:00")
+	add("Umstellung", "2027-10-31", "", "02:15", "02:45")
+	add("Lücke", "2027-03-28", "", "02:15", "02:45")
+
+	body := strings.ReplaceAll(env.anonymous().get(path).Body.String(), "\r\n ", "")
+	var got []string
+	for _, part := range strings.Split(body, "BEGIN:VEVENT\r\n")[1:] {
+		line := ""
+		for _, l := range strings.Split(part, "\r\n") {
+			for _, name := range []string{"DTSTART", "DTEND", "SUMMARY"} {
+				if rest, ok := strings.CutPrefix(l, name); ok {
+					line += strings.TrimPrefix(rest, ":") + " "
+				}
+			}
+		}
+		got = append(got, strings.TrimSpace(line))
+	}
+	want := []string{
+		";VALUE=DATE:20270112 ;VALUE=DATE:20270113 Ganztags", // the whole day first
+		"20270112T070000Z 20270112T110000Z Vormittag",
+		"20270112T130000Z 20270112T140000Z Nachmittag", // nobody said how long: an hour
+		"20270328T011500Z 20270328T014500Z Lücke",      // there is no 02:15 in that night
+		"20270630T223000Z 20270630T233000Z Sommer",
+		";VALUE=DATE:20270802 ;VALUE=DATE:20270807 Woche (ab 08:00 Uhr)", // until when is not known
+		"20270807T160000Z 20270808T000000Z Feier",
+		"20271031T011500Z 20271031T014500Z Umstellung", // 02:15 comes twice; either will do
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func projectName(t *testing.T, env *testEnv, id int64) (name string) {
 	t.Helper()
 	if err := env.db.QueryRow(`SELECT name FROM projects WHERE id = ?`, id).Scan(&name); err != nil {

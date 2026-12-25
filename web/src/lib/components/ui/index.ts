@@ -57,6 +57,7 @@ export { default as StatusDot } from './StatusDot.svelte';
 export { default as Switch } from './Switch.svelte';
 export { default as TabPanel } from './TabPanel.svelte';
 export { default as Tabs } from './Tabs.svelte';
+export { default as TimeField } from './TimeField.svelte';
 export { default as TaskRef } from './TaskRef.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as Toaster } from './Toaster.svelte';

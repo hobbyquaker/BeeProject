@@ -104,6 +104,7 @@ type opTaskState struct {
 		Name string `json:"name"`
 	} `json:"assignees"`
 	LabelIDs         []int64 `json:"label_ids"`
+	InheritedLabels  []int64 `json:"inherited_label_ids"`
 	PlannedStartDate *string `json:"planned_start_date"`
 	DueDate          *string `json:"due_date"`
 	Repeat           *string `json:"repeat"`
@@ -685,7 +686,12 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 			for _, pl := range p.Labels {
 				all = append(all, pl.Name)
 				if strings.EqualFold(pl.Name, strings.TrimSpace(name)) {
-					ids, names, found = append(ids, pl.ID), append(names, pl.Name), true
+					found = true
+					// What a subtask inherits holds anyway: naming it does not make it one of its own.
+					if cur != nil && slices.Contains(cur.InheritedLabels, pl.ID) && !slices.Contains(cur.LabelIDs, pl.ID) {
+						continue
+					}
+					ids, names = append(ids, pl.ID), append(names, pl.Name)
 				}
 			}
 			if !found {
@@ -1342,6 +1348,12 @@ func (c *opCheck) booking(args opArgs) (*assistant.Item, *plannedOp, error) {
 		} else if d != nil {
 			body[f] = d
 			item.Fields = append(item.Fields, assistant.FieldChange{Field: f, To: d})
+		}
+	}
+	for _, f := range []string{"appointment_start_time", "appointment_end_time"} {
+		if at := args.str(f); at != "" && !strings.EqualFold(at, "none") {
+			body[f] = at
+			item.Fields = append(item.Fields, assistant.FieldChange{Field: f, To: at})
 		}
 	}
 	if n := args.str("note"); n != "" {

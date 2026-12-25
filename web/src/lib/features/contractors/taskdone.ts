@@ -21,7 +21,7 @@ import { canEditIn, projectOf } from '$lib/stores/allProjects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import { nextDay, nextNote } from '$lib/features/task/repeat';
-import { formatPeriod, money, nameOf, names } from './format';
+import { formatAppointment, money, nameOf, names } from './format';
 import { isOffer } from './logic';
 import { providerMoment } from './provider';
 import { t } from './messages';
@@ -182,7 +182,7 @@ function body(open: readonly Commission[]): string {
 	if (ahead.length === 1)
 		out.push(
 			t('along.ahead', {
-				date: formatPeriod(ahead[0].appointment_start!, ahead[0].appointment_end)
+				date: formatAppointment(ahead[0])
 			})
 		);
 	else if (ahead.length > 1) out.push(t('along.aheadSeveral'));

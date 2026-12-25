@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,11 +46,14 @@ type Commission struct {
 	Paid             bool        `json:"paid"`       // ordered and nothing left to pay
 	AppointmentStart *string     `json:"appointment_start"`
 	AppointmentEnd   *string     `json:"appointment_end"`
-	Note             *string     `json:"note"`
-	Position         float64     `json:"position"`
-	CreatedBy        *User       `json:"created_by"`
-	CreatedAt        Time        `json:"created_at"`
-	UpdatedAt        Time        `json:"updated_at"`
+	// The time of day, HH:MM without a zone: when they come on the first day, and when it ends on the last.
+	AppointmentStartTime *string `json:"appointment_start_time"`
+	AppointmentEndTime   *string `json:"appointment_end_time"`
+	Note                 *string `json:"note"`
+	Position             float64 `json:"position"`
+	CreatedBy            *User   `json:"created_by"`
+	CreatedAt            Time    `json:"created_at"`
+	UpdatedAt            Time    `json:"updated_at"`
 
 	// AddedPaymentID is the payment that this very change added for "paid": true.
 	AddedPaymentID *int64 `json:"added_payment_id,omitempty"`
@@ -69,21 +73,24 @@ type Payment struct {
 
 // CommissionFields are the fields of a commission that a client sets.
 type CommissionFields struct {
-	TaskID           int64 // another task of the same project moves it there; not used for a new one
-	Title            string
-	ContractorID     *int64
-	State            string
-	QuoteCents       *int64
-	FinalCents       *int64
-	Paid             *bool // a wish, nil for none: pay the rest, or take the last payment back
-	AppointmentStart *string
-	AppointmentEnd   *string
-	Note             *string
+	TaskID               int64 // another task of the same project moves it there; not used for a new one
+	Title                string
+	ContractorID         *int64
+	State                string
+	QuoteCents           *int64
+	FinalCents           *int64
+	Paid                 *bool // a wish, nil for none: pay the rest, or take the last payment back
+	AppointmentStart     *string
+	AppointmentEnd       *string
+	AppointmentStartTime *string
+	AppointmentEndTime   *string
+	Note                 *string
 }
 
 func (c *Commission) fields() CommissionFields {
 	f := CommissionFields{TaskID: c.TaskID, Title: c.Title, State: c.State, QuoteCents: c.QuoteCents, FinalCents: c.FinalCents,
-		AppointmentStart: c.AppointmentStart, AppointmentEnd: c.AppointmentEnd, Note: c.Note}
+		AppointmentStart: c.AppointmentStart, AppointmentEnd: c.AppointmentEnd,
+		AppointmentStartTime: c.AppointmentStartTime, AppointmentEndTime: c.AppointmentEndTime, Note: c.Note}
 	if c.Contractor != nil {
 		f.ContractorID = &c.Contractor.ID
 	}
@@ -99,6 +106,21 @@ func (c *Commission) LastDay() string {
 		return *c.AppointmentStart
 	}
 	return ""
+}
+
+// CompareAppointment orders commissions by when they begin; on the same day those without a time come
+// first. One without a date comes last.
+func (c *Commission) CompareAppointment(other *Commission) int {
+	begin := func(c *Commission) string {
+		switch {
+		case c.AppointmentStart == nil:
+			return "~" // after every digit
+		case c.AppointmentStartTime == nil:
+			return *c.AppointmentStart
+		}
+		return *c.AppointmentStart + " " + *c.AppointmentStartTime
+	}
+	return cmp.Compare(begin(c), begin(other))
 }
 
 // price is what a commission costs as far as one knows, nil if one does not.
@@ -156,7 +178,7 @@ func (c *Commission) derive() {
 func (s *Store) commissions(ctx context.Context, q Queryer, tail string, args ...any) ([]Commission, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT c.id, c.task_id, c.title, c.state, c.state_since, c.quote_cents, c.final_cents,
-		       c.appointment_start, c.appointment_end, c.note, c.position, c.created_at, c.updated_at,
+		       c.appointment_start, c.appointment_end, c.appointment_start_time, c.appointment_end_time, c.note, c.position, c.created_at, c.updated_at,
 		       u.id, u.name, u.email, u.avatar_url,
 		       k.id, coalesce(k.name, ''), k.trade, k.contact_person, k.phone, k.email, k.website, k.address, k.note, k.created_at,
 		       (SELECT json_group_array(json_object('id', p.id, 'amount_cents', p.amount_cents, 'date', p.date, 'note', p.note,
@@ -183,7 +205,7 @@ func (s *Store) commissions(ctx context.Context, q Queryer, tail string, args ..
 			payments          string
 		)
 		if err := rows.Scan(&c.ID, &c.TaskID, &c.Title, &c.State, &c.StateSince, &c.QuoteCents, &c.FinalCents,
-			&c.AppointmentStart, &c.AppointmentEnd, &c.Note, &c.Position, &c.CreatedAt, &c.UpdatedAt,
+			&c.AppointmentStart, &c.AppointmentEnd, &c.AppointmentStartTime, &c.AppointmentEndTime, &c.Note, &c.Position, &c.CreatedAt, &c.UpdatedAt,
 			&u.ID, &u.Name, &u.Email, &u.AvatarURL,
 			&contractorID, &k.Name, &k.Trade, &k.ContactPerson, &k.Phone, &k.Email, &k.Website, &k.Address, &k.Note,
 			&contractorCreated, &payments, &c.TaskNotNeeded); err != nil {
@@ -244,12 +266,12 @@ func (s *Store) CreateCommission(ctx context.Context, actorID, taskID int64, f C
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
 			INSERT INTO commissions (id, task_id, contractor_id, title, state, state_since, quote_cents, final_cents,
-			                         appointment_start, appointment_end, note, position, created_by, created_at, updated_at)
-			VALUES (`+newID("commissions")+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			                         appointment_start, appointment_end, appointment_start_time, appointment_end_time, note, position, created_by, created_at, updated_at)
+			VALUES (`+newID("commissions")+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			        (SELECT coalesce(max(position), 0) + 1024 FROM commissions WHERE task_id = ?), ?, ?, ?)
 			RETURNING id`,
 			taskID, f.ContractorID, f.Title, f.State, now, f.QuoteCents, f.FinalCents,
-			f.AppointmentStart, f.AppointmentEnd, f.Note, taskID, actorID, now, now).Scan(&id); err != nil {
+			f.AppointmentStart, f.AppointmentEnd, f.AppointmentStartTime, f.AppointmentEndTime, f.Note, taskID, actorID, now, now).Scan(&id); err != nil {
 			return err
 		}
 		if f.Paid != nil && *f.Paid {
@@ -321,9 +343,9 @@ func (s *Store) UpdateCommission(ctx context.Context, actorID, id int64, change 
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE commissions SET contractor_id = ?, title = ?, state = ?, state_since = ?, quote_cents = ?, final_cents = ?,
-			       appointment_start = ?, appointment_end = ?, note = ?, updated_at = ? WHERE id = ?`,
+			       appointment_start = ?, appointment_end = ?, appointment_start_time = ?, appointment_end_time = ?, note = ?, updated_at = ? WHERE id = ?`,
 			after.ContractorID, after.Title, after.State, stateSince, after.QuoteCents, after.FinalCents,
-			after.AppointmentStart, after.AppointmentEnd, after.Note, now, id); err != nil {
+			after.AppointmentStart, after.AppointmentEnd, after.AppointmentStartTime, after.AppointmentEndTime, after.Note, now, id); err != nil {
 			return err
 		}
 		if c, err = s.commissionChanged(ctx, tx, actorID, id, changes); err == nil {
@@ -417,6 +439,8 @@ func commissionChanges(a, b CommissionFields, oldContractor, newContractor *stri
 	add(!equalPtr(a.FinalCents, b.FinalCents), "final_cents", a.FinalCents, b.FinalCents)
 	add(!equalPtr(a.AppointmentStart, b.AppointmentStart), "appointment_start", a.AppointmentStart, b.AppointmentStart)
 	add(!equalPtr(a.AppointmentEnd, b.AppointmentEnd), "appointment_end", a.AppointmentEnd, b.AppointmentEnd)
+	add(!equalPtr(a.AppointmentStartTime, b.AppointmentStartTime), "appointment_start_time", a.AppointmentStartTime, b.AppointmentStartTime)
+	add(!equalPtr(a.AppointmentEndTime, b.AppointmentEndTime), "appointment_end_time", a.AppointmentEndTime, b.AppointmentEndTime)
 	add(!equalPtr(a.Note, b.Note), "note", nil, nil) // the text is too long for the log
 	return out
 }

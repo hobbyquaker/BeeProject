@@ -122,7 +122,8 @@ docs/                  this contract
 {"id": 7, "ref": "BEE-42", "project_id": 1, "number": 42, "parent_id": null,
  "title": "…", "status_id": 3, "status_category": "ready", "priority": "high",
  "assignees": [User],              // who does it, in the order they were assigned; [] for nobody
- "label_ids": [1, 2],
+ "label_ids": [1, 2],               // its own labels
+ "inherited_label_ids": [3],       // the labels of the task a subtask belongs to; [] for a task that is no subtask (see Tasks)
  "planned_start_date": "2027-01-10" | null,   // planning: when one intends to start
  "due_date": "2027-01-31" | null,
  "repeat": "month" | null,         // "week", "2_weeks", "month", "3_months", "6_months", "year"; null: never (see Tasks)
@@ -145,8 +146,9 @@ docs/                  this contract
  "commission_open_count": 1,         // commissions on this task that still need attention: not rejected, and not both done and fully paid
  "shopping_open_count": 2, "shopping_open_cents": 4598,   // shopping items in state `open` (still to buy; ordered ones do not count), and their sum
  "commissioned": {"title": "", "contractor": "Maler Müller" | null,           // who is on it or will come:
-                  "appointment_start": "2027-01-12" | null, "appointment_end": null} | null,  //   the commission in state
-                                     // `commissioned` with the earliest appointment (those without one last), null without any
+                  "appointment_start": "2027-01-12" | null, "appointment_end": null,  //   the commission in state `commissioned`
+                  "appointment_start_time": "14:00" | null, "appointment_end_time": null} | null,  // with the earliest
+                                     // appointment (those without one last), null without any
  "created_at": "…", "updated_at": "…", "completed_at": null}
 
 // DecisionRef – a decision in the summary of another task
@@ -199,7 +201,8 @@ docs/                  this contract
 // decision_added/_removed: {"question"}; decision_decided/_reopened: {"question", "from", "to"} with option titles (null for none).
 //   Edits of the question, the options (also their prices) or only the rationale are not logged.
 // commission_added/_removed: {"title", "contractor": name | null}; commission_changed: the same plus "changes" as above, with field
-//   title, state, contractor (names), quote_cents, final_cents, appointment_start, appointment_end, note (from and to null)
+//   title, state, contractor (names), quote_cents, final_cents, appointment_start, appointment_end,
+//   appointment_start_time, appointment_end_time, note (from and to null)
 //   or payment_cents (a payment: from null when added, to null when removed, equal when only its date or note changed). Entries
 //   from before 2026-12-22 may have the field paid (true or false).
 // commission_moved: {"title", "contractor", "to": ref} on the task it left and {"title", "contractor", "from": ref} on its new one.
@@ -251,6 +254,8 @@ docs/                  this contract
  "open_cents": 135000 | null,     // still to be paid: 0 unless `commissioned` or `done`, null while the price is not known
  "paid": false,                   // `commissioned` or `done`, and the payments cover the price
  "appointment_start": "2027-02-01" | null, "appointment_end": null,   // when they come, or the booked period
+ "appointment_start_time": "14:00" | null,   // HH:MM: when they come on the first day; null: no time is known
+ "appointment_end_time": null,               // HH:MM: when it ends on the last day
  "note": "markdown" | null, "position": 1024.0,
  "created_by": User, "created_at": "…", "updated_at": "…"}
 
@@ -330,6 +335,10 @@ docs/                  this contract
 - `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, repeat?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
   Default status: the first by position; for a subtask see below. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
   Labels and status must be the project's (`validation` otherwise).
+  **Labels of a subtask:** the labels of its task hold for it as well. They are in `inherited_label_ids`, worked out when read and
+  never written into its own `label_ids`, so they follow when the task's labels change (with a `task.updated` for each
+  subtask), when the subtask moves to another task and when it becomes a task of its own (`[]` then). A label can be in both
+  lists; show it once. `label_ids` in a request are always the task's own.
   **Assignees:** `assignee_ids` is the whole list, in order; `[]` or `null` is nobody. Whoever is new on it must be a member
   of the project (`validation` on `assignee_ids`); people who left the project stay on their tasks until they are taken off.
   In a project with `multiple_assignees: false` nobody can be added to a list that then has more than one: 422 with code
@@ -521,9 +530,10 @@ Rules (implemented in `internal/todo`):
      the other subtasks; rule 3 decides who is listed. A blocked task stays in `blocked`, whoever is booked for it; the
      provider behind a blocker is in `waiting_for[].commissioned`.
    - Open shopping items, open decisions and money still to be paid do not move the task back: they are shown on it.
-   - Order: booked ones by `appointment_start` (none last), then those that only wait for quotes, by `state_since` (the
-     oldest request first; its tentative appointment does not count); equal ones by the todo order.
-   - Only this view splits them off. "The todo order of the tasks" below and `ShoppingGroup.next` treat such a task as `next`.
+   - Order: booked ones by `appointment_start` (none last) and on the same day by `appointment_start_time` (none first),
+    then those that only wait for quotes, by `state_since` (the oldest request first; its tentative appointment does not
+    count); equal ones by the todo order.
+  - Only this view splits them off. "The todo order of the tasks" below and `ShoppingGroup.next` treat such a task as `next`.
 
 10. **Decisions that hold something up** (`decisions`): the open ones that at least one task of `blocked` waits for, the one that
    holds up the most important task first; `effective_priority` is that task's. Taking it is the next step, so a client shows them with
@@ -624,14 +634,20 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   the currency of the task's project.
 - `GET /tasks/{id}/commissions?include_subtasks=false` → `[Commission]` (by position, which is the order of creation; those of
   the subtasks, told apart by `task_id`, follow after the task's own)
-- `POST /tasks/{id}/commissions` `{title?, contractor_id?, state?, quote_cents?, final_cents?, paid?, appointment_start?, appointment_end?, note?}` → `Commission` (201); state defaults to `planned`.
+- `POST /tasks/{id}/commissions` `{title?, contractor_id?, state?, quote_cents?, final_cents?, paid?, appointment_start?, appointment_end?, appointment_start_time?, appointment_end_time?, note?}` → `Commission` (201); state defaults to `planned`.
   `title` may be missing, `null` or empty: the commission then stands for its task, and is shown with the task's title where the
   task is not in view. It is sent as `""`.
 - `PATCH /commissions/{id}` (same fields) → `Commission`; `DELETE /commissions/{id}` → 204.
   `PATCH` also takes `task_id`: it moves the commission to the end of another task of the same project (anything else is a
   `validation` error), with its state, payments and dates. Both tasks get the activity `commission_moved` and both events.
   Files in its note stay attached to the task they were uploaded to.
-  An `appointment_end` needs a start and is not before it. Amounts are 0 to 100,000,000,000 cents.
+  An `appointment_end` needs a start and is not before it.
+  The times are optional, `HH:MM` on the 24-hour clock, as on the clock where the work is done, without a time zone. A time
+  needs an `appointment_start`, an end time a start time, and on a single day the end is later than the start. A stored time
+  that a change of the dates leaves no place for goes away without an error, unless the same request sets it: with the date
+  removed both, with a period made one day an end time that would be before the start. A client that
+  only knows dates need not care. Whether an appointment is over is decided by the day, not by the time.
+  Amounts are 0 to 100,000,000,000 cents.
 - `POST /commissions/{id}/payments` `{amount_cents, date?, note?}` → `Payment` (201; the entries of `Commission.payments`):
   a deposit, a part or all of it, in any state; `date` defaults to today, `note` has at most 300 characters (plain text).
   `PATCH /commission-payments/{id}` (same fields) → `Payment`; `DELETE /commission-payments/{id}` → 204.
@@ -656,7 +672,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
             "paid_cents": 90000},          // all payments
  "next_actions": [{"action": "find" | "wait_for_quote" | "decide" | "wait_for_appointment" | "confirm_done" | "pay" | "turn_down" | "drop",
                    "commission": Commission, "task": TaskSummary, "effective_priority": "high"}],
- "appointments": [{"commission": Commission, "task": TaskSummary}],   // upcoming, by date
+ "appointments": [{"commission": Commission, "task": TaskSummary}],   // upcoming, by date and time
  "groups": [{"task": TaskSummary, "parent": TaskSummary | null, "commissions": [Commission]}]}
 ```
 
@@ -667,7 +683,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   Nobody is hired for finished work: on a task that is done or not needed, `requested` and `quoted` → turn_down (tell them), `planned` → drop
   (it was not needed; remove it). The web interface offers to turn the quotes down when somebody ticks the task off.
   `appointments` are those of commissions that are neither `done` nor `rejected` (tentative ones before the order too,
-  see the commission's `state`) and that are not over yet, by start. "Today" is the server's local date.
+  see the commission's `state`) and that are not over yet, by start: day, then time, those without a time first. "Today" is the server's local date.
   `groups` follow the todo order as well. `state` filters only `groups`; everything else always covers all commissions.
 
   The `totals`, in which no cent counts twice:
@@ -914,8 +930,12 @@ One secret link per person. A calendar program subscribes to it and shows what i
     not needed; `rejected` ones are not shown.
   - With `target_dates`, the projects' target dates.
   - Each has the project's name and a link back in its description (and as `URL`), never the text of the task, notes or amounts.
-- Everything is an all-day event (`VALUE=DATE`, the end is the day after the last one), because tasks and appointments have
-  days and no times. So no time zone plays a part: the day is the same everywhere. Nothing blocks time (`TRANSP:TRANSPARENT`).
+- What has no time of day is an all-day event (`VALUE=DATE`, the end is the day after the last one). No time zone plays a part:
+  the day is the same everywhere. Nothing blocks time (`TRANSP:TRANSPARENT`).
+- An appointment with an `appointment_start_time` is a timed event until its `appointment_end_time`, or for one hour without one.
+  The time is taken on the clock of the calendar's owner (`timezone` in the personal settings) and written in UTC
+  (`DTSTART:20270112T130000Z`), so every calendar shows it at the time that BeeProject shows. Over several days with only a start
+  time it stays an all-day event, with "(from 08:00)" in its title.
 - `UID` is a keyed hash in the form of a UUID and stays the same for the same task, appointment or project, so calendars update and
   remove events. `DTSTAMP` is the last change. `REFRESH-INTERVAL` and `X-PUBLISHED-TTL` ask for an hour; a program may
   look less often.
@@ -1201,7 +1221,8 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
  "fields": [{"field": "status", "from": "Bereit", "to": "Erledigt"}],   // readable values; "from" only for changes. Fields: title,
                                                              // status, priority, assignee, planned_start_date, due_date, labels (lists of names),
                                                              // blocked_by ("BAD-2 Fliesen legen"), question and option (of a decision the task depends on), quantity, unit_price_cents, url, provider,
-                                                             // state, quote_cents, appointment_start, appointment_end, option, option_price_cents;
+                                                             // state, quote_cents, appointment_start, appointment_end,
+                                                             // appointment_start_time, appointment_end_time, option, option_price_cents;
                                                              // of an attached file: file (the name it was attached under, when it gets another);
                                                              // of a service provider: name (a rename), trade, contact_person, phone, email,
                                                              // website, address, each with where it comes from ("source", absent for name and

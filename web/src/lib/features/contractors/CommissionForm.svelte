@@ -13,18 +13,11 @@
 		type Contractor,
 		type Id
 	} from '$lib/api';
-	import {
-		Button,
-		Checkbox,
-		DateRangeField,
-		FormActions,
-		Input,
-		Select,
-		toast
-	} from '$lib/components/ui';
+	import { Button, Checkbox, FormActions, Input, Select, toast } from '$lib/components/ui';
 	import { createUploader, MarkdownEditor } from '$lib/features/markdown';
 	import { parseMoney, t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
+	import AppointmentFields from './AppointmentFields.svelte';
 	import ContractorPicker from './ContractorPicker.svelte';
 	import { currencySymbol, moneyText } from './format';
 	import {
@@ -85,6 +78,8 @@
 	const named = $derived(splittable && asSubtask);
 	let start = $state(first.appointment_start);
 	let end = $state(first.appointment_end);
+	let startTime = $state(first.appointment_start_time);
+	let endTime = $state(first.appointment_end_time);
 	let datesInvalid = $state(false);
 	let note = $state(first.note);
 	let withNote = $state(first.note !== '');
@@ -138,11 +133,15 @@
 			paid,
 			appointment_start: start,
 			appointment_end: end,
+			appointment_start_time: startTime,
+			appointment_end_time: endTime,
 			note
 		};
 		const texts = {
 			appointment_start: 'error.start',
-			appointment_end: 'error.end'
+			appointment_end: 'error.end',
+			appointment_start_time: 'error.startTime',
+			appointment_end_time: 'error.endTime'
 		} as const;
 		for (const e of checkDraft(draft)) found[e] = t(texts[e]);
 		if (named && !title.trim()) found.title = t('error.title');
@@ -247,15 +246,19 @@
 				trailing={unit}
 			/>
 		{/if}
-		<DateRangeField
+		<AppointmentFields
 			bind:start
 			bind:end
+			bind:startTime
+			bind:endTime
 			bind:invalid={datesInvalid}
 			startLabel={t('form.start')}
 			endLabel={t('form.end')}
 			endHint={t('form.endHint')}
 			startError={errors.appointment_start}
 			endError={errors.appointment_end}
+			startTimeError={errors.appointment_start_time}
+			endTimeError={errors.appointment_end_time}
 			class="col-span-full"
 		/>
 	</div>

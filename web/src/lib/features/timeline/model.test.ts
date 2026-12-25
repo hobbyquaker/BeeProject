@@ -57,6 +57,7 @@ function task(part: Partial<TaskSummary> & { status_id?: 1 | 2 | 3 | 4 } = {}): 
 		priority: 'medium',
 		assignees: [],
 		label_ids: [],
+		inherited_label_ids: [],
 		planned_start_date: null,
 		due_date: null,
 		repeat: null,
@@ -482,6 +483,9 @@ describe('buildRows', () => {
 		expect(names(rowsOf(all, { blocked: true }))).toEqual(['4']);
 		expect(names(rowsOf(all, { labels: [7] }))).toEqual(['4']);
 		expect(rowsOf(all, { labels: [8] })).toEqual([]);
+		// A subtask has the labels of its task as well.
+		const labelled = [{ ...b, label_ids: [8] }, { ...sub, inherited_label_ids: [8] }, c];
+		expect(names(rowsOf(labelled, { labels: [8] }))).toEqual(['2', '  3']);
 	});
 
 	it('has a group for what several people do together', () => {

@@ -103,6 +103,11 @@ export function formatTime(value: string | Date): string {
 	).format(toDate(value));
 }
 
+/** A time of day of the contract (`HH:MM`, no time zone): "14:00" / "14:00 Uhr", or "08:00–12:00". */
+export function formatClock(time: string, until?: string | null): string {
+	return t('time.clock', { time: until ? `${time}–${until}` : time });
+}
+
 export function formatDateTime(value: string | Date): string {
 	return memo(
 		'datetime',

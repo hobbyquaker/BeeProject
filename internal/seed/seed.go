@@ -459,7 +459,8 @@ func (s *seeder) bathroom(olga, jonas, pia *actor) {
 		"appointment_start": s.day(-2), "appointment_end": s.day(4), "note": "Angebot vom Vor-Ort-Termin, inkl. Material. Abschlag bei Auftrag, Rest nach Abnahme."})
 	olga.pay(b, 90000, s.day(-8), "Anzahlung")
 	olga.booking(plumbing, "Rohinstallation", wasser, "rejected", obj{"quote_cents": 334000, "note": "Hätte erst in acht Wochen Zeit."})
-	olga.booking(electric, "Elektroinstallation Bad", elektro, "commissioned", obj{"quote_cents": 118000, "appointment_start": s.day(5)})
+	olga.booking(electric, "Elektroinstallation Bad", elektro, "commissioned", obj{"quote_cents": 118000,
+		"appointment_start": s.day(5), "appointment_start_time": "08:00", "appointment_end_time": "12:00"})
 	olga.booking(tiles, "Fliesenarbeiten", fliesen, "quoted", obj{"quote_cents": 312000, "note": "Verlegung im Drittelverband, Material stellen wir."})
 	olga.booking(tiles, "Fliesenarbeiten", keramik, "requested", obj{"note": "Angebot bis Freitag zugesagt."})
 	olga.booking(fixtures, "Duschwand nach Maß", 0, "planned", nil)
@@ -605,7 +606,8 @@ func (s *seeder) wedding(olga, jonas, pia *actor) {
 	foto := pia.contractor("Lichtblick Fotografie", "Fotografin", obj{"contact_person": "Hanna Lichtblick", "website": "https://lichtblick-foto.example"})
 
 	b := pia.booking(venue, "Scheune mit Hof", rebental, "commissioned", obj{"quote_cents": 190000,
-		"appointment_start": s.day(169), "appointment_end": s.day(171), "note": "Freitag Aufbau, Sonntag bis 12 Uhr geräumt. Restzahlung vier Wochen vorher."})
+		"appointment_start": s.day(169), "appointment_end": s.day(171),
+		"appointment_start_time": "14:00", "appointment_end_time": "12:00", "note": "Freitag Aufbau, Sonntag bis 12 Uhr geräumt. Restzahlung vier Wochen vorher."})
 	pia.pay(b, 50000, s.day(-20), "Anzahlung")
 	pia.booking(catering, "Hochzeitsessen", tafel, "quoted", obj{"quote_cents": 416000, "note": "Menü, 52 € pro Person inkl. Personal."})
 	pia.booking(catering, "Hochzeitsessen", loewen, "quoted", obj{"quote_cents": 389000, "note": "Buffet, Getränke extra."})

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -397,6 +398,7 @@ type taskSummary struct {
 	Priority            string        `json:"priority"`
 	Assignees           []userName    `json:"assignees"`
 	LabelIDs            []int64       `json:"label_ids"`
+	InheritedLabelIDs   []int64       `json:"inherited_label_ids"`
 	PlannedStartDate    *string       `json:"planned_start_date"`
 	DueDate             *string       `json:"due_date"`
 	Repeat              *string       `json:"repeat"`
@@ -420,8 +422,9 @@ type taskSummary struct {
 	Restricted          bool          `json:"restricted"`
 	UpdatedAt           string        `json:"updated_at"`
 	Commissioned        *struct {
-		Contractor       *string `json:"contractor"`
-		AppointmentStart *string `json:"appointment_start"`
+		Contractor           *string `json:"contractor"`
+		AppointmentStart     *string `json:"appointment_start"`
+		AppointmentStartTime *string `json:"appointment_start_time"`
 	} `json:"commissioned"`
 }
 
@@ -579,6 +582,10 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 		if l := p.labelNames(s.LabelIDs); len(l) > 0 {
 			parts = append(parts, "labels "+strings.Join(l, ", "))
 		}
+		inherited := slices.DeleteFunc(slices.Clone(s.InheritedLabelIDs), func(id int64) bool { return slices.Contains(s.LabelIDs, id) })
+		if l := p.labelNames(inherited); len(l) > 0 {
+			parts = append(parts, "inherited labels "+strings.Join(l, ", "))
+		}
 	}
 	if s.OpenDecisionCount > 0 {
 		parts = append(parts, fmt.Sprintf("%d open decisions", s.OpenDecisionCount))
@@ -596,6 +603,9 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 		}
 		if c.AppointmentStart != nil {
 			who += " on " + *c.AppointmentStart
+			if c.AppointmentStartTime != nil {
+				who += " at " + *c.AppointmentStartTime
+			}
 		}
 		parts = append(parts, "booked: "+who)
 	}

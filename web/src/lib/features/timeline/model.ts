@@ -16,6 +16,7 @@ import type {
 	User
 } from '$lib/api';
 import { isAssigned } from '$lib/utils/assignees';
+import { allLabelIds } from '$lib/utils/labels';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -570,7 +571,7 @@ export function matches(task: TaskSummary, view: ViewState, meId: Id | null): bo
 			: view.assignees.includes('none'))
 	)
 		return false;
-	if (view.labels.length && !view.labels.some((l) => task.label_ids.includes(l))) return false;
+	if (view.labels.length && !view.labels.some((l) => allLabelIds(task).includes(l))) return false;
 	if (view.priorities.length && !view.priorities.includes(task.priority)) return false;
 	return true;
 }

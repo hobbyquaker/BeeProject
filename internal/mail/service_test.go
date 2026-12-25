@@ -178,6 +178,10 @@ func TestBundleWords(t *testing.T) {
 		var b strings.Builder
 		followed := item(31, "changed", "Jonas", "status_changed", map[string]any{"from": "Bereit", "to": "In Arbeit", "automatic": true})
 		for _, it := range append(slices.Clone(items), followed,
+			item(36, "changed", "Jonas", "commission_changed", map[string]any{"title": "Dach", "contractor": nil, "changes": []any{
+				map[string]any{"field": "appointment_start", "from": nil, "to": "2027-02-01"}, map[string]any{"field": "appointment_start_time", "from": nil, "to": "14:00"}}}),
+			item(37, "changed", "Jonas", "commission_changed", map[string]any{"title": "Boden", "contractor": nil, "changes": []any{
+				map[string]any{"field": "appointment_start_time", "from": "14:00", "to": "08:30"}}}),
 			item(32, "changed", "Jonas", "option_dependency_added", map[string]any{"decision_of": "BEE-4", "question": "Fliesen oder Vinyl?", "option": "Fliesen"}),
 			item(33, "changed", "Jonas", "option_dependency_removed", map[string]any{"decision_of": "XYZ-9", "question": nil, "option": nil}),
 			item(34, "changed", "Jonas", "decision_dependency_added", map[string]any{"decision_of": "BEE-4", "question": "Welche Farbe?"}),
@@ -210,6 +214,8 @@ func TestBundleWords(t *testing.T) {
 		"Jonas hat entschieden: „Fliesen oder Vinyl?“ → „Vinyl“.",
 		"Jonas hat eine Beauftragung angelegt (Maler Müller).",
 		"Jonas hat die Beauftragung (Maler Müller) auf „beauftragt“ gesetzt.",
+		"Jonas hat den Termin der Beauftragung (Dach) auf den 01.02.2027, 14:00 Uhr gelegt.",
+		"Jonas hat den Termin der Beauftragung (Boden) auf 08:30 Uhr gelegt.",
 		"Jonas hat die Beauftragung (Gerüst) zu „Gästezimmer“ verschoben.",
 		"Jonas hat die Beschreibung geändert.",
 		"Jonas hat die Aufgabe angelegt.",
@@ -231,6 +237,8 @@ func TestBundleWords(t *testing.T) {
 		"Jonas noted that the task waits for „Gästezimmer“.",
 		"Jonas ordered “Dübel”.",
 		"Jonas set the booking (Maler Müller) to “booked”.",
+		"Jonas set the appointment of the booking (Dach) to 1 Feb 2027, 14:00.",
+		"Jonas set the time of the appointment of the booking (Boden) to 08:30.",
 		"Nothing blocks the task any more: you can start.",
 		"Someone changed the priority from low to urgent.",
 		"The task went from “Bereit” to “In Arbeit” with its subtasks.",

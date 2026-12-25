@@ -101,7 +101,7 @@ func newAttic(t *testing.T) *attic {
 	provider := addContractor(t, c, map[string]any{"name": "Malerei Muster"})
 	a.provider = provider.ID
 	booked := addCommission(t, c, a.root, map[string]any{"title": magic + " Decke", "contractor_id": a.provider, "state": "commissioned",
-		"quote_cents": 30000, "appointment_start": day(3), "note": "mit Gerüst"})
+		"quote_cents": 30000, "appointment_start": day(3), "appointment_start_time": "14:00", "appointment_end_time": "15:30", "note": "mit Gerüst"})
 	c.post(commissionPath(booked.ID)+"/payments", body{"amount_cents": 5000, "date": day(0)}).ok(t, 201, nil)
 	addCommission(t, c, a.root, map[string]any{"title": magic + " Boden", "state": "requested"})
 
@@ -443,6 +443,26 @@ func isNewTask(t *testing.T, a *attic, line string) bool {
 }
 
 // A copy of the project has nothing of it.
+// What was deleted before bookings had times of day comes back without them.
+func TestRestoreABookingFromBeforeTheTimes(t *testing.T) {
+	env := newTestEnv(t)
+	olga := env.user("Olga")
+	p := dbtest.Project(t, env.db, "BAD", olga.ID)
+	task := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID, Title: "Dach"})
+	addCommission(t, olga, task, map[string]any{"title": "Ziegel", "state": "commissioned", "appointment_start": "2027-02-01", "appointment_start_time": "14:00"})
+	olga.delete(taskPath(task)).ok(t, 204, nil)
+	if n := dbtest.Count(t, env.db, `SELECT count(*) FROM trash WHERE data ->> '$.rows.commissions[0].appointment_start_time' = '14:00'`); n != 1 {
+		t.Fatal("the time is not in the trash")
+	}
+	dbtest.Exec(t, env.db, `UPDATE trash SET data = json_remove(data, '$.rows.commissions[0].appointment_start_time', '$.rows.commissions[0].appointment_end_time')`)
+	olga.post(fmt.Sprintf("/trash/%d/restore", task), map[string]any{}).ok(t, 200, nil)
+	var list []store.Commission
+	olga.get(taskPath(task, "/commissions")).ok(t, 200, &list)
+	if len(list) != 1 || list[0].AppointmentStart == nil || *list[0].AppointmentStart != "2027-02-01" || list[0].AppointmentStartTime != nil || list[0].AppointmentEndTime != nil {
+		t.Errorf("restored: %+v", list)
+	}
+}
+
 func TestTrashIsNotDuplicated(t *testing.T) {
 	a := newAttic(t)
 	a.max.delete(taskPath(a.root)).ok(t, 204, nil)

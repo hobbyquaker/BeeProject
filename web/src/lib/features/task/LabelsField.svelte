@@ -1,10 +1,11 @@
 <script lang="ts">
-	/** The task's labels: pick from the project's, or type a new one. */
+	/** The task's labels: pick from the project's, or type a new one. Those of its task stand below, fixed. */
 	import { Check, Plus, Tag } from '@lucide/svelte';
 	import { api, isApiError, type Id, type Label, type Task } from '$lib/api';
 	import { Input, LabelChip, Popover, toast } from '$lib/components/ui';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { SWATCHES } from '$lib/utils/color';
+	import { ownLabelIds } from '$lib/utils/labels';
 	import { t } from './messages';
 	import { usePanel } from './panel.svelte';
 	import { propButton } from './styles';
@@ -17,7 +18,10 @@
 	let active = $state(0);
 	let busy = $state(false);
 
-	const chosen = $derived(currentProject.labels.filter((l) => task.label_ids.includes(l.id)));
+	const own = $derived(ownLabelIds(task));
+	const chosen = $derived(currentProject.labels.filter((l) => own.includes(l.id)));
+	const isInherited = (label: Label) => task.inherited_label_ids.includes(label.id);
+	const inherited = $derived(currentProject.labels.filter(isInherited));
 	const wanted = $derived(query.trim());
 	const found = $derived(
 		currentProject.labels.filter((l) => l.name.toLowerCase().includes(wanted.toLowerCase()))
@@ -39,6 +43,7 @@
 		void panel.detail.update({ label_ids: ids }, { label_ids: ids });
 	}
 	function toggle(label: Label) {
+		if (isInherited(label)) return; // belongs to its task and is changed there
 		save(
 			task.label_ids.includes(label.id)
 				? task.label_ids.filter((id) => id !== label.id)
@@ -81,8 +86,8 @@
 	}
 </script>
 
-{#snippet chips()}
-	{#each chosen as label (label.id)}
+{#snippet chips(labels: Label[])}
+	{#each labels as label (label.id)}
 		<LabelChip {label} class="min-w-0" />
 	{/each}
 {/snippet}
@@ -97,7 +102,7 @@
 				aria-label="{t('prop.labels')}: {chosen.map((l) => l.name).join(', ') || t('prop.none')}"
 			>
 				{#if chosen.length}
-					{@render chips()}
+					{@render chips(chosen)}
 				{:else}
 					<span class="text-subtle">–</span>
 				{/if}
@@ -125,7 +130,8 @@
 			class="mt-1.5 max-h-64 overflow-y-auto"
 		>
 			{#each found as label, i (label.id)}
-				{const on = $derived(task.label_ids.includes(label.id))}
+				{const fixed = $derived(isInherited(label))}
+				{const on = $derived(fixed || task.label_ids.includes(label.id))}
 				<!-- The keyboard stays in the field above (aria-activedescendant). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
@@ -133,14 +139,20 @@
 					role="option"
 					tabindex="-1"
 					aria-selected={on}
+					aria-disabled={fixed || undefined}
 					data-highlighted={active === i ? '' : undefined}
-					class="bee-menu-item"
+					class="bee-menu-item {fixed ? 'cursor-default' : ''}"
 					onclick={() => toggle(label)}
 					onpointermove={() => (active = i)}
 				>
 					<span class="size-2.5 shrink-0 rounded-full" style="background: {label.color}"></span>
 					<span class="min-w-0 flex-1 truncate">{label.name}</span>
-					{#if on}<Check size={15} class="shrink-0 text-accent-text" aria-hidden="true" />{/if}
+					{#if fixed}<span class="shrink-0 text-xs text-muted">{t('labels.inherited')}</span>{/if}
+					{#if on}<Check
+							size={15}
+							class="shrink-0 {fixed ? 'text-subtle' : 'text-accent-text'}"
+							aria-hidden="true"
+						/>{/if}
 				</div>
 			{/each}
 			{#if canCreate}
@@ -166,6 +178,15 @@
 	</Popover>
 {:else}
 	<div class="flex min-h-8 flex-wrap items-center gap-1.5">
-		{#if chosen.length}{@render chips()}{:else}<span class="text-sm text-subtle">–</span>{/if}
+		{#if chosen.length}{@render chips(chosen)}{:else}<span class="text-sm text-subtle">–</span>{/if}
+	</div>
+{/if}
+
+{#if inherited.length && task.parent}
+	<div class="flex flex-wrap items-center gap-1.5 pb-1.5" data-inherited-labels>
+		<span class="max-w-full truncate text-xs text-muted">
+			{t('labels.from', { title: task.parent.title })}
+		</span>
+		{@render chips(inherited)}
 	</div>
 {/if}

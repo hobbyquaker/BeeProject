@@ -10,7 +10,14 @@ import {
 	type TodoNext
 } from '$lib/api';
 import { createMock } from '$lib/dev/mock';
-import { comingText, commissionedOf, waitingText } from '$lib/features/contractors/provider';
+import { formatAppointment } from '$lib/features/contractors/format';
+import {
+	comingText,
+	commissionedOf,
+	providerShort,
+	providerText,
+	waitingText
+} from '$lib/features/contractors/provider';
 import { i18n, toDateString } from '$lib/i18n/index.svelte';
 import { currentProject, projects } from '$lib/stores/projects.svelte';
 import { session } from '$lib/stores/session.svelte';
@@ -88,6 +95,8 @@ const booking = (part: Partial<Commission> = {}): Commission =>
 		open_cents: null,
 		appointment_start: null,
 		appointment_end: null,
+		appointment_start_time: null,
+		appointment_end_time: null,
 		...part
 	}) as Commission;
 
@@ -114,6 +123,27 @@ describe('a task somebody else works on', () => {
 		expect(coming(-1, 2)).toMatch(/^Maler Müller ist dran, bis \d/);
 		expect(coming(-1, 0)).toBe('Maler Müller ist dran, heute ist der letzte Tag');
 		expect(coming(3, null, { contractor: null })).toBe('Jemand kommt in 3 Tagen');
+	});
+	it('says the time where there is one', () => {
+		const at = (start: number, end: number | null, from: string, to: string | null = null) =>
+			commissionedOf(
+				booking({
+					appointment_start: day(start),
+					appointment_end: end === null ? null : day(end),
+					appointment_start_time: from,
+					appointment_end_time: to
+				})
+			);
+		expect(comingText(at(0, null, '14:00'))).toBe('Maler Müller ist heute dran, 14:00 Uhr');
+		expect(comingText(at(0, 0, '08:00', '12:00'))).toBe(
+			'Maler Müller ist heute dran, 08:00–12:00 Uhr'
+		);
+		expect(comingText(at(-1, 2, '08:00', '16:00'))).toMatch(/ist dran, bis .*, 16:00 Uhr$/);
+		expect(providerText(at(3, null, '14:00'))).toMatch(/, 14:00 Uhr$/);
+		expect(providerShort(at(1, null, '14:00', '15:00'))).toBe('Maler Müller, Morgen, 14:00 Uhr');
+		expect(providerShort(at(0, null, '14:00'))).toBe('Maler Müller, Heute, 14:00 Uhr');
+		expect(formatAppointment(at(3, 5, '08:00'))).toMatch(/, ab 08:00 Uhr$/);
+		expect(formatAppointment(at(3, 5, '08:00', '16:00'))).toMatch(/08:00 Uhr – .*16:00 Uhr$/);
 	});
 	it('lists what is still left for oneself', () => {
 		const bits = (t: Partial<TaskSummary>, c: Partial<Commission>) =>

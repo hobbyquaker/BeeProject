@@ -364,7 +364,14 @@ func (d *describer) line(e *event) Line {
 			return say("a.commission.state", label, l.t("commission."+str(c["to"])))
 		}
 		if c := find("appointment_start"); c != nil && c["to"] != nil {
-			return say("a.commission.date", label, d.dateOr(c["to"]))
+			date := d.dateOr(c["to"])
+			if at := find("appointment_start_time"); at != nil && str(at["to"]) != "" {
+				date += ", " + l.t("time", str(at["to"]))
+			}
+			return say("a.commission.date", label, date)
+		}
+		if c := find("appointment_start_time"); c != nil && str(c["to"]) != "" {
+			return say("a.commission.time", label, l.t("time", str(c["to"])))
 		}
 		if c := find("payment_cents"); c != nil && c["to"] != nil {
 			return say("a.commission.payment", label)

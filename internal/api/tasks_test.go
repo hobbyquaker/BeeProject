@@ -27,6 +27,7 @@ type tk struct {
 	Priority         string
 	Assignees        []store.User
 	LabelIDs         []int64 `json:"label_ids"`
+	Inherited        []int64 `json:"inherited_label_ids"`
 	PlannedStartDate *string `json:"planned_start_date"`
 	DueDate          *string `json:"due_date"`
 	StartedAt        *string `json:"started_at"`

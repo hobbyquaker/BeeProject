@@ -123,7 +123,10 @@ export interface TaskSummary {
 	priority: Priority;
 	/** Who does it, in the order they were assigned; empty for nobody. */
 	assignees: User[];
+	/** Its own labels, the ones that can be changed on it. */
 	label_ids: Id[];
+	/** The labels of the task a subtask belongs to, which hold for it too (`allLabelIds`); they may be among its own as well. */
+	inherited_label_ids: Id[];
 	/** The plan: when one intends to start. Editable. */
 	planned_start_date: DateString | null;
 	due_date: DateString | null;
@@ -219,6 +222,10 @@ export interface CommissionedSummary {
 	contractor: string | null;
 	appointment_start: DateString | null;
 	appointment_end: DateString | null;
+	/** `HH:MM`, on the first day; `null`: whole days. No time zone. */
+	appointment_start_time: string | null;
+	/** `HH:MM`, on the last day; only with a start time. */
+	appointment_end_time: string | null;
 }
 
 /** A task in a project the caller cannot see: only its id and ref are known. */
@@ -485,6 +492,10 @@ export interface Commission {
 	added_payment_id?: Id;
 	appointment_start: DateString | null;
 	appointment_end: DateString | null;
+	/** `HH:MM`, on the first day; `null`: whole days. No time zone. */
+	appointment_start_time: string | null;
+	/** `HH:MM`, on the last day; only with a start time. */
+	appointment_end_time: string | null;
 	note: string | null;
 	position: number;
 	created_by: User;
@@ -887,6 +898,8 @@ export interface CommissionCreate {
 	paid?: boolean;
 	appointment_start?: DateString | null;
 	appointment_end?: DateString | null;
+	appointment_start_time?: string | null;
+	appointment_end_time?: string | null;
 	note?: string | null;
 }
 export type CommissionUpdate = Partial<CommissionCreate> & {

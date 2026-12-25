@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hobbyquaker/BeeProject/internal/httpx"
+	"github.com/hobbyquaker/BeeProject/internal/mail"
 	"github.com/hobbyquaker/BeeProject/internal/store"
 )
 
@@ -34,16 +35,18 @@ func (a *API) registerCommissionRoutes(mux *http.ServeMux) {
 
 // commissionInput is the body of create and update.
 type commissionInput struct {
-	TaskID           httpx.Optional[int64]  `json:"task_id"` // only for update
-	Title            httpx.Optional[string] `json:"title"`
-	ContractorID     httpx.Optional[int64]  `json:"contractor_id"`
-	State            httpx.Optional[string] `json:"state"`
-	QuoteCents       httpx.Optional[int64]  `json:"quote_cents"`
-	FinalCents       httpx.Optional[int64]  `json:"final_cents"`
-	Paid             httpx.Optional[bool]   `json:"paid"`
-	AppointmentStart httpx.Optional[string] `json:"appointment_start"`
-	AppointmentEnd   httpx.Optional[string] `json:"appointment_end"`
-	Note             httpx.Optional[string] `json:"note"`
+	TaskID               httpx.Optional[int64]  `json:"task_id"` // only for update
+	Title                httpx.Optional[string] `json:"title"`
+	ContractorID         httpx.Optional[int64]  `json:"contractor_id"`
+	State                httpx.Optional[string] `json:"state"`
+	QuoteCents           httpx.Optional[int64]  `json:"quote_cents"`
+	FinalCents           httpx.Optional[int64]  `json:"final_cents"`
+	Paid                 httpx.Optional[bool]   `json:"paid"`
+	AppointmentStart     httpx.Optional[string] `json:"appointment_start"`
+	AppointmentEnd       httpx.Optional[string] `json:"appointment_end"`
+	AppointmentStartTime httpx.Optional[string] `json:"appointment_start_time"`
+	AppointmentEndTime   httpx.Optional[string] `json:"appointment_end_time"`
+	Note                 httpx.Optional[string] `json:"note"`
 }
 
 // apply puts the fields that are present into f and validates the result.
@@ -92,6 +95,7 @@ func (in *commissionInput) apply(f *store.CommissionFields) error {
 	if f.AppointmentEnd != nil && v.Check(f.AppointmentStart != nil, "appointment_start", "is required with an end") {
 		v.Check(*f.AppointmentStart <= *f.AppointmentEnd, "appointment_end", "must not be before the start")
 	}
+	in.applyTimes(f, &v)
 
 	if in.Note.Set {
 		if f.Note = optionalText(in.Note); f.Note != nil {
@@ -99,6 +103,34 @@ func (in *commissionInput) apply(f *store.CommissionFields) error {
 		}
 	}
 	return v.Err()
+}
+
+// applyTimes puts the times of day into f, after its dates. A time that this request does not name goes
+// away when the new dates leave no place for it, without an error: a client that knows only dates can
+// remove or move an appointment as ever.
+func (in *commissionInput) applyTimes(f *store.CommissionFields, v *httpx.Validator) {
+	clock := func(field string, in httpx.Optional[string], to **string) {
+		if in.Set {
+			*to = in.Ptr()
+			v.Check(in.Null || mail.ValidClock(in.Value), field, "must be a time of day (HH:MM)")
+		}
+	}
+	clock("appointment_start_time", in.AppointmentStartTime, &f.AppointmentStartTime)
+	clock("appointment_end_time", in.AppointmentEndTime, &f.AppointmentEndTime)
+
+	if f.AppointmentStart == nil {
+		v.Check(!in.AppointmentStartTime.HasValue() && !in.AppointmentEndTime.HasValue(), "appointment_start", "is required with a time")
+		f.AppointmentStartTime, f.AppointmentEndTime = nil, nil
+	}
+	if f.AppointmentStartTime == nil && f.AppointmentStart != nil {
+		v.Check(!in.AppointmentEndTime.HasValue(), "appointment_start_time", "is required with an end time")
+		f.AppointmentEndTime = nil
+	}
+	oneDay := f.AppointmentStart != nil && (f.AppointmentEnd == nil || *f.AppointmentEnd == *f.AppointmentStart)
+	if oneDay && f.AppointmentEndTime != nil && *f.AppointmentEndTime <= *f.AppointmentStartTime {
+		v.Check(!in.AppointmentStartTime.HasValue() && !in.AppointmentEndTime.HasValue(), "appointment_end_time", "must be after the start")
+		f.AppointmentEndTime = nil
+	}
 }
 
 func (a *API) listCommissions(w http.ResponseWriter, r *http.Request) error {
@@ -406,8 +438,7 @@ func buildCommissionOverview(data *store.ProjectCommissions, rank *store.TodoRan
 		g.Commissions = append(g.Commissions, c)
 	}
 	slices.SortStableFunc(out.Appointments, func(x, y commissionWithTask) int {
-		return cmp.Or(cmp.Compare(*x.Commission.AppointmentStart, *y.Commission.AppointmentStart),
-			cmp.Compare(x.Commission.LastDay(), y.Commission.LastDay()))
+		return cmp.Or(x.Commission.CompareAppointment(y.Commission), cmp.Compare(x.Commission.LastDay(), y.Commission.LastDay()))
 	})
 	return out
 }

@@ -84,14 +84,18 @@ func (s *Store) UpdateLabel(ctx context.Context, id, actorID int64, name, color 
 	return l, err
 }
 
-// DeleteLabel deletes a label and takes it off all tasks, which are published as updated.
+// DeleteLabel deletes a label and takes it off all tasks, which are published as updated,
+// with the subtasks that inherited it.
 func (s *Store) DeleteLabel(ctx context.Context, id, actorID int64) error {
 	return s.Tx(ctx, func(tx *Tx) error {
 		l, err := s.Label(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		tasks, err := queryIDs(ctx, tx, `SELECT task_id FROM task_labels WHERE label_id = ? ORDER BY task_id`, id)
+		tasks, err := queryIDs(ctx, tx, `
+			SELECT task_id FROM task_labels WHERE label_id = ?1
+			UNION SELECT c.id FROM tasks c JOIN task_labels tl ON tl.task_id = c.parent_id WHERE tl.label_id = ?1
+			ORDER BY 1`, id)
 		if err != nil {
 			return err
 		}

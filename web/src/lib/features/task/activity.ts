@@ -5,6 +5,7 @@
 import type { Activity, Comment, CommissionState, Priority, ShoppingState } from '$lib/api';
 import { COMMISSION_STATES, PRIORITIES, SHOPPING_STATES } from '$lib/api';
 import {
+	formatClock,
 	formatDate,
 	formatMoney,
 	formatNumber,
@@ -84,6 +85,8 @@ function priority(v: unknown): string {
 function fieldValue(field: string, v: Value, group: 'shopping' | 'commission', currency: string) {
 	if (v === null || v === undefined || v === '') return null;
 	if (field.endsWith('_cents')) return formatMoney(Number(v), currency);
+	if (field === 'appointment_start_time' || field === 'appointment_end_time')
+		return formatClock(String(v));
 	if (field.startsWith('appointment_')) return date(v);
 	if (field === 'quantity') return formatNumber(Number(v));
 	if (field === 'paid') return core(v === true || v === 'true' ? 'common.yes' : 'common.no');
@@ -114,7 +117,9 @@ const FIELDS = new Set([
 	'paid',
 	'payment_cents',
 	'appointment_start',
-	'appointment_end'
+	'appointment_end',
+	'appointment_start_time',
+	'appointment_end_time'
 ]);
 
 function changeList(a: Happened, group: 'shopping' | 'commission', currency: string): string {

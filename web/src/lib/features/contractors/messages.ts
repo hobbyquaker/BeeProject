@@ -248,6 +248,8 @@ export const t = defineMessages({
 		'form.start': 'Date',
 		'form.end': 'Until',
 		'form.endHint': 'If it takes several days',
+		'form.time': 'Time',
+		'form.endTime': 'Ends at',
 		'form.paid': 'Paid',
 		'form.asSubtask': 'As a subtask of its own',
 		'form.asSubtaskHint': 'Then other tasks can wait for it.',
@@ -266,6 +268,8 @@ export const t = defineMessages({
 		'error.payDate': 'Enter the day.',
 		'error.start': 'Enter the first day too.',
 		'error.end': 'This is before the first day.',
+		'error.startTime': 'Enter when it starts too.',
+		'error.endTime': 'The end has to be after the start.',
 		'error.name': 'Enter a name.',
 		'error.website': 'That is not a complete web address.',
 
@@ -290,6 +294,8 @@ export const t = defineMessages({
 		'next.none': 'Nothing to do right now',
 		'next.noneHint': 'Everybody knows what they have to do.',
 		'next.waiting': 'Just wait',
+		'when.from': '{days}, from {time}',
+
 		'agenda.title': 'Coming up',
 		'agenda.none': 'No appointments yet. Enter a date with a booking and it shows up here.',
 		'agenda.now': 'now',
@@ -597,6 +603,8 @@ export const t = defineMessages({
 		'form.start': 'Termin',
 		'form.end': 'Bis',
 		'form.endHint': 'Falls es mehrere Tage sind',
+		'form.time': 'Uhrzeit',
+		'form.endTime': 'Endet um',
 		'form.paid': 'Bezahlt',
 		'form.asSubtask': 'Als eigene Teilaufgabe anlegen',
 		'form.asSubtaskHint': 'Dann können andere Aufgaben darauf warten.',
@@ -616,6 +624,8 @@ export const t = defineMessages({
 		'error.payDate': 'Trag den Tag ein.',
 		'error.start': 'Trag auch den ersten Tag ein.',
 		'error.end': 'Das ist vor dem ersten Tag.',
+		'error.startTime': 'Trag auch ein, wann es beginnt.',
+		'error.endTime': 'Das Ende muss nach dem Beginn liegen.',
 		'error.name': 'Gib einen Namen ein.',
 		'error.website': 'Das ist keine vollständige Webadresse.',
 
@@ -640,6 +650,8 @@ export const t = defineMessages({
 		'next.none': 'Gerade ist nichts zu tun',
 		'next.noneHint': 'Alle wissen, was sie zu tun haben.',
 		'next.waiting': 'Einfach abwarten',
+		'when.from': '{days}, ab {time}',
+
 		'agenda.title': 'Termine',
 		'agenda.none': 'Noch keine Termine. Trag bei einer Beauftragung einen ein, dann steht er hier.',
 		'agenda.now': 'läuft',

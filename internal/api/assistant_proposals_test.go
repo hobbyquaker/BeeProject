@@ -44,7 +44,7 @@ const bathBatch = `{"op":"create_task","project":"BAD","as":"t1","title":"Dusche
 	{"op":"add_dependency","task":"t3","blocked_by":"t2"},
 	{"op":"add_shopping_item","task":"t2","name":"Dichtschlämme","quantity":2,"unit_price":24.9,"url":"https://example.org/dicht"},
 	{"op":"add_decision","task":"t1","question":"Welche Duschrinne?","options":[{"title":"Edelstahl","price":189},{"title":"Befliesbar","description":"unsichtbar"}]},
-	{"op":"add_booking","task":"BAD-2","provider":"Fliesen Krause","state":"requested","quote":1850,"appointment_start":"2027-01-18","note":"Angebot angefragt"},
+	{"op":"add_booking","task":"BAD-2","provider":"Fliesen Krause","state":"requested","quote":1850,"appointment_start":"2027-01-18","appointment_start_time":"14:00","appointment_end_time":"16:00","note":"Angebot angefragt"},
 	{"op":"add_comment","task":"BAD-2","body":"Der Fliesenleger kommt am 18."},
 	{"op":"update_task","task":"BAD-3","priority":"high","due_date":"2027-01-25","description":"Nach dem Fliesen."}`
 
@@ -80,6 +80,7 @@ func TestAssistantProposalApplyAndUndo(t *testing.T) {
 		t.Errorf("item 2 %+v", it[1])
 	}
 	if !hasField(it[2], "assignee", nil, []string{"Olga", "Pia"}) || !hasField(it[4], "unit_price_cents", nil, float64(2490)) || !hasField(it[6], "provider", nil, "Fliesen Krause") ||
+		!hasField(it[6], "appointment_start_time", nil, "14:00") || !hasField(it[6], "appointment_end_time", nil, "16:00") ||
 		it[6].Target.Ref != "BAD-2" || it[6].Target.Title != "Bad renovieren: Fliesen legen" {
 		t.Errorf("items %+v %+v %+v", it[2], it[4], it[6])
 	}
@@ -375,6 +376,8 @@ func TestAssistantWriteModes(t *testing.T) {
 func TestAssistantProposalChecks(t *testing.T) {
 	r := newAssistantRig(t)
 	h := newHousehold(t, r)
+	label := dbtest.Exec(t, r.db, `INSERT INTO labels (project_id, name, color) VALUES (?, 'Elektrik', '#f00')`, h.p.ID)
+	h.olga.patch(taskPath(h.bad), map[string]any{"label_ids": []int64{label}}).ok(t, 200, nil)
 	h.olga.post("/contractors", map[string]any{"name": "Fliesen Krause"}).ok(t, 201, nil)
 	var page store.WikiPage
 	h.olga.post("/wiki/pages", map[string]any{"parent_path": "", "title": "Bad", "body": "alt"}).ok(t, 201, &page)
@@ -384,6 +387,7 @@ func TestAssistantProposalChecks(t *testing.T) {
 		{`{"op":"update_task","task":"BAD-2","status":"Fertig"}`, `BAD has no status "Fertig"; its statuses are: Idea, To be refined, Ready, In Progress, Done`},
 		{`{"op":"update_task","task":"BAD-2","assignee":"Max"}`, `"Max" is not a member of BAD (or not one alone); its members are: Olga, Pia`},
 		{`{"op":"update_task","task":"BAD-2","labels":["dringend"]}`, `BAD has no label "dringend" (a proposal cannot create labels)`},
+		{`{"op":"update_task","task":"BAD-2","labels":["elektrik"]}`, `BAD-2 is like that already: nothing to change`}, // inherited
 		{`{"op":"update_task","task":"BAD-2","priority":"sofort"}`, `priority must be urgent, high, medium or low`},
 		{`{"op":"update_task","task":"BAD-2","due_date":"20.01.2027"}`, `due_date must be a date as YYYY-MM-DD`},
 		{`{"op":"update_task","task":"BAD-2","planned_start_date":"2027-02-01"}`, `planned_start_date 2027-02-01 is after due_date 2027-01-20`},
@@ -406,6 +410,8 @@ func TestAssistantProposalChecks(t *testing.T) {
 		{`{"op":"add_booking","task":"BAD-2","state":"done"}`, `a proposed booking is planned, requested, quoted or commissioned`},
 		{`{"op":"add_booking","task":"BAD-2","paid":true}`, `a proposal never records payments`},
 		{`{"op":"add_booking","task":"BAD-2","appointment_end":"2027-01-05"}`, `appointment_start is required with an end`},
+		{`{"op":"add_booking","task":"BAD-2","appointment_start_time":"14:00"}`, `appointment_start is required with a time`},
+		{`{"op":"add_booking","task":"BAD-2","appointment_start":"2027-01-05","appointment_start_time":"14 Uhr"}`, `appointment_start_time must be a time of day (HH:MM)`},
 		{`{"op":"add_comment","task":"BAD-2","body":"  "}`, `body is required`},
 		{`{"op":"update_wiki_page","path":"bad","base_revision":"abc","body":"neu"}`, `the page changed since you read it (its revision is ` + page.Revision + ` now, not abc)`},
 		{`{"op":"update_wiki_page","path":"bad","base_revision":"` + page.Revision + `","body":"alt"}`, `this is the page as it is`},

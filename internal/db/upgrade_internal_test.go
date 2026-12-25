@@ -20,7 +20,7 @@ import (
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0015 (build v1.3.0-dev.11).
-// Waiting for the next deploy: none.
+// Waiting for the next deploy: 0016.
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -50,11 +50,11 @@ INSERT INTO shopping_items (id, task_id, name, position, created_by, created_at,
 INSERT INTO comments (task_id, author_id, body, created_at, updated_at) VALUES
 	(2, 1, 'trocknet', '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z');
 INSERT INTO contractors (id, name, created_at, updated_at) VALUES (1, 'Weingut Rebental', '2026-12-22T12:00:00.000Z', '2026-12-22T12:00:00.000Z');
-INSERT INTO commissions (id, task_id, contractor_id, title, state, quote_cents, final_cents, note, position, created_by, created_at, updated_at, state_since) VALUES
-	(1, 2, 1, 'Scheune', 'commissioned', 190000, NULL, 'mit Hof', 1024, 1, '2026-12-01T12:00:00.000Z', '2026-12-21T12:00:00.000Z', '2026-12-10T12:00:00.000Z'),
-	(2, 2, 1, 'Fotos', 'done', 120000, 135000, NULL, 2048, 1, '2026-12-01T12:00:00.000Z', '2026-12-19T09:30:00.000Z', '2026-12-19T09:30:00.000Z'),
-	(3, 1, NULL, 'Hilfe', 'done', NULL, NULL, NULL, 1024, 1, '2026-12-01T12:00:00.000Z', '2026-12-18T09:30:00.000Z', '2026-12-18T09:30:00.000Z'),
-	(4, 1, NULL, 'Musik', 'requested', 80000, NULL, NULL, 3072, 1, '2026-12-01T12:00:00.000Z', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z');
+INSERT INTO commissions (id, task_id, contractor_id, title, state, quote_cents, final_cents, appointment_start, appointment_end, note, position, created_by, created_at, updated_at, state_since) VALUES
+	(1, 2, 1, 'Scheune', 'commissioned', 190000, NULL, '2027-06-11', '2027-06-13', 'mit Hof', 1024, 1, '2026-12-01T12:00:00.000Z', '2026-12-21T12:00:00.000Z', '2026-12-10T12:00:00.000Z'),
+	(2, 2, 1, 'Fotos', 'done', 120000, 135000, '2026-12-19', NULL, NULL, 2048, 1, '2026-12-01T12:00:00.000Z', '2026-12-19T09:30:00.000Z', '2026-12-19T09:30:00.000Z'),
+	(3, 1, NULL, 'Hilfe', 'done', NULL, NULL, NULL, NULL, NULL, 1024, 1, '2026-12-01T12:00:00.000Z', '2026-12-18T09:30:00.000Z', '2026-12-18T09:30:00.000Z'),
+	(4, 1, NULL, 'Musik', 'requested', 80000, NULL, NULL, NULL, NULL, 3072, 1, '2026-12-01T12:00:00.000Z', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z');
 INSERT INTO commission_payments (id, commission_id, amount_cents, date, note, created_at) VALUES
 	(1, 1, 50000, '2026-12-11', 'Anzahlung', '2026-12-11T09:30:00.000Z'),
 	(2, 2, 135000, '2026-12-19', NULL, '2026-12-19T09:30:00.000Z'),
@@ -174,7 +174,7 @@ func TestUpgradeFromDeployed(t *testing.T) {
 	kept := map[string][]string{}
 	for _, query := range []string{
 		`SELECT id, project_id, number, title, parent_id, status_id, due_date, completed_at, repeat_every, repeat_day, repeat_of, created_by FROM tasks ORDER BY id`,
-		`SELECT id, task_id, contractor_id, title, state, quote_cents, final_cents, note, position, created_at, updated_at, state_since FROM commissions ORDER BY id`,
+		`SELECT id, task_id, contractor_id, title, state, quote_cents, final_cents, appointment_start, appointment_end, note, position, created_at, updated_at, state_since FROM commissions ORDER BY id`,
 		`SELECT id, commission_id, amount_cents, date, note, created_at FROM commission_payments ORDER BY id`,
 		`SELECT id, issuer, subject, name, email, avatar_url, picture_url, created_at, last_login_at FROM users ORDER BY id`,
 		`SELECT user_id, key, hex(image), created_at FROM user_avatars ORDER BY user_id`,
@@ -247,6 +247,10 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		if now := queryRows(t, upgraded, query); !reflect.DeepEqual(now, were) {
 			t.Errorf("%s\n now:  %v\n were: %v", query, now, were)
 		}
+	}
+	// 0016: an appointment has no time of day until somebody enters one.
+	if got := queryRows(t, upgraded, `SELECT count(*), count(appointment_start_time), count(appointment_end_time) FROM commissions`); fmt.Sprint(got) != "[[4 0 0]]" {
+		t.Errorf("times of day after the upgrade: %v", got)
 	}
 	// The ids of deleted rows are still remembered, also those a cascade takes: a migration that rebuilds one of these
 	// tables and forgets its trigger does so in a fresh database too, and the comparison above does not see it.

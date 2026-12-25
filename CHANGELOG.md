@@ -16,6 +16,12 @@ migrated automatically when a newer binary starts.
 - The assistant can set a repetition and knows about it.
 - For users of the API: tasks have `repeat` and `repeat_next`; the history has the kind `repeat_changed`.
 
+### Labels
+- Subtasks have the labels of their task automatically: on their cards, in the filters of the board and the timeline, and in the
+  numbers in the project settings. A label added to the task or taken off it follows at once. In the subtask they stand
+  below its own labels, with the task they come from, and are changed there.
+- For users of the API: every task has `inherited_label_ids` beside `label_ids`.
+
 ### Trash
 - A deleted task can be restored. *Delete* no longer asks first: the message that the task was deleted offers *Undo*. Later it is
   in *Project settings → Trash*, with who deleted it and when, for 30 days; there it can be restored, or deleted for good by owners.
@@ -40,6 +46,14 @@ migrated automatically when a newer binary starts.
   tasks can be switched on, the other two off.
 - Whoever has the link can read these dates. It is shown once, and can be replaced or turned off at any time.
 - Behind a reverse proxy, keep `/calendar/` out of the access log: see [docs/deployment.md](docs/deployment.md#the-reverse-proxy).
+
+### Appointments with service providers
+- An appointment can have a time: "Tuesday, 14:00", or from 8:00 to 12:00. It is optional; without one the appointment is for the
+  whole day as before. The time stands wherever the appointment does, also in the e-mails, and on the same day it decides the order.
+- In the subscribed calendar such an appointment is at its time, for an hour if nobody said how long. It is shown in the time zone
+  of your settings.
+- The assistant can enter the time when it plans a booking.
+- For users of the API: bookings have `appointment_start_time` and `appointment_end_time`.
 
 ### Notifications on the phone
 - BeeProject can let you know on the phone, at once: *Your settings → Notifications → Notify me on this device*. It says which task

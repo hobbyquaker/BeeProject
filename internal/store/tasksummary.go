@@ -17,22 +17,25 @@ import (
 // and an embedded method is promoted, so the outer struct must define MarshalJSON itself or
 // only the summary's fields are sent.
 type TaskSummary struct {
-	ID               int64    `json:"id"`
-	Ref              string   `json:"ref"`
-	ProjectID        int64    `json:"project_id"`
-	Number           int64    `json:"number"`
-	ParentID         *int64   `json:"parent_id"`
-	Title            string   `json:"title"`
-	StatusID         int64    `json:"status_id"`
-	StatusCategory   string   `json:"status_category"`
-	Priority         Priority `json:"priority"`
-	Assignees        []User   `json:"assignees"` // in the order they were assigned; never nil
-	LabelIDs         []int64  `json:"label_ids"`
-	PlannedStartDate *string  `json:"planned_start_date"`
-	DueDate          *string  `json:"due_date"`
-	StartedAt        *Time    `json:"started_at"`
-	Repeat           *string  `json:"repeat"` // the interval (repeat.go), nil: never
-	Position         float64  `json:"position"`
+	ID             int64    `json:"id"`
+	Ref            string   `json:"ref"`
+	ProjectID      int64    `json:"project_id"`
+	Number         int64    `json:"number"`
+	ParentID       *int64   `json:"parent_id"`
+	Title          string   `json:"title"`
+	StatusID       int64    `json:"status_id"`
+	StatusCategory string   `json:"status_category"`
+	Priority       Priority `json:"priority"`
+	Assignees      []User   `json:"assignees"` // in the order they were assigned; never nil
+	LabelIDs       []int64  `json:"label_ids"` // its own
+	// InheritedLabelIDs are the labels of the task a subtask belongs to, which hold for it too; they may
+	// be among its own as well. Read, never stored. Never nil.
+	InheritedLabelIDs []int64 `json:"inherited_label_ids"`
+	PlannedStartDate  *string `json:"planned_start_date"`
+	DueDate           *string `json:"due_date"`
+	StartedAt         *Time   `json:"started_at"`
+	Repeat            *string `json:"repeat"` // the interval (repeat.go), nil: never
+	Position          float64 `json:"position"`
 
 	// Derived fields.
 	SubtaskCount        int     `json:"subtask_count"` // without those that are not needed
@@ -74,10 +77,12 @@ type TaskSummary struct {
 
 // CommissionedSummary is what a TaskSummary tells about a commission in state commissioned.
 type CommissionedSummary struct {
-	Title            string  `json:"title"`
-	Contractor       *string `json:"contractor"` // the name
-	AppointmentStart *string `json:"appointment_start"`
-	AppointmentEnd   *string `json:"appointment_end"`
+	Title                string  `json:"title"`
+	Contractor           *string `json:"contractor"` // the name
+	AppointmentStart     *string `json:"appointment_start"`
+	AppointmentEnd       *string `json:"appointment_end"`
+	AppointmentStartTime *string `json:"appointment_start_time"`
+	AppointmentEndTime   *string `json:"appointment_end_time"`
 }
 
 // MarshalJSON sends the restricted form for tasks the reader may not see.
@@ -105,6 +110,7 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
                                 ORDER BY ta.position, ta.user_id)
           FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id),
        (SELECT group_concat(label_id) FROM (SELECT label_id FROM task_labels WHERE task_id = t.id ORDER BY label_id)),
+       (SELECT group_concat(label_id) FROM (SELECT label_id FROM task_labels WHERE task_id = t.parent_id ORDER BY label_id)),
        t.planned_start_date, t.due_date, t.started_at, t.repeat_every, t.position,
        (SELECT json_object('id', n.id, 'ref', p.key || '-' || n.number, 'planned_start_date', n.planned_start_date, 'due_date', n.due_date)
           FROM tasks n WHERE n.repeat_of = t.id ORDER BY n.id DESC LIMIT 1),
@@ -130,10 +136,11 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
        (SELECT coalesce(sum(i.quantity * i.unit_price_cents), 0) FROM shopping_items i
          WHERE i.task_id = t.id AND i.state = 'open'),
        (SELECT json_object('title', c.title, 'contractor', k.name, 'appointment_start', c.appointment_start,
-                           'appointment_end', c.appointment_end)
+                           'appointment_end', c.appointment_end, 'appointment_start_time', c.appointment_start_time,
+                           'appointment_end_time', c.appointment_end_time)
           FROM commissions c LEFT JOIN contractors k ON k.id = c.contractor_id
          WHERE c.task_id = t.id AND c.state = 'commissioned'
-         ORDER BY c.appointment_start IS NULL, c.appointment_start, c.position, c.id LIMIT 1),
+         ORDER BY c.appointment_start IS NULL, c.appointment_start, c.appointment_start_time, c.position, c.id LIMIT 1),
        t.created_at, t.updated_at, t.completed_at
 FROM tasks t
 JOIN projects p ON p.id = t.project_id
@@ -162,6 +169,7 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			key          string
 			assignees    string
 			labels       *string
+			inherited    *string
 			openBlockers *string
 			withBoxes    *string
 			notNeeded    bool
@@ -170,7 +178,7 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			repeatNext   *string
 		)
 		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
-			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Repeat, &t.Position, &repeatNext,
+			&assignees, &labels, &inherited, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Repeat, &t.Position, &repeatNext,
 			&t.SubtaskCount, &t.SubtaskDoneCount, &t.SubtaskIdleCount, &withBoxes, &openBlockers, &notNeeded, &waiting, &t.BlockedByCount, &t.BlocksCount,
 			&t.CommentCount, &t.AttachmentCount, &t.OpenDecisionCount, &t.CommissionOpenCount,
 			&t.ShoppingOpenCount, &t.ShoppingOpenCents, &commissioned,
@@ -204,7 +212,7 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 				return nil, err
 			}
 		}
-		t.LabelIDs = splitIDs(labels)
+		t.LabelIDs, t.InheritedLabelIDs = splitIDs(labels), splitIDs(inherited)
 		list = append(list, t)
 	}
 	if err := rows.Err(); err != nil {

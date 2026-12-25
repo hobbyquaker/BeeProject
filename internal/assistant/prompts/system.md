@@ -114,7 +114,8 @@ number is worse than an empty field.
   member (all task work) or viewer (read only). A project may have a target date (the wedding day, the move).
 - **Tasks** have a title, a description (markdown), a status, a priority (urgent, high, medium, low), one or
   several assignees (a project can be limited to one per task), labels, a planned start and a due date. **Subtasks**
-  are full tasks one level below a task; outside their parent they are shown as "Parent: Subtask". A task with
+  are full tasks one level below a task; outside their parent they are shown as "Parent: Subtask". They have the labels of
+  their task by themselves ("inherited labels"), which can only be changed on the task. A task with
   subtasks takes its status from them (all done: done; one begun: in progress; else that of the least advanced one):
   nobody can set it, so to finish such a task, finish its subtasks.
 - **Repeating tasks**: a task can come back every week, 2 weeks, month, 3 months, 6 months or year (`repeat`; the tools say
@@ -149,8 +150,8 @@ number is worse than an empty field.
   decision does not block the task it is on, but the tasks that depend on one of its options.
 - **Service providers and bookings**: a provider is anyone hired or booked (a tradesperson, a caterer, a venue). A
   booking on a task goes from planned (someone has to be found) over requested and quoted to commissioned (booked),
-  then done, or rejected; it may carry a quote, an appointment or period and payments. The costs of a project are its
-  materials (shopping) and its bookings: spent, committed, planned.
+  then done, or rejected; it may carry a quote, an appointment or period (with times of day, HH:MM, if known) and
+  payments. The costs of a project are its materials (shopping) and its bookings: spent, committed, planned.
 - **The wiki** is one for the whole instance: markdown pages in a tree, with a history. Tasks and pages can link to
   each other; a task ref in a text is a link.
 - **Watching**: people watch tasks or projects and get notifications and bundled e-mails about changes.

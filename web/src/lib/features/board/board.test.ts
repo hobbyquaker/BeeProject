@@ -47,6 +47,7 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		priority: 'medium',
 		assignees: [],
 		label_ids: [],
+		inherited_label_ids: [],
 		planned_start_date: null,
 		due_date: null,
 		repeat: null,
@@ -364,14 +365,16 @@ describe('subtasks on the board', () => {
 
 	it('own cards: what the task says counts for its subtasks in the filters', () => {
 		const parent = task(1, {
-			label_ids: [7],
 			assignees: [user(1)],
 			blocked: true,
 			open_blocker_ids: [5]
 		});
 		const ctx = { meId: 1, parent, known: known([]) };
 		const f = (part: Partial<BoardFilters>) => ({ ...NO_FILTERS, ...part });
-		expect(matchesFilters(sub(11, 1), f({ labels: [7] }), ctx)).toBe(true);
+		const labelled = sub(11, 1, { label_ids: [8], inherited_label_ids: [7] });
+		expect(matchesFilters(labelled, f({ labels: [7] }), ctx)).toBe(true);
+		expect(matchesFilters(labelled, f({ labels: [8] }), ctx)).toBe(true);
+		expect(matchesFilters(labelled, f({ labels: [9] }), ctx)).toBe(false);
 		expect(matchesFilters(sub(11, 1), f({ blocked: true }), ctx)).toBe(true);
 		expect(matchesFilters(sub(11, 1), f({ mine: true }), ctx)).toBe(true);
 		expect(matchesFilters(sub(11, 1), f({ assignees: ['none'] }), ctx)).toBe(false);

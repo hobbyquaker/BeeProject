@@ -3,7 +3,14 @@
  * names, not five sentences.
  */
 import type { FieldChange, FieldSource, Proposal, ProposalItem, ProposalTarget } from '$lib/api';
-import { formatDate, formatMoney, i18n, t as core, type CoreKey } from '$lib/i18n/index.svelte';
+import {
+	formatClock,
+	formatDate,
+	formatMoney,
+	i18n,
+	t as core,
+	type CoreKey
+} from '$lib/i18n/index.svelte';
 import { repeatText } from '../task/repeat';
 import { t } from './messages';
 
@@ -161,6 +168,8 @@ const FIELDS = [
 	'quote_cents',
 	'appointment_start',
 	'appointment_end',
+	'appointment_start_time',
+	'appointment_end_time',
 	'body',
 	'comment',
 	'name',
@@ -193,6 +202,7 @@ export function fieldValue(field: string, value: unknown, currency: string): str
 	if (typeof value === 'number')
 		return field.endsWith('_cents') ? formatMoney(value, currency) : value.toLocaleString(i18n.tag);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(value as string)) return formatDate(value as string);
+	if (/^appointment_(start|end)_time$/.test(field)) return formatClock(value as string);
 	if (field === 'priority') return core(`priority.${value as string}` as CoreKey);
 	if (field === 'state') {
 		const known = (['planned', 'requested', 'quoted', 'commissioned'] as const).find(

@@ -1,9 +1,11 @@
 // Package ical writes a calendar as iCalendar (RFC 5545), for programs that subscribe to it.
 //
-// There are only all-day events, because BeeProject knows days and no times of day. That is also the
-// answer to time zones: a DATE value has none, "12 January" is that day wherever the reader is
-// (RFC 5545, 3.3.4 and 3.6.1). The feed needs no TZID, and nobody's zone can move an event to the
-// day before.
+// Most events last whole days. A DATE value has no time zone, "12 January" is that day wherever the
+// reader is (RFC 5545, 3.3.4 and 3.6.1), so nobody's zone can move an event to the day before.
+//
+// An event with a time of day is written in UTC (3.3.5, form 2), and the reader's program shows it on
+// its own clock. That needs no VTIMEZONE, which only recurring events cannot do without. A "floating"
+// time (form 1) has no zone, and programs differ in which one they take it for.
 package ical
 
 import (
@@ -28,11 +30,12 @@ type Calendar struct {
 	Events  []Event
 }
 
-// Event is something that lasts whole days.
+// Event is something that lasts whole days, or from one time of day to another.
 type Event struct {
 	UID         string
 	Changed     time.Time // when what it shows last changed
 	First, Last time.Time // the days, both included; only the date counts
+	Start, End  time.Time // the moments, for an event with a time: then First and Last do not count
 	Summary     string
 	Description string
 	URL         string
@@ -80,11 +83,18 @@ func (c Calendar) Encode() []byte {
 		w.line("BEGIN:VEVENT")
 		w.line("UID:" + e.UID)
 		// Without a METHOD, DTSTAMP is the time of the last change (RFC 5545, 3.8.7.2).
-		w.line("DTSTAMP:" + e.Changed.UTC().Format("20060102T150405Z"))
-		w.line("DTSTART;VALUE=DATE:" + e.First.Format("20060102"))
-		// The end is the day after the last one: DTEND is not part of the event any more.
-		if end := e.Last.AddDate(0, 0, 1); end.Year() <= 9999 {
-			w.line("DTEND;VALUE=DATE:" + end.Format("20060102"))
+		w.line("DTSTAMP:" + utc(e.Changed))
+		if !e.Start.IsZero() {
+			w.line("DTSTART:" + utc(e.Start))
+			if e.End.After(e.Start) { // it must be (3.8.2.2)
+				w.line("DTEND:" + utc(e.End))
+			}
+		} else {
+			w.line("DTSTART;VALUE=DATE:" + e.First.Format("20060102"))
+			// The end is the day after the last one: DTEND is not part of the event any more.
+			if end := e.Last.AddDate(0, 0, 1); end.Year() <= 9999 {
+				w.line("DTEND;VALUE=DATE:" + end.Format("20060102"))
+			}
 		}
 		w.text("SUMMARY", e.Summary)
 		if e.Description != "" {
@@ -98,13 +108,15 @@ func (c Calendar) Encode() []byte {
 		} else {
 			w.line("STATUS:CONFIRMED")
 		}
-		// Something is due that day; nobody is busy for all of it.
+		// Something is due that day, or somebody comes: whether that keeps the reader busy, only they know.
 		w.line("TRANSP:TRANSPARENT")
 		w.line("END:VEVENT")
 	}
 	w.line("END:VCALENDAR")
 	return w.buf.Bytes()
 }
+
+func utc(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
 
 type writer struct{ buf bytes.Buffer }
 

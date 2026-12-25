@@ -83,7 +83,7 @@ func readTools() map[string]*tool {
 					"status":       str("only tasks in the status with this name"),
 					"category":     enum("only tasks whose status has this category", "backlog", "ready", "active", "done"),
 					"assignee":     str("only tasks the member with this name is assigned to (alone or with others); \"me\" for the person, \"none\" for unassigned ones"),
-					"label":        str("only tasks with the label of this name"),
+					"label":        str("only tasks with the label of this name, their own or inherited"),
 					"priority":     enum("only tasks with this priority", "urgent", "high", "medium", "low"),
 					"query":        str("only tasks whose line contains this text"),
 					"due_before":   str("only tasks due on or before this date, YYYY-MM-DD"),
@@ -378,14 +378,8 @@ func listTasks(ctx context.Context, t *turn, in map[string]any) (string, error) 
 			dueBefore != "" && (s.DueDate == nil || *s.DueDate > dueBefore):
 			continue
 		}
-		if labelID != 0 {
-			has := false
-			for _, id := range s.LabelIDs {
-				has = has || id == labelID
-			}
-			if !has {
-				continue
-			}
+		if labelID != 0 && !slices.Contains(s.LabelIDs, labelID) && !slices.Contains(s.InheritedLabelIDs, labelID) {
+			continue
 		}
 		parent := ""
 		if s.ParentID != nil {

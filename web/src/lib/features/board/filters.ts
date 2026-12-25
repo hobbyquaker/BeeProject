@@ -3,6 +3,7 @@
  * so a filtered board can be bookmarked and survives a reload.
  */
 import type { Id, Label, Priority, TaskSummary } from '$lib/api';
+import { allLabelIds } from '$lib/utils/labels';
 import { waitingFor, type KnownTasks } from './model';
 
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
@@ -118,7 +119,7 @@ export function matchesFilters(
 		subtasks?: readonly TaskSummary[];
 		/**
 		 * The task of a subtask, which has no card of its own then. What it says holds for the subtask
-		 * too: its name (it is on the card), its labels, that it waits, and who has it as long as
+		 * too: its name (it is on the card), that it waits, and who has it as long as
 		 * nobody has taken the subtask itself (as in the todo view).
 		 */
 		parent?: TaskSummary;
@@ -141,11 +142,7 @@ export function matchesFilters(
 		const byMine = f.mine && who.some((u) => u.id === ctx.meId);
 		if (!byList && !byMine) return false;
 	}
-	if (
-		f.labels.length &&
-		!f.labels.some((id) => task.label_ids.includes(id) || ctx.parent?.label_ids.includes(id))
-	)
-		return false;
+	if (f.labels.length && !f.labels.some((id) => allLabelIds(task).includes(id))) return false;
 	if (f.priorities.length && !f.priorities.includes(task.priority)) return false;
 	if (f.blocked && !task.blocked && !waitingFor(task, ctx.parent, ctx.known)) return false;
 	return true;

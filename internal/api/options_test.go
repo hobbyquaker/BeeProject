@@ -486,6 +486,25 @@ func TestTimelineWithoutDone(t *testing.T) {
 	}
 }
 
+func TestDigestNamesTheAppointment(t *testing.T) {
+	tm := newMailTeam(t)
+	task := tm.newTask(t, body{"title": "Socket", "status_id": tm.p.Ready, "assignee_ids": []int64{tm.member.ID}})
+	c := addCommission(t, tm.member, task.ID, body{"state": "commissioned", "appointment_start": "2099-02-01"})
+	summary := func(locale string) string {
+		t.Helper()
+		var preview struct{ Text string }
+		tm.member.patch("/me/settings", body{"locale": locale}).ok(t, 200, nil)
+		tm.member.get("/me/settings/summary-preview?digest=daily").ok(t, 200, &preview)
+		return preview.Text
+	}
+	text := summary("de")
+	contains(t, "summary", text, "kommt am 01.02.2099")
+	lacks(t, "summary", text, "01.02.2099,")
+	tm.member.patch(commissionPath(c.ID), body{"appointment_start_time": "14:00"}).ok(t, 200, nil)
+	contains(t, "summary", summary("de"), "kommt am 01.02.2099, 14:00 Uhr")
+	contains(t, "summary", summary("en"), "comes on 1 Feb 2099, 14:00")
+}
+
 func TestDigestAndDecisions(t *testing.T) {
 	tm := newMailTeam(t)
 	plan := tm.newTask(t, body{"title": "Plan"})

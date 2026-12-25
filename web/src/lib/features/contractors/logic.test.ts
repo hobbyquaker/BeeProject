@@ -68,6 +68,8 @@ function booking(data: Partial<Commission> = {}, ...payments: number[]): Commiss
 		open_cents: !booked || paid ? 0 : price === null ? null : price - paid_cents,
 		appointment_start: null,
 		appointment_end: null,
+		appointment_start_time: null,
+		appointment_end_time: null,
 		note: null,
 		position: id,
 		created_by: {} as never,
@@ -378,6 +380,27 @@ describe('the booking form', () => {
 			'appointment_end'
 		]);
 		expect(checkDraft({ ...d, appointment_start: day(2), appointment_end: day(2) })).toEqual([]);
+	});
+	it('wants times that make sense, and sends none without its day', () => {
+		const at = (from: string, to: string, end = '', start = day(2)) => ({
+			...emptyDraft(),
+			appointment_start: start,
+			appointment_end: end,
+			appointment_start_time: from,
+			appointment_end_time: to
+		});
+		expect(checkDraft(at('14:00', ''))).toEqual([]);
+		expect(checkDraft(at('08:00', '12:00'))).toEqual([]);
+		expect(checkDraft(at('14:00', '14:00'))).toEqual(['appointment_end_time']);
+		expect(checkDraft(at('14:00', '10:00', day(2)))).toEqual(['appointment_end_time']);
+		expect(checkDraft(at('14:00', '10:00', day(3)))).toEqual([]);
+		expect(checkDraft(at('', '12:00'))).toEqual(['appointment_start_time']);
+		expect(checkDraft(at('14:00', '', '', ''))).toEqual(['appointment_start']);
+		expect(createData(at('14:00', '', '', ''))).toMatchObject({ appointment_start_time: null });
+		const c = booking({ state: 'commissioned', appointment_start: day(2) });
+		expect(changes(c, { ...draftOf(c), appointment_start_time: '14:00' })).toEqual({
+			appointment_start_time: '14:00'
+		});
 	});
 });
 

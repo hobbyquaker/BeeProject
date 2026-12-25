@@ -18,7 +18,7 @@
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import CommissionForm from './CommissionForm.svelte';
 	import ContactLinks from './ContactLinks.svelte';
-	import { formatPeriod, money, nameOf, names, titleOf } from './format';
+	import { formatAppointment, money, nameOf, names, titleOf } from './format';
 	import {
 		amount,
 		changes,
@@ -164,7 +164,7 @@
 					<p class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted">
 						{#if price}<span class="font-semibold text-fg tabular">{price}</span>{/if}
 						{#if (kind === 'running' || kind === 'confirm_done') && c.appointment_start}
-							<span>{formatPeriod(c.appointment_start, c.appointment_end)}</span>
+							<span>{formatAppointment(c)}</span>
 						{/if}
 						{#if kind === 'wait_quote' || kind === 'chase'}
 							<span class={kind === 'chase' ? 'text-warning-text' : ''}>

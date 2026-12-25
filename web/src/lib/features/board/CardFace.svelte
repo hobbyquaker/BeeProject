@@ -23,6 +23,7 @@
 	import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
 	import { labelOf } from '$lib/stores/allProjects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
+	import { allLabelIds } from '$lib/utils/labels';
 	import { isOver } from '$lib/features/decisions/need';
 	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import BlockersTip from './BlockersTip.svelte';
@@ -41,7 +42,11 @@
 
 	const MAX_LABELS = 3;
 	const done = $derived(isOver(task));
-	const labels = $derived(task.label_ids.map(labelOf).filter((l) => l !== undefined));
+	const labels = $derived(
+		allLabelIds(task)
+			.map(labelOf)
+			.filter((l) => l !== undefined)
+	);
 	const dueIn = $derived(task.due_date ? daysFromToday(task.due_date) : null);
 	const overdue = $derived(!done && dueIn !== null && dueIn < 0);
 	const dueSoon = $derived(!done && dueIn !== null && dueIn >= 0 && dueIn <= 1);

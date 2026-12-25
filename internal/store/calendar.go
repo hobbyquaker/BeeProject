@@ -128,6 +128,8 @@ type CalendarAppointment struct {
 	Contractor string // "" while nobody is chosen
 	Fixed      bool   // ordered; before that the date is an idea
 	Start, End string // days, both included
+	StartTime  string // "" for whole days, else HH:MM on the first day
+	EndTime    string // "" while nobody knows, else HH:MM on the last day
 	ChangedAt  Time
 	Task       CalendarTask
 }
@@ -194,14 +196,15 @@ func (s *Store) CalendarAppointments(ctx context.Context, q Queryer, userID int6
 	rows, err := q.QueryContext(ctx, `
 		SELECT `+calendarTaskColumns+`,
 		       c.id, trim(c.title), coalesce(k.name, ''), c.state IN ('commissioned', 'done'), c.appointment_start,
-		       coalesce(c.appointment_end, c.appointment_start), max(c.updated_at, coalesce(k.updated_at, ''))
+		       coalesce(c.appointment_end, c.appointment_start), coalesce(c.appointment_start_time, ''),
+		       coalesce(c.appointment_end_time, ''), max(c.updated_at, coalesce(k.updated_at, ''))
 		FROM commissions c JOIN tasks t ON t.id = c.task_id`+calendarFrom+`
 		LEFT JOIN contractors k ON k.id = c.contractor_id
 		WHERE c.appointment_start IS NOT NULL
 		  AND (c.state = 'commissioned'
 		       OR c.state = 'done' AND substr(c.state_since, 1, 10) >= c.appointment_start
 		       OR c.state IN ('planned', 'requested', 'quoted') AND s.category <> 'done' AND t.id NOT IN `+notNeededSQL+`)
-		ORDER BY c.appointment_start, c.id`, userID)
+		ORDER BY c.appointment_start, c.appointment_start_time, c.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +212,7 @@ func (s *Store) CalendarAppointments(ctx context.Context, q Queryer, userID int6
 	var list []CalendarAppointment
 	for rows.Next() {
 		var a CalendarAppointment
-		if err := a.Task.scan(rows, &a.ID, &a.Title, &a.Contractor, &a.Fixed, &a.Start, &a.End, &a.ChangedAt); err != nil {
+		if err := a.Task.scan(rows, &a.ID, &a.Title, &a.Contractor, &a.Fixed, &a.Start, &a.End, &a.StartTime, &a.EndTime, &a.ChangedAt); err != nil {
 			return nil, err
 		}
 		if a.Task.ChangedAt.After(a.ChangedAt.Time) {

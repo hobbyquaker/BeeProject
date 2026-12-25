@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestCommissionLifecycle(t *testing.T) {
 	var raw map[string]any
 	olga.post(list, map[string]any{"title": " Rewire the kitchen ", "state": nil}).ok(t, 201, &raw)
 	for key, want := range map[string]any{"task_id": float64(task), "contractor": nil, "title": "Rewire the kitchen", "state": "planned",
-		"quote_cents": nil, "final_cents": nil, "paid": false, "paid_cents": 0.0, "open_cents": 0.0, "appointment_start": nil, "appointment_end": nil,
+		"quote_cents": nil, "final_cents": nil, "paid": false, "paid_cents": 0.0, "open_cents": 0.0, "appointment_start": nil, "appointment_end": nil, "appointment_start_time": nil, "appointment_end_time": nil,
 		"note": nil, "position": 1024.0} {
 		if got, ok := raw[key]; !ok || got != want {
 			t.Errorf("%s = %v (present %v), want %v", key, got, ok, want)
@@ -609,6 +610,115 @@ func TestCommissionWithoutTitle(t *testing.T) {
 		}
 	}
 	quoted(50)
+}
+
+// The time of day is optional, belongs to a day, and never gets into the way of a client that does not know it.
+func TestAppointmentTimes(t *testing.T) {
+	type m = map[string]any
+	env := newTestEnv(t)
+	olga := env.user("Olga")
+	p := dbtest.Project(t, env.db, "BEE", olga.ID)
+	task := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID})
+	c := addCommission(t, olga, task, m{"state": "commissioned", "appointment_start": "2027-01-12", "appointment_start_time": "14:00"})
+	is := func(what, want string) {
+		t.Helper()
+		var list []m
+		olga.get(taskPath(task, "/commissions")).ok(t, 200, &list)
+		if got := fmt.Sprint(list[0]["appointment_start"], " ", list[0]["appointment_end"], " ", list[0]["appointment_start_time"], " ", list[0]["appointment_end_time"]); got != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
+	}
+	patch := func(in m) *testResponse { return olga.patch(commissionPath(c.ID), in) }
+	is("created", "2027-01-12 <nil> 14:00 <nil>")
+
+	for _, tc := range []struct {
+		field string
+		in    m
+	}{
+		{"appointment_start_time", m{"appointment_start_time": "14"}},
+		{"appointment_start_time", m{"appointment_start_time": "24:00"}},
+		{"appointment_start_time", m{"appointment_start_time": ""}},
+		{"appointment_end_time", m{"appointment_end_time": "9:30"}},
+		{"appointment_end_time", m{"appointment_end_time": "14:00"}},
+		{"appointment_end_time", m{"appointment_start_time": "16:00", "appointment_end_time": "15:00"}},
+		{"appointment_start_time", m{"appointment_start_time": nil, "appointment_end_time": "15:00"}},
+		{"appointment_start", m{"appointment_start": nil, "appointment_start_time": "15:00"}},
+	} {
+		if e := patch(tc.in).fail(t, 422, "validation"); e.Fields[tc.field] == "" || len(e.Fields) != 1 {
+			t.Errorf("%v: %v", tc.in, e.Fields)
+		}
+	}
+	is("after the refusals", "2027-01-12 <nil> 14:00 <nil>")
+
+	patch(m{"appointment_end_time": "16:30"}).ok(t, 200, nil)
+	is("with an end", "2027-01-12 <nil> 14:00 16:30")
+	patch(m{"appointment_end": "2027-01-13", "appointment_end_time": "10:00"}).ok(t, 200, nil)
+	is("until the next day", "2027-01-12 2027-01-13 14:00 10:00")
+
+	// Somebody who only knows dates moves it, makes it one day, takes it away.
+	patch(m{"appointment_start": "2027-02-01", "appointment_end": "2027-02-03"}).ok(t, 200, nil)
+	is("moved", "2027-02-01 2027-02-03 14:00 10:00")
+	patch(m{"appointment_end": nil}).ok(t, 200, nil)
+	is("one day", "2027-02-01 <nil> 14:00 <nil>")
+	patch(m{"appointment_start": nil}).ok(t, 200, nil)
+	is("no appointment", "<nil> <nil> <nil> <nil>")
+	patch(m{"appointment_start": "2027-02-01", "appointment_start_time": "08:00", "appointment_end_time": "09:00"}).ok(t, 200, nil)
+	patch(m{"appointment_start_time": nil}).ok(t, 200, nil)
+	is("whole day again", "2027-02-01 <nil> <nil> <nil>")
+
+	if n := dbtest.Count(t, env.db, `SELECT count(*) FROM activity WHERE data LIKE '%{"field":"appointment_end_time","from":null,"to":"16:30"}%'`); n != 1 {
+		t.Errorf("the change is in the history %d times", n)
+	}
+}
+
+// Within a day the hours decide, and what has none comes first: in the overview, in the todo view and in the summary.
+func TestAppointmentsOfADay(t *testing.T) {
+	type m = map[string]any
+	env := newTestEnv(t)
+	olga := env.user("Olga")
+	p := dbtest.Project(t, env.db, "BEE", olga.ID)
+	day := time.Now().AddDate(0, 0, 3).Format(store.DateFormat)
+	for _, title := range []string{"late 16:00", "early 08:00", "whole"} {
+		name, at, timed := strings.Cut(title, " ")
+		task := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID, StatusID: p.Ready, Title: name})
+		in := m{"title": name, "state": "commissioned", "appointment_start": day}
+		if timed {
+			in["appointment_start_time"] = at
+		}
+		addCommission(t, olga, task, in)
+	}
+	several := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID, StatusID: p.Idea, Title: "several"})
+	for _, at := range []string{"17:00", "07:00"} {
+		addCommission(t, olga, several, m{"title": "at " + at, "state": "commissioned", "appointment_start": day, "appointment_start_time": at, "appointment_end_time": "18:00"})
+	}
+
+	var overview struct {
+		Appointments []struct{ Commission store.Commission }
+	}
+	olga.get(fmt.Sprintf("/projects/%d/commissions", p.ID)).ok(t, 200, &overview)
+	var got []string
+	for _, a := range overview.Appointments {
+		got = append(got, a.Commission.Title)
+	}
+	if want := []string{"whole", "at 07:00", "early", "late", "at 17:00"}; !slices.Equal(got, want) {
+		t.Errorf("overview: %q, want %q", got, want)
+	}
+	var todo struct {
+		Waiting []struct{ Task store.TaskSummary } `json:"waiting_for_provider"`
+	}
+	olga.get(fmt.Sprintf("/projects/%d/todo", p.ID)).ok(t, 200, &todo)
+	got = nil
+	for _, w := range todo.Waiting {
+		got = append(got, w.Task.Title)
+	}
+	if want := []string{"whole", "early", "late"}; !slices.Equal(got, want) {
+		t.Errorf("todo: %q, want %q", got, want)
+	}
+	var s struct{ Commissioned m }
+	olga.get(taskPath(several)).ok(t, 200, &s)
+	if s.Commissioned["title"] != "at 07:00" || s.Commissioned["appointment_start_time"] != "07:00" || s.Commissioned["appointment_end_time"] != "18:00" {
+		t.Errorf("summary: %v", s.Commissioned)
+	}
 }
 
 // The summary names who is on a task or will come: the ordered commission with the next appointment.

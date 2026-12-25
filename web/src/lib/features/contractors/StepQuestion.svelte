@@ -2,9 +2,11 @@
 	/** The small question of a step: the price of a quote, the date, what it cost in the end,
 	 *  the name of the subtask it becomes. */
 	import { onMount, untrack } from 'svelte';
-	import { Checkbox, DateRangeField, FormActions, Input } from '$lib/components/ui';
+	import { Checkbox, FormActions, Input } from '$lib/components/ui';
 	import { formatMoney, parseMoney, t as core } from '$lib/i18n/index.svelte';
+	import AppointmentFields from './AppointmentFields.svelte';
 	import { currencySymbol, moneyText } from './format';
+	import { appointmentData, checkDraft } from './logic';
 	import { t } from './messages';
 	import type { StepRunner } from './steps.svelte';
 
@@ -17,11 +19,15 @@
 	);
 	let start = $state(c.appointment_start ?? '');
 	let end = $state(c.appointment_end ?? '');
+	let startTime = $state(c.appointment_start_time ?? '');
+	let endTime = $state(c.appointment_end_time ?? '');
 	let datesInvalid = $state(false);
 	let paid = $state(false);
 	let name = $state('');
 	let error = $state<string | null>(null);
 	let endError = $state<string | null>(null);
+	let startTimeError = $state<string | null>(null);
+	let endTimeError = $state<string | null>(null);
 	let first = $state<HTMLInputElement | null>(null);
 
 	/** What the entered amount leaves to pay after the payments so far, `null` while it is not known. */
@@ -49,12 +55,21 @@
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		error = endError = null;
+		error = endError = startTimeError = endTimeError = null;
 		if (kind === 'date') {
 			if (datesInvalid) return;
+			const draft = {
+				appointment_start: start,
+				appointment_end: end,
+				appointment_start_time: startTime,
+				appointment_end_time: endTime
+			};
+			const wrong = checkDraft(draft);
 			if (!start) error = t('error.start');
-			else if (end && end < start) endError = t('error.end');
-			else void step.answer({ appointment_start: start, appointment_end: end || null });
+			if (wrong.includes('appointment_end')) endError = t('error.end');
+			if (wrong.includes('appointment_start_time')) startTimeError = t('error.startTime');
+			if (wrong.includes('appointment_end_time')) endTimeError = t('error.endTime');
+			if (start && wrong.length === 0) void step.answer(appointmentData(draft));
 			return;
 		}
 		if (kind === 'name') {
@@ -93,14 +108,18 @@
 	novalidate
 >
 	{#if kind === 'date'}
-		<DateRangeField
+		<AppointmentFields
 			bind:start
 			bind:end
+			bind:startTime
+			bind:endTime
 			bind:invalid={datesInvalid}
 			startLabel={t('ask.start')}
 			endLabel={t('ask.end')}
 			startError={error}
 			{endError}
+			{startTimeError}
+			{endTimeError}
 			endOptional
 			autofocus
 			class="w-80 max-w-full"

@@ -418,3 +418,26 @@ func TestAssistantWithTheInstanceSettings(t *testing.T) {
 	h.olga.put("/assistant/config", map[string]any{"providers": []map[string]any{{"id": "p1", "label": "Claude", "kind": "anthropic", "base_url": ts.URL + "/anthropic"}}, "daily_limit": 10}).ok(t, 200, nil)
 	h.pia.post("/assistant/conversations/"+conv+"/messages", map[string]any{"text": "noch eins"}).fail(t, 429, "limit")
 }
+
+// The labels of a task hold for its subtasks: the tools show them there and find them by them (item 108).
+func TestAssistantInheritedLabels(t *testing.T) {
+	r := newAssistantRig(t,
+		fakellm.Rule{When: "Elektrik", Times: 1, Reply: fakellm.Reply{Calls: []fakellm.Call{call("list_tasks", `{"project":"BAD","label":"elektrik"}`)}}},
+		says("result:list_tasks", "Drei."),
+	)
+	h := newHousehold(t, r)
+	label := dbtest.Exec(t, r.db, `INSERT INTO labels (project_id, name, color) VALUES (?, 'Elektrik', '#f00')`, h.p.ID)
+	own := dbtest.Exec(t, r.db, `INSERT INTO labels (project_id, name, color) VALUES (?, 'Laut', '#0f0')`, h.p.ID)
+	dbtest.Exec(t, r.db, `INSERT INTO task_labels (task_id, label_id) VALUES (?, ?), (?, ?)`, h.bad, label, h.fliesen, own)
+	dbtest.Task(t, r.db, dbtest.TaskSpec{ProjectID: h.p.ID, Title: "Garten", StatusID: h.p.Ready})
+	h.olga.ask(t, h.olga.conversation(t), "Was ist Elektrik?", nil)
+	sent := r.sent()
+	for _, want := range []string{"BAD-1 ", "labels Laut | inherited labels Elektrik", "Fugen ziehen"} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("no %q in what the model got", want)
+		}
+	}
+	if strings.Contains(sent, "Garten") {
+		t.Error("a task without the label is listed")
+	}
+}

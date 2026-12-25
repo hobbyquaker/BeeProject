@@ -1,6 +1,13 @@
 /** How this feature writes periods, amounts and names; reactive like `$lib/i18n`. */
 import type { Commission } from '$lib/api';
-import { daysFromToday, formatDate, formatMoney, i18n, parseDate } from '$lib/i18n/index.svelte';
+import {
+	daysFromToday,
+	formatClock,
+	formatDate,
+	formatMoney,
+	i18n,
+	parseDate
+} from '$lib/i18n/index.svelte';
 import { titleOf as taskTitle } from '$lib/features/task/title';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { t } from './messages';
@@ -17,13 +24,41 @@ export function formatPeriod(start: string, end: string | null): string {
 	}).formatRange(a, b);
 }
 
+export type Appointment = Pick<
+	Commission,
+	'appointment_start' | 'appointment_end' | 'appointment_start_time' | 'appointment_end_time'
+>;
+
+export function severalDays(c: Appointment): boolean {
+	return c.appointment_end !== null && c.appointment_end !== c.appointment_start;
+}
+
+/** The time of an appointment on one day: "14:00", "08:00–12:00"; `''` for the whole day or several. */
+export function clockOf(c: Appointment): string {
+	return c.appointment_start_time && !severalDays(c)
+		? formatClock(c.appointment_start_time, c.appointment_end_time)
+		: '';
+}
+
+/** Days and times: "12 Jan, 14:00", "11–13 Jan, from 08:00", "11 Jan, 08:00 – 13 Jan, 16:00". */
+export function formatAppointment(c: Appointment): string {
+	const { appointment_start: start, appointment_end: end } = c;
+	const [from, to] = [c.appointment_start_time, c.appointment_end_time];
+	if (!start) return '';
+	const days = formatPeriod(start, end);
+	if (!from) return days;
+	if (!severalDays(c)) return `${days}, ${clockOf(c)}`;
+	if (!to) return t('when.from', { days, time: formatClock(from) });
+	return `${formatDate(start)}, ${formatClock(from)} – ${formatDate(end!)}, ${formatClock(to)}`;
+}
+
 /**
  * The appointment of a booking, `''` without one. It stays when the work is done before that day,
  * as the plan it was; then it must not read as if somebody was still to come.
  */
 export function appointmentText(c: Commission): string {
 	if (!c.appointment_start) return '';
-	const date = formatPeriod(c.appointment_start, c.appointment_end);
+	const date = formatAppointment(c);
 	const early =
 		c.state === 'done' && daysFromToday(c.state_since) < daysFromToday(c.appointment_start);
 	return early ? t('card.wasPlanned', { date }) : date;

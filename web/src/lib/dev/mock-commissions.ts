@@ -112,6 +112,8 @@ export function mockCommissions(host: Host) {
 			paid: false,
 			appointment_start: null,
 			appointment_end: null,
+			appointment_start_time: null,
+			appointment_end_time: null,
 			note: null,
 			position: (commissions.length + 1) * 1024,
 			created_by: host.user(),
@@ -124,19 +126,23 @@ export function mockCommissions(host: Host) {
 		return c;
 	}
 	const ofTask = (id: number) => commissions.filter((c) => c.task_id === id);
+	/** By day and time, those without a time first on their day. */
+	const begin = (c: T.Commission) =>
+		`${c.appointment_start ?? '9999'} ${c.appointment_start_time ?? ''}`;
 	/** The summary's `commissioned`. */
 	function summarize(t: T.TaskSummary) {
-		const start = (c: T.Commission) => c.appointment_start ?? '9999';
 		const c = ofTask(t.id)
 			.filter((c) => c.state === 'commissioned')
-			.sort((a, b) => start(a).localeCompare(start(b)))
+			.sort((a, b) => begin(a).localeCompare(begin(b)))
 			.at(0);
 		t.commissioned = c
 			? {
 					title: c.title,
 					contractor: c.contractor?.name ?? null,
 					appointment_start: c.appointment_start,
-					appointment_end: c.appointment_end
+					appointment_end: c.appointment_end,
+					appointment_start_time: c.appointment_start_time,
+					appointment_end_time: c.appointment_end_time
 				}
 			: null;
 	}
@@ -197,9 +203,7 @@ export function mockCommissions(host: Host) {
 						c.state !== 'rejected' &&
 						(c.appointment_end ?? c.appointment_start) >= day(0)
 				)
-				.sort((a, b) =>
-					a.commission.appointment_start!.localeCompare(b.commission.appointment_start!)
-				),
+				.sort((a, b) => begin(a.commission).localeCompare(begin(b.commission))),
 			groups
 		};
 	}
