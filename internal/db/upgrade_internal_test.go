@@ -20,7 +20,8 @@ import (
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0010 (build v1.2.0-dev.12).
-// Waiting for the next deploy: 0011 (a new table; nothing to convert), 0012 (new columns; asserted below).
+// Waiting for the next deploy: 0011 (a new table; nothing to convert), 0012 (new columns; asserted below),
+// 0013 (another new table).
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -227,6 +228,16 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		if now := queryRows(t, upgraded, query); !reflect.DeepEqual(now, were) {
 			t.Errorf("%s\n now:  %v\n were: %v", query, now, were)
 		}
+	}
+	// 0013: the calendar links (item 99). Nobody has one after the upgrade, and a new one shows the defaults.
+	if n := after["calendar_feeds"]; n != 0 {
+		t.Errorf("calendar_feeds has %d rows after the upgrade", n)
+	}
+	if _, err := upgraded.Exec(`INSERT INTO calendar_feeds (user_id, token_hash, created_at) VALUES (2, 'abc', '2026-12-26T12:00:00.000Z')`); err != nil {
+		t.Error(err)
+	}
+	if feeds := queryRows(t, upgraded, `SELECT user_id, token_hash, all_tasks, appointments, target_dates, last_used_at FROM calendar_feeds`); len(feeds) != 1 || feeds[0] != "[2 abc 0 1 1 <nil>]" {
+		t.Errorf("calendar_feeds: %v", feeds)
 	}
 	if bad := queryRows(t, upgraded, `PRAGMA foreign_key_check`); len(bad) != 0 {
 		t.Errorf("foreign_key_check: %v", bad)

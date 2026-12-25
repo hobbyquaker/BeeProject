@@ -89,7 +89,7 @@ restore the backup you took before.
 
 ## The reverse proxy
 
-Any proxy that ends TLS will do. Three things matter:
+Any proxy that ends TLS will do. Four things matter:
 
 1. **Pass the `Host` header on** (and do not rewrite the path: BeeProject is served from the root of its host).
    Changes are only accepted from the origin in `BEE_BASE_URL`.
@@ -98,6 +98,12 @@ Any proxy that ends TLS will do. Three things matter:
    late or never.
 3. **Uploads need a body limit above `BEE_MAX_UPLOAD_MB`** (25 by default, per file; the multipart envelope needs
    a little more). Raise both together.
+4. **The path under `/calendar/` is a secret**: `/calendar/{token}.ics` is a person's calendar subscription, and whoever has
+   the address can read it. Keep these requests out of the proxy's access log (BeeProject's own log leaves the token
+   out), do not cache them, and if the proxy asks for a sign-in of its own, let this path through: a calendar program
+   cannot sign in. A phone fetches it itself, so it is enough that the phone reaches the instance, at home or through a
+   VPN, with a certificate the phone trusts. Google Calendar fetches it from Google's servers and needs an instance that
+   is reachable from the internet.
 
 BeeProject sends its security headers itself, a `Content-Security-Policy` included (scripts and style sheets only
 from the instance, pictures from anywhere, because markdown may embed external images). The proxy only adds
@@ -116,6 +122,10 @@ proxy_request_buffering off;
 
 location / {
 	proxy_pass http://127.0.0.1:8080;
+}
+location ^~ /calendar/ {
+	proxy_pass http://127.0.0.1:8080;
+	access_log off;
 }
 location = /api/v1/events {
 	proxy_pass http://127.0.0.1:8080;
@@ -137,7 +147,7 @@ bee.example.org {
 }
 ```
 
-(Tested with nginx. Caddy, Traefik and others follow the same three rules but have not been tried.)
+(Tested with nginx. Caddy, Traefik and others follow the same rules but have not been tried.)
 
 ## Sign-in (OpenID Connect)
 

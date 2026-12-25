@@ -99,6 +99,10 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 - Watch tasks or whole projects; bundled e-mail notifications with a configurable period; an optional daily or
   weekly summary of one's open tasks.
 
+**Calendar**
+- A personal link to subscribe to in the calendar on the phone or computer: what is due, appointments with service
+  providers and the target dates of all one's projects.
+
 **Not included**
 - Scrum (sprints, story points, burndown), epics, time tracking.
 - Webhooks, integrations, imports from other tools.

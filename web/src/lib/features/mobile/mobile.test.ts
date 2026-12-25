@@ -403,7 +403,13 @@ describe('service worker', () => {
 	const of = (path: string, mode = 'cors', method = 'GET') =>
 		strategyFor({ method, mode, url: new URL(path, origin) }, origin, known);
 	it('never touches data and the sign-in', () => {
-		for (const path of ['/api/v1/me', '/api/v1/events', '/auth/login', '/auth/callback?code=1']) {
+		for (const path of [
+			'/api/v1/me',
+			'/api/v1/events',
+			'/auth/login',
+			'/auth/callback?code=1',
+			'/calendar/x.ics'
+		]) {
 			expect(of(path)).toBe('pass');
 			expect(of(path, 'navigate')).toBe('pass');
 		}

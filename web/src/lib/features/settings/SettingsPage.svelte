@@ -3,7 +3,14 @@
 	 * The person's own settings (item 67): only what applies to them alone. A project's are under
 	 * `/p/{key}/settings`, the instance's under `/admin`.
 	 */
-	import { Bell, CircleUserRound, Sparkles, SunMoon, UserRound } from '@lucide/svelte';
+	import {
+		Bell,
+		CalendarDays,
+		CircleUserRound,
+		Sparkles,
+		SunMoon,
+		UserRound
+	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -16,6 +23,8 @@
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { t as assistantText } from './assistant-messages';
 	import AssistantSection from './AssistantSection.svelte';
+	import { t as calendarText } from './calendar-messages';
+	import CalendarSection from './CalendarSection.svelte';
 	import LookSection from './LookSection.svelte';
 	import { t } from './messages';
 	import NotificationSection from './NotificationSection.svelte';
@@ -24,7 +33,7 @@
 	import SessionSection from './SessionSection.svelte';
 	import { settings } from './settings.svelte';
 
-	type Section = 'profile' | 'look' | 'notifications' | 'assistant';
+	type Section = 'profile' | 'look' | 'notifications' | 'calendar' | 'assistant';
 	const onPhone = inPhoneFrame();
 
 	/** Shown while there is an assistant; a link to its section waits until that is known. */
@@ -35,6 +44,7 @@
 		{ id: 'profile', label: t('nav.profile'), icon: CircleUserRound },
 		{ id: 'look', label: t('look.title'), icon: SunMoon },
 		{ id: 'notifications', label: t('notify.title'), icon: Bell },
+		{ id: 'calendar', label: calendarText('title'), icon: CalendarDays },
 		...(withAssistant
 			? [{ id: 'assistant' as const, label: assistantText('mine.title'), icon: Sparkles }]
 			: [])
@@ -86,6 +96,8 @@
 			</div>
 		{/if}
 		<ProjectsSection />
+	{:else if section === 'calendar'}
+		<CalendarSection />
 	{:else}
 		<AssistantSection />
 	{/if}

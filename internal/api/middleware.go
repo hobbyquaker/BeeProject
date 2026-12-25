@@ -47,8 +47,8 @@ func (a *API) requestLog(next http.Handler) http.Handler {
 		if sw.status >= 500 {
 			level = slog.LevelError
 		}
-		// The path only: query strings can carry the OIDC code.
-		a.log.Log(r.Context(), level, "http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+		// The path only: query strings can carry the OIDC code (and logPath leaves out the secret of a calendar link).
+		a.log.Log(r.Context(), level, "http", "method", r.Method, "path", logPath(r), "status", sw.status,
 			"ms", time.Since(start).Milliseconds())
 	})
 }
@@ -64,7 +64,7 @@ func (a *API) recoverer(next http.Handler) http.Handler {
 			if rec == http.ErrAbortHandler {
 				panic(rec)
 			}
-			a.log.Error("panic in handler", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(rec), "stack", string(debug.Stack()))
+			a.log.Error("panic in handler", "method", r.Method, "path", logPath(r), "panic", fmt.Sprint(rec), "stack", string(debug.Stack()))
 			httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{
 				"error": &httpx.Error{Code: httpx.CodeInternal, Message: "internal error"},
 			})

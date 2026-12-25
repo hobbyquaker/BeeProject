@@ -590,6 +590,29 @@ export interface UserSettings {
 	mail_available: boolean;
 }
 
+/** The calendar subscription (item 99): what it shows. The link itself is told only once. */
+export interface CalendarFeed {
+	/** Also tasks that others have; without it one's own and those of nobody. */
+	all_tasks: boolean;
+	/** With service providers. */
+	appointments: boolean;
+	/** Of the projects. */
+	target_dates: boolean;
+	/** Of the link. */
+	created_at: Timestamp;
+	/** When a calendar last fetched it (to about ten minutes), null: never. */
+	last_used_at: Timestamp | null;
+}
+export type CalendarFeedUpdate = Partial<
+	Pick<CalendarFeed, 'all_tasks' | 'appointments' | 'target_dates'>
+>;
+export interface CalendarAnswer {
+	/** Null: there is no link. */
+	feed: CalendarFeed | null;
+	/** Only in the answer that made the link: the server does not know it afterwards. */
+	url?: string;
+}
+
 /** The summary as it would be sent now. */
 export interface SummaryPreview {
 	/** Nothing to report: no mail would be sent. */

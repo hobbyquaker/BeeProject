@@ -45,6 +45,7 @@ export function createMock(
 	];
 	let me: T.User | null = opts.signedIn === false ? null : users[0];
 	let nextId = 100;
+	let calendar: T.CalendarFeed | null = null;
 	const listeners = new Set<(type: string, data: unknown) => void>();
 	const emit = (type: string, data: Json) => {
 		for (const l of listeners) l(type, { actor_id: me?.id ?? null, ...data });
@@ -592,6 +593,23 @@ export function createMock(
 			me.avatar_url = method === 'PUT' ? String(body.file_url) : null;
 			emit('user.updated', { user: { ...me } });
 			return { status: 200, body: { ...me } };
+		}
+		if (path === '/me/calendar') {
+			if (method === 'DELETE') {
+				calendar = null;
+				return { status: 204 };
+			}
+			if (method === 'POST') {
+				const chosen = calendar ?? { all_tasks: false, appointments: true, target_dates: true };
+				calendar = { ...chosen, created_at: now(), last_used_at: null };
+				const url = `https://bee.example.org/calendar/${'x'.repeat(40)}${nextId++}.ics`;
+				return { status: 201, body: { feed: { ...calendar }, url } };
+			}
+			if (method === 'PATCH') {
+				if (!calendar) return err(404, 'not_found', 'not found');
+				Object.assign(calendar, body);
+			}
+			return { status: 200, body: { feed: calendar && { ...calendar } } };
 		}
 		if (path === '/me/settings/test-mail' && method === 'POST')
 			return settings.mail_available

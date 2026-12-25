@@ -45,8 +45,9 @@ type API struct {
 	instance assistant.Instance
 	inner    http.Handler
 
-	testMails testMailLimit
-	jobs      []job
+	testMails     testMailLimit
+	calendarLimit calendarLimit
+	jobs          []job
 }
 
 // New wires the API. web is the built frontend or nil (then a placeholder page is served).
@@ -104,7 +105,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	httpx.WriteError(w, r, err)
 }
 
-// Handler builds the complete HTTP handler: /api/v1/*, /auth/*, /healthz, /licenses.txt, /guide/* and the SPA.
+// Handler builds the complete HTTP handler: /api/v1/*, /auth/*, /calendar/*, /healthz, /licenses.txt,
+// /guide/* and the SPA.
 // Features add their routes in their file's register…Routes method, not here.
 func (a *API) Handler() http.Handler {
 	api := http.NewServeMux()
@@ -130,6 +132,7 @@ func (a *API) Handler() http.Handler {
 	a.registerNotificationRoutes(api)
 	a.registerWatchRoutes(api)
 	a.registerSettingsRoutes(api)
+	a.registerCalendarRoutes(api)
 	a.registerInstanceRoutes(api)
 	a.registerWikiRoutes(api)
 	a.registerAssistantConfigRoutes(api)
@@ -144,6 +147,8 @@ func (a *API) Handler() http.Handler {
 	// Outside the session and the same-origin rule on purpose; see handleUnsubscribe.
 	root.HandleFunc("GET "+mail.UnsubscribePath, a.handleUnsubscribe)
 	root.HandleFunc("POST "+mail.UnsubscribePath, a.handleUnsubscribe)
+	// Without a session, too: the token in the address is the authority; see handleCalendar.
+	root.HandleFunc("GET "+calendarPath+"{file}", a.handleCalendar)
 	root.Handle("/auth/", a.auth.CSRF(jsonMux(authMux)))
 	a.mountFakeLLM(root)
 	root.HandleFunc("GET /healthz", a.handleHealth)

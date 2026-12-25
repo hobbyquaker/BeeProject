@@ -75,6 +75,15 @@ export const api = {
 			http.get<T.SummaryPreview>('/me/settings/summary-preview', { query: { digest }, ...o })
 	},
 
+	/** The calendar subscription: one secret link per person (item 99). */
+	calendar: {
+		get: (o?: Sig) => http.get<T.CalendarAnswer>('/me/calendar', o),
+		/** A new link; the one before stops working. The only answer with the `url`. */
+		create: () => http.post<T.CalendarAnswer>('/me/calendar'),
+		update: (data: T.CalendarFeedUpdate) => http.patch<T.CalendarAnswer>('/me/calendar', data),
+		remove: () => http.delete<void>('/me/calendar')
+	},
+
 	projects: {
 		/** Active projects by default; `archived: true` lists only the archived ones. */
 		list: (opts: { archived?: boolean } = {}) =>

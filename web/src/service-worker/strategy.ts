@@ -20,8 +20,8 @@ export function strategyFor(
 	known: ReadonlySet<string>
 ): Strategy {
 	if (method !== 'GET' || url.origin !== origin) return 'pass';
-	// Data, uploads, live updates and the sign-in never touch a cache.
-	if (/^\/(api|auth)(\/|$)/.test(url.pathname)) return 'pass';
+	// Data, uploads, live updates, the sign-in and the calendar links never touch a cache.
+	if (/^\/(api|auth|calendar)(\/|$)/.test(url.pathname)) return 'pass';
 	// Also of an older version: a tab that is still open on it may ask for one of its parts.
 	if (known.has(url.pathname) || url.pathname.startsWith('/_app/immutable/')) return 'asset';
 	if (mode === 'navigate') return 'page';

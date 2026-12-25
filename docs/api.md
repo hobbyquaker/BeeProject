@@ -15,6 +15,7 @@ internal/events/       in-process pub/sub hub for SSE
 internal/api/          HTTP handlers, one file per resource
 internal/store/        SQL access, one file per resource
 internal/wiki/         the wiki's git repository (go-git), its index, the mirror
+internal/ical/         writes the calendar feed (RFC 5545)
 internal/todo/         ranking logic for the todo view (pure functions, unit tested)
 web/                   SvelteKit app (Svelte 5, TypeScript, Tailwind), adapter-static SPA
 web/embed.go           package web: go:embed of web/build under the build tag `webembed` (owned by backend;
@@ -27,7 +28,8 @@ docs/                  this contract
   `GET /healthz` → `{"status": "ok"}` without a session (for the reverse proxy and monitoring).
   `GET /licenses.txt` → the licence and the third-party notices as plain text, without a session.
   `GET /guide/{language}/{page}.md` and `/guide/{language}/img/{picture}.webp` → the illustrated guide (`docs/guide`), without a session.
-- Dev: backend on `:8080`, `vite dev` on `:5173` proxying `/api`, `/auth` and `/guide` to `:8080`.
+  `GET /calendar/{token}.ics` → a person's calendar, without a session: the token is the authority (*Calendar*).
+- Dev: backend on `:8080`, `vite dev` on `:5173` proxying `/api`, `/auth`, `/calendar` and `/guide` to `:8080`.
 
 ## Configuration (environment)
 
@@ -860,6 +862,43 @@ while the server was down is sent late, up to 12 hours.
   hours and then given up; one that is refused for good (5xx) at once; both are logged. Delivery is at least once: a crash
   between the mail server's answer and the note of it sends the same message (same `Message-ID`) again.
 
+### Calendar
+One secret link per person. A calendar program subscribes to it and shows what is due, read only.
+- `GET /me/calendar` → `{"feed": CalendarFeed | null}` (`null`: no link):
+
+```jsonc
+{"all_tasks": false,              // also tasks that others have; otherwise one's own and those of nobody
+ "appointments": true,            // appointments with service providers
+ "target_dates": true,            // target dates of the projects
+ "created_at": "…",               // of the link
+ "last_used_at": "…" | null}      // when a calendar last fetched it, to about ten minutes
+```
+
+- `POST /me/calendar` → 201 `{"feed": CalendarFeed, "url": "https://bee.example.org/calendar/{token}.ics"}`: a new link. The one before
+  stops working, the three choices stay. **Only this answer has the `url`**: the server keeps a SHA-256 of the token, so
+  the link can be replaced but not shown again.
+- `PATCH /me/calendar` (any of the three choices) → `{"feed": CalendarFeed}`, 404 without a link. The link stays the same.
+- `DELETE /me/calendar` → 204: the link stops working.
+
+**The feed.** `GET /calendar/{token}.ics` (not under `/api/v1`) → `text/calendar`, without a session; cookies are ignored. The token is 256 random bits.
+- It shows what its owner may see at the moment of the request: their projects without the archived ones, in their language.
+  - Open tasks with a due date, on that day, as "Parent: Subtask". Done ones and those that are not needed leave. A subtask
+    without anybody belongs to who has its parent, as in the todo view.
+  - With `appointments`, the commissions with a date, whoever has the task: "Provider: what for", over all days of the
+    period. `commissioned` ones stay whatever becomes of the task; `done` ones stay unless they were done before their
+    day; those before the order are marked "(not booked yet)" and `STATUS:TENTATIVE`, and leave with a task that is done or
+    not needed; `rejected` ones are not shown.
+  - With `target_dates`, the projects' target dates.
+  - Each has the project's name and a link back in its description (and as `URL`), never the text of the task, notes or amounts.
+- Everything is an all-day event (`VALUE=DATE`, the end is the day after the last one), because tasks and appointments have
+  days and no times. So no time zone plays a part: the day is the same everywhere. Nothing blocks time (`TRANSP:TRANSPARENT`).
+- `UID` is a keyed hash in the form of a UUID and stays the same for the same task, appointment or project, so calendars update and
+  remove events. `DTSTAMP` is the last change. `REFRESH-INTERVAL` and `X-PUBLISHED-TTL` ask for an hour; a program may
+  look less often.
+- A link that never existed, one that was replaced and one that was ended give the same 404. More than about 30 requests a
+  minute for one link: 429 with `Retry-After`, the same for a link that does not exist.
+- `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`. The request log shows `/calendar/…` without the token.
+
 ### Administration
 - `GET /instance` → what the installation is, for admins (everybody else 403 `forbidden`). Read only: all of it is set in the
   server's environment. No account names, passwords or tokens, and nothing about who gets which mail.
@@ -1255,7 +1294,7 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/p/{key}/contractors` | commissions: next actions, appointments, costs |
 | `/p/{key}/settings` | what applies to everybody in the project: `#general` (name, description, date, currency, colour, several people per task, archive, delete), `#columns`, `#labels`, `#members`; `?section=` of older links works too |
 | `?task=BEE-42` on any project route | task detail side panel (deep-linkable) |
-| `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (e-mail, summary, watched projects), `#assistant` |
+| `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (e-mail, summary, watched projects), `#calendar` (the calendar link), `#assistant` |
 | `/admin` | what applies to the whole instance, for admins: `#assistant`, `#mail`, `#instance` (`/settings#assistant-admin` leads there) |
 | `/wiki`, `/wiki/{path}` | the wiki: overview, page; on a page `?edit` and `?history` (`&rev=`) |
 | `/wiki?new` (`&parent=`, `&title=`) | the form for a new wiki page |

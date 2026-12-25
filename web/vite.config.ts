@@ -33,6 +33,7 @@ export default defineConfig({
 		proxy: {
 			'/api': { target: backend, changeOrigin: false },
 			'/auth': { target: backend, changeOrigin: false },
+			'/calendar': { target: backend, changeOrigin: false },
 			'/licenses.txt': { target: backend, changeOrigin: false },
 			'/guide': { target: backend, changeOrigin: false }
 		}

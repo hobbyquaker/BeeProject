@@ -26,6 +26,14 @@ migrated automatically when a newer binary starts.
 - What a device keeps is removed on signing out. Without a connection signing out is refused with a message, because
   the session would go on.
 
+### Calendar
+- What is due shows up in the calendar on the phone or computer. *Your settings → Calendar* makes a personal link; on iPhone,
+  iPad and Mac a button adds it to the calendar, elsewhere it is pasted there. It shows your open tasks with a due date and
+  those nobody has taken, appointments with service providers and the target dates of your projects; other people's
+  tasks can be switched on, the other two off.
+- Whoever has the link can read these dates. It is shown once, and can be replaced or turned off at any time.
+- Behind a reverse proxy, keep `/calendar/` out of the access log: see [docs/deployment.md](docs/deployment.md#the-reverse-proxy).
+
 ### Projects
 - A project can be duplicated: last year's birthday becomes the plan for this one. *Duplicate project* is in the menu of a
   project on the overview, archived ones included, and in its settings. The new project has the same tasks with subtasks,
