@@ -3,7 +3,7 @@
 All notable changes to BeeProject. Versions follow [semantic versioning](https://semver.org/); the database is
 migrated automatically when a newer binary starts.
 
-## 1.3.0 (in development)
+## 1.3.0 (2026-12-25)
 
 ### Tasks that repeat
 - A task can repeat: every week, every 2 weeks, every month, every 3 or 6 months, every year (*Repeat* in the task). When it
@@ -90,6 +90,9 @@ migrated automatically when a newer binary starts.
   without the place and time they were taken.
 - For admins: with OpenRouter or a server of your own, a new switch at the provider says whether its model can look at
   pictures. It is on for OpenRouter and off for others; without it there is no "+".
+
+### Look
+- The lettering of the logo in the dark theme is orange and honey instead of honey and cream.
 
 ## 1.2.0 (2026-12-25)
 

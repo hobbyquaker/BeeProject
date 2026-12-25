@@ -1,4 +1,4 @@
-// Builds every generated branding file in web/static from the sources in branding/src.
+// Builds the branding files in web/static (the web manifests there are written by hand) from the sources in branding/src.
 // Run: cd branding && npm install && npx playwright install --only-shell chromium && npm run build
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -8,7 +8,7 @@ const here = new URL('.', import.meta.url);
 const out = new URL('../web/static/', here);
 mkdirSync(new URL('brand/', out), { recursive: true });
 
-const INK = '#2B1B12', HONEY = '#FFB61E', DEEP = '#D97800', CREAM = '#FFF7E3', TILE = '#FFCB4A', SOFT = '#FFE9B0';
+const INK = '#2B1B12', HONEY = '#FFB61E', DEEP = '#D97800', ORANGE = '#F08A00', CREAM = '#FFF7E3', TILE = '#FFCB4A', SOFT = '#FFE9B0';
 
 const SLOGAN = 'Less buzz. More done.', TAGLINE = ['Plan your home projects,', 'hobbies and celebrations'];
 
@@ -97,7 +97,7 @@ const ico = (images) => {
 
 write('brand/logo.svg', mark);
 write('brand/logo-wordmark.svg', wordmark(DEEP, INK));
-write('brand/logo-wordmark-dark.svg', wordmark(HONEY, CREAM));
+write('brand/logo-wordmark-dark.svg', wordmark(ORANGE, HONEY));
 write('favicon.svg', favicon);
 const sizes = [];
 for (const size of [16, 32, 48]) sizes.push({ size, data: await png(favicon, size) });
@@ -107,15 +107,6 @@ write('icon-192.png', await png(tile(.88, 112), 192));
 write('icon-512.png', await png(tile(.88, 112), 512));
 write('icon-maskable-512.png', await png(tile(.7, 0), 512));
 write('og-image.png', await png(og(), 1200, 630));
-write('manifest.webmanifest', JSON.stringify({
-  name: 'BeeProject', short_name: 'BeeProject', description: `${SLOGAN} ${TAGLINE.join(' ')}.`, start_url: '/', scope: '/', display: 'standalone',
-  theme_color: HONEY, background_color: CREAM,
-  icons: [
-    { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-    { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-    { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-  ],
-}, null, 2) + '\n');
 
 // overview renders of preview.html, not committed
 for (const scheme of ['light', 'dark']) {

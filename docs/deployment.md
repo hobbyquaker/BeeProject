@@ -28,7 +28,7 @@ browser ──https──▶ reverse proxy :443 ──http──▶ beeproject :
 The image is published for `linux/amd64` and `linux/arm64`:
 
 ```sh
-docker pull ghcr.io/hobbyquaker/beeproject:latest      # or a version: :1.2.0, :1.2
+docker pull ghcr.io/hobbyquaker/beeproject:latest      # or a version: :1.3.0, :1.3
 ```
 
 It contains nothing but the binary (no shell), runs as the unprivileged user 65532, keeps its data in the volume

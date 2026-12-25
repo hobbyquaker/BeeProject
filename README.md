@@ -1,4 +1,9 @@
-<p align="center"><img src="web/static/brand/logo-wordmark.svg" alt="BeeProject" width="320"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/brand/logo-wordmark-dark.svg">
+    <img src="web/static/brand/logo-wordmark.svg" alt="BeeProject" width="320">
+  </picture>
+</p>
 
 **Less buzz. More done.** BeeProject is a small project management tool for private life: renovating the
 bathroom, the garden, a hobby, planning a wedding. Tasks with subtasks and dependencies, a board, a list that
@@ -52,7 +57,7 @@ three people (Olga, Jonas and Pia). For real use, set up OIDC as described below
 The same with compose, building the image from the source instead: `cp compose.example.yml compose.yml`,
 `docker compose build`, `docker compose run --rm beeproject seed`, `docker compose up -d`.
 
-The image is built for `linux/amd64` and `linux/arm64`; tags are the version (`1.2.0`), the minor line (`1.2`) and
+The image is built for `linux/amd64` and `linux/arm64`; tags are the version (`1.3.0`), the minor line (`1.3`) and
 `latest`. The [releases](https://github.com/hobbyquaker/BeeProject/releases) also have the plain Linux binaries.
 
 From the source (Go 1.27 and Node 24 or newer):
