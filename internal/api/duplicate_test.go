@@ -340,6 +340,145 @@ func TestDuplicateParts(t *testing.T) {
 	}
 }
 
+// A repeating task that was done twice is in the copy once, as the one that is up, and goes on from there (item 105).
+func TestDuplicateRepeating(t *testing.T) {
+	tm := newTeam(t)
+	p := tm.p
+	source := fmt.Sprintf("/projects/%d", p.ID)
+	tm.owner.patch(source, body{"target_date": "2099-06-14"}).ok(t, 200, nil)
+
+	rent := tm.newTask(t, body{"title": "Rent", "repeat": "month", "due_date": "2098-12-31"})
+	look := tm.newTask(t, body{"title": "Look", "parent_id": rent.ID, "due_date": "2098-12-30"})
+	pay := tm.newTask(t, body{"title": "Pay", "parent_id": rent.ID})
+	tm.member.post(taskPath(pay.ID, "/dependencies"), body{"blocked_by_id": look.ID}).ok(t, 200, nil)
+	addShoppingItem(t, tm.member, pay.ID, body{"name": "Stamps"})
+	tm.member.post(taskPath(rent.ID, "/commissions"), body{"title": "Bank"}).ok(t, 201, nil)
+	// What hangs on the first one: a question, and tasks that wait for it, its answer, the task and a subtask.
+	how := addDecision(t, tm.member, rent.ID, "How?", "Cash", "Transfer")
+	addDecision(t, tm.member, look.ID, "Where?", "Here", "There")
+	after := tm.newTask(t, body{"title": "After", "description": "BEE-1, BEE-4"})
+	tm.member.post(taskPath(after.ID, "/dependencies"), body{"blocked_by_id": rent.ID}).ok(t, 200, nil)
+	tm.member.post(taskPath(after.ID, "/dependencies"), body{"blocked_by_id": pay.ID}).ok(t, 200, nil)
+	dependOn(t, tm.member, after.ID, how, 1)
+	awaitDecision(t, tm.member, after.ID, how)
+	first := tm.newTask(t, body{"title": "First"})
+	tm.member.post(taskPath(look.ID, "/dependencies"), body{"blocked_by_id": first.ID}).ok(t, 200, nil)
+	tm.member.post(decisionPath(how.ID)+"/decide", body{"option_id": how.Options[1].ID}).ok(t, 200, nil)
+
+	current := rent
+	for range 2 {
+		for _, sub := range tm.task(t, current.ID).Subtasks {
+			tm.set(t, sub.ID, body{"status_id": p.Done})
+		}
+		current = tm.follower(t, current.ID)
+	}
+	if str(current.DueDate) != "2099-02-28" {
+		t.Fatalf("the third is due on %s", str(current.DueDate))
+	}
+	// A repetition that has ended: the last one is part of the plan, although it is done.
+	filter := tm.newTask(t, body{"title": "Filter", "repeat": "week", "due_date": "2099-01-05"})
+	tm.set(t, filter.ID, body{"status_id": p.Done})
+	tm.set(t, tm.follower(t, filter.ID).ID, body{"repeat": nil, "status_id": p.Done})
+	// One that was opened again after the next one had been touched: both are to do.
+	lawn := tm.newTask(t, body{"title": "Lawn", "repeat": "week", "due_date": "2099-01-05"})
+	tm.set(t, lawn.ID, body{"status_id": p.Done})
+	tm.set(t, tm.follower(t, lawn.ID).ID, body{"title": "Lawn again"})
+	tm.set(t, lawn.ID, body{"status_id": p.Ready})
+	// The next one became a part of the one before: it cannot stand for it.
+	shed := tm.newTask(t, body{"title": "Shed", "repeat": "week", "due_date": "2099-01-05"})
+	tm.set(t, shed.ID, body{"status_id": p.Done})
+	inside := tm.follower(t, shed.ID)
+	tm.set(t, inside.ID, body{"parent_id": shed.ID, "title": "Shelves"})
+	tm.set(t, inside.ID, body{"status_id": p.Done})
+	before := describe(t, tm.member, p.ID)
+
+	duplicate := func(key string, target any) (int64, string) {
+		t.Helper()
+		var copied store.Project
+		tm.member.post(source+"/duplicate", body{"key": key, "name": key, "target_date": target}).ok(t, 201, &copied)
+		var tasks []string
+		for _, line := range strings.SplitAfter(describe(t, tm.member, copied.ID), "\n") {
+			if strings.HasPrefix(line, key+"-") || strings.HasPrefix(line, "  ") {
+				tasks = append(tasks, strings.ReplaceAll(line, " [Idea] medium", ""))
+			}
+		}
+		if n := dbtest.Count(t, tm.db, `SELECT count(*) FROM tasks WHERE project_id = ? AND repeat_of IS NOT NULL`, copied.ID); n != 0 {
+			t.Errorf("%s: %d follow another", key, n)
+		}
+		return copied.ID, strings.Join(tasks, "")
+	}
+	byTitle := func(project int64, title string) tk {
+		t.Helper()
+		var list []tk
+		tm.member.get(fmt.Sprintf("/projects/%d/tasks", project)).ok(t, 200, &list)
+		i := slices.IndexFunc(list, func(k tk) bool { return k.Title == title })
+		if i < 0 {
+			t.Fatalf("no %s in %s", title, names(list))
+		}
+		return tm.task(t, list[i].ID)
+	}
+	finish := func(k tk, status int64) tk {
+		t.Helper()
+		for _, sub := range k.Subtasks {
+			tm.set(t, sub.ID, body{"status_id": status})
+		}
+		if len(k.Subtasks) == 0 {
+			tm.set(t, k.ID, body{"status_id": status})
+		}
+		return tm.follower(t, k.ID)
+	}
+	doneIn := func(project int64) int64 {
+		return int64(dbtest.Count(t, tm.db, `SELECT id FROM statuses WHERE project_id = ? AND category = 'done'`, project))
+	}
+
+	// A year later: the 28th stands for the 31st, as before.
+	id, got := duplicate("YEAR", "2100-06-14")
+	sameText(t, got, `YEAR-6 Filter -..2100-01-12
+YEAR-9 Shed -..2100-01-05
+YEAR-7 Lawn -..2100-01-05
+YEAR-8 Lawn again -..2100-01-12
+YEAR-3 Rent -..2100-02-28
+YEAR-1 After
+  "BEE-1, YEAR-1"
+YEAR-2 First
+YEAR-4 Look of YEAR-3 -..2100-02-27
+YEAR-10 Shelves of YEAR-9 -..2100-01-12
+YEAR-5 Pay of YEAR-3 after YEAR-4
+  buy 1 Stamps - - "-" open
+`)
+	if a, b := byTitle(id, "Lawn"), byTitle(id, "Lawn again"); a.Repeat != nil || str(b.Repeat) != "week" {
+		t.Errorf("lawn: %s, again: %s", str(a.Repeat), str(b.Repeat))
+	}
+	copied := byTitle(id, "Rent")
+	if str(copied.Repeat) != "month" || copied.RepeatNext != nil {
+		t.Errorf("copied: %+v", copied)
+	}
+	next := finish(copied, doneIn(id))
+	if str(next.DueDate) != "2100-03-31" || str(next.Repeat) != "month" || names(next.Subtasks) != "Look Pay" {
+		t.Errorf("next: %+v", next)
+	}
+
+	// Moved to another day, that day counts.
+	id, _ = duplicate("WEEK", "2099-06-21")
+	if copied = byTitle(id, "Rent"); str(copied.DueDate) != "2099-03-07" {
+		t.Errorf("a week later: %s", str(copied.DueDate))
+	}
+	if next = finish(copied, doneIn(id)); str(next.DueDate) != "2099-04-07" {
+		t.Errorf("next: %s", str(next.DueDate))
+	}
+
+	// Without dates it repeats from the day it is done.
+	id, got = duplicate("NONE", nil)
+	if strings.Contains(got, "..") || dbtest.Count(t, tm.db, `SELECT count(*) FROM tasks WHERE project_id = ? AND repeat_day IS NOT NULL`, id) != 0 {
+		t.Errorf("with dates:\n%s", got)
+	}
+	again := byTitle(id, "Lawn again")
+	if next = finish(again, doneIn(id)); str(next.DueDate) != dayFrom(7) {
+		t.Errorf("next: %s", str(next.DueDate))
+	}
+	sameText(t, describe(t, tm.member, p.ID), before)
+}
+
 func TestDuplicateRefusals(t *testing.T) {
 	tm := party(t)
 	path := fmt.Sprintf("/projects/%d/duplicate", tm.p.ID)

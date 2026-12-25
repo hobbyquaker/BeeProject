@@ -66,8 +66,11 @@ func (s *Store) SessionUser(ctx context.Context, token string) (*User, error) {
 	return u, nil
 }
 
-// DeleteSessionsOfUser ends every session of a user and returns how many.
+// DeleteSessionsOfUser ends every session of a user, and the notifications on all their devices, and returns how many.
 func (s *Store) DeleteSessionsOfUser(ctx context.Context, userID int64) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id = ?`, userID); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	if err != nil {
 		return 0, err
@@ -77,6 +80,9 @@ func (s *Store) DeleteSessionsOfUser(ctx context.Context, userID int64) (int64, 
 
 // DeleteSessionsOfIssuer ends every session of the users of one issuer and returns how many.
 func (s *Store) DeleteSessionsOfIssuer(ctx context.Context, issuer string) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id IN (SELECT id FROM users WHERE issuer = ?)`, issuer); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE issuer = ?)`, issuer)
 	if err != nil {
 		return 0, err
@@ -84,8 +90,12 @@ func (s *Store) DeleteSessionsOfIssuer(ctx context.Context, issuer string) (int6
 	return res.RowsAffected()
 }
 
-// DeleteSession ends a session. Unknown tokens are fine.
+// DeleteSession ends a session because its user signs out, and with it the notifications on that
+// device (push.go). Unknown tokens are fine. A session that expires leaves them on for a while.
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE session_hash = ?`, hashToken(token)); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hashToken(token))
 	return err
 }

@@ -547,8 +547,17 @@ export function createMock(
 		digest: 'off',
 		digest_time: '07:00',
 		digest_weekday: 1,
+		push_kinds: {
+			assigned: true,
+			mentioned: true,
+			commented: true,
+			unblocked: true,
+			changed: true
+		},
 		mail_available: true
 	};
+	/** Devices with notifications, with the address that tells them apart. */
+	const devices: (T.PushDevice & { endpoint: string })[] = [];
 
 	/** Newest first; empty unless a test (or the console) fills it. */
 	const notifications: T.Notification[] = [];
@@ -627,15 +636,47 @@ export function createMock(
 			};
 		if (path === '/me/settings') {
 			if (method === 'PATCH') {
-				const { email_kinds, ...rest } = body as T.UserSettingsUpdate;
+				const { email_kinds, push_kinds, ...rest } = body as T.UserSettingsUpdate;
 				Object.assign(settings, rest);
 				if (rest.locale && rest.timezone) settings.initialized = true;
 				Object.assign(settings.email_kinds, email_kinds ?? {});
+				Object.assign(settings.push_kinds, push_kinds ?? {});
 			}
 			return {
 				status: 200,
-				body: { ...settings, email: me.email, email_kinds: { ...settings.email_kinds } }
+				body: {
+					...settings,
+					email: me.email,
+					email_kinds: { ...settings.email_kinds },
+					push_kinds: { ...settings.push_kinds }
+				}
 			};
+		}
+		if (path.startsWith('/me/push')) {
+			const shown = ({ id, name, created_at, seen_at }: T.PushDevice) => ({
+				id,
+				name,
+				created_at,
+				seen_at
+			});
+			const at = devices.findIndex(
+				(d) => d.endpoint === body.endpoint || path.startsWith(`/me/push/devices/${d.id}`)
+			);
+			if (path === '/me/push')
+				return {
+					status: 200,
+					body: { public_key: 'BGtleQ', devices: devices.map(shown) } satisfies T.PushInfo
+				};
+			if (path === '/me/push/devices' && at < 0) {
+				const now = new Date().toISOString();
+				const device = { id: nextId++, name: String(body.name), created_at: now, seen_at: now };
+				devices.unshift({ ...device, endpoint: String(body.endpoint) });
+				return { status: 200, body: device };
+			}
+			if (at < 0) return err(404, 'not_found', 'not found');
+			if (method === 'DELETE') devices.splice(at, 1);
+			if (method === 'DELETE' || path.endsWith('/test')) return { status: 204 };
+			return { status: 200, body: shown(devices[at]) };
 		}
 		if ((r = m(/^\/projects\/(\d+)\/watch$/))) {
 			const p = project(Number(r[1]));
@@ -1158,6 +1199,7 @@ export function createMock(
 			shopping,
 			notifications,
 			settings,
+			devices,
 			contractors: booking.contractors,
 			commissions: booking.commissions
 		}

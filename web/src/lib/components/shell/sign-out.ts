@@ -1,6 +1,7 @@
 /** Leaving: this browser only, or every session of the user. */
 import { goto } from '$app/navigation';
 import { confirm, toast } from '$lib/components/ui';
+import { push } from '$lib/features/push/push.svelte';
 import { ticks } from '$lib/features/shopping/ticks.svelte';
 import { t } from '$lib/i18n/index.svelte';
 import { live } from '$lib/stores/live.svelte';
@@ -28,6 +29,7 @@ export async function signOut() {
 		return;
 	}
 	live.stop();
+	void push.leave();
 	await goto('/login');
 }
 
@@ -46,5 +48,6 @@ export async function signOutEverywhere() {
 		return;
 	}
 	live.stop();
+	void push.leave();
 	await goto('/login');
 }

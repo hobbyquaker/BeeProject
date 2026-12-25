@@ -240,6 +240,10 @@ var german = map[string]string{
 	"digest.why.daily":        "Du bekommst diese Zusammenfassung jeden Tag, weil du sie in deinen Einstellungen eingeschaltet hast.",
 	"digest.why.weekly":       "Du bekommst diese Zusammenfassung einmal pro Woche, weil du sie in deinen Einstellungen eingeschaltet hast.",
 
+	// The test message to a phone.
+	"push.test.title": "Es klappt",
+	"push.test.body":  "So sieht es aus, wenn BeeProject dir Bescheid gibt.",
+
 	// The test mail and the unsubscribe page.
 	"test.subject":         "Testmail von BeeProject",
 	"test.body":            "diese Mail zeigt, dass BeeProject dir Mails schicken kann. Benachrichtigungen und die Zusammenfassung kommen an diese Adresse.",
@@ -394,6 +398,9 @@ var english = map[string]string{
 	"digest.todo":             "Open the todo list",
 	"digest.why.daily":        "You get this summary every day because you switched it on in your settings.",
 	"digest.why.weekly":       "You get this summary once a week because you switched it on in your settings.",
+
+	"push.test.title": "It works",
+	"push.test.body":  "This is what it looks like when BeeProject lets you know.",
 
 	"test.subject":         "Test mail from BeeProject",
 	"test.body":            "this mail shows that BeeProject can send you mail. Notifications and the summary go to this address.",

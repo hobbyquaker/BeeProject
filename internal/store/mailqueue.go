@@ -96,40 +96,12 @@ func (s *Store) CloseMailWindow(ctx context.Context, userID int64, now time.Time
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `
-			SELECT n.id, n.kind, n.task_id, coalesce(n.actor_id, 0), coalesce(a.name, ''), n.created_at,
-			       n.read_at IS NOT NULL, `+notificationVisible+`, coalesce(ac.kind, ''), ac.data, coalesce(c.body, '')
-			FROM notifications n LEFT JOIN users a ON a.id = n.actor_id
-			LEFT JOIN activity ac ON ac.id = n.activity_id LEFT JOIN comments c ON c.id = n.comment_id
-			WHERE n.user_id = ? AND n.mail_at IS NULL ORDER BY n.id`, userID)
-		if err != nil {
+		all, items, err := waitingItems(ctx, tx, userID, "mail_at", st.EmailKinds)
+		if err != nil || len(all) == 0 {
 			return err
 		}
-		var all []int64
-		var items []MailItem
-		for rows.Next() {
-			var it MailItem
-			var read, visible bool
-			var data *string
-			if err := rows.Scan(&it.ID, &it.Kind, &it.TaskID, &it.ActorID, &it.ActorName, &it.CreatedAt,
-				&read, &visible, &it.ActivityKind, &data, &it.Comment); err != nil {
-				rows.Close()
-				return err
-			}
-			if data != nil && json.Valid([]byte(*data)) {
-				it.ActivityData = json.RawMessage(*data)
-			}
-			all = append(all, it.ID)
-			if !read && visible && st.EmailEnabled && st.EmailKinds.Has(it.Kind) {
-				items = append(items, it)
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if len(all) == 0 {
-			return nil
+		if !st.EmailEnabled {
+			items = nil
 		}
 		var mailID int64
 		if len(items) > 0 {
@@ -162,6 +134,39 @@ func (s *Store) CloseMailWindow(ctx context.Context, userID int64, now time.Time
 		return nil
 	})
 	return queued, err
+}
+
+// waitingItems returns the ids of the user's notifications that nobody has looked at for a mail (pending: the
+// column mail_at) or a push (push_at), and those of them that are worth one: still unread, in a
+// project the user is in, of a kind that is wanted.
+func waitingItems(ctx context.Context, q Queryer, userID int64, pending string, wanted Kinds) (all []int64, items []MailItem, err error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT n.id, n.kind, n.task_id, coalesce(n.actor_id, 0), coalesce(a.name, ''), n.created_at,
+		       n.read_at IS NOT NULL, `+notificationVisible+`, coalesce(ac.kind, ''), ac.data, coalesce(c.body, '')
+		FROM notifications n LEFT JOIN users a ON a.id = n.actor_id
+		LEFT JOIN activity ac ON ac.id = n.activity_id LEFT JOIN comments c ON c.id = n.comment_id
+		WHERE n.user_id = ? AND n.`+pending+` IS NULL ORDER BY n.id`, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it MailItem
+		var read, visible bool
+		var data *string
+		if err := rows.Scan(&it.ID, &it.Kind, &it.TaskID, &it.ActorID, &it.ActorName, &it.CreatedAt,
+			&read, &visible, &it.ActivityKind, &data, &it.Comment); err != nil {
+			return nil, nil, err
+		}
+		if data != nil && json.Valid([]byte(*data)) {
+			it.ActivityData = json.RawMessage(*data)
+		}
+		all = append(all, it.ID)
+		if !read && visible && wanted.Has(it.Kind) {
+			items = append(items, it)
+		}
+	}
+	return all, items, rows.Err()
 }
 
 func (s *Store) queueMail(ctx context.Context, tx *Tx, m *OutboxMail, now time.Time) (int64, error) {
@@ -255,10 +260,11 @@ func (s *Store) PurgeMail(ctx context.Context, before time.Time) (int64, error) 
 	return res.RowsAffected()
 }
 
-// SkipWaitingMail takes everything that waits for mail out of the queue: for data that was not
+// SkipWaitingMail takes everything that waits for mail or a push out of the queue: for data that was not
 // made by people at work (the demo data of `beeproject seed`).
 func (s *Store) SkipWaitingMail(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET mail_at = created_at WHERE mail_at IS NULL`)
+	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET mail_at = coalesce(mail_at, created_at), push_at = coalesce(push_at, created_at)
+		WHERE mail_at IS NULL OR push_at IS NULL`)
 	return err
 }
 

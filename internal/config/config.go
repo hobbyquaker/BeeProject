@@ -38,6 +38,9 @@ type Config struct {
 	// FakeLLM mounts a scripted language model at /dev/fake-llm/ for end-to-end tests of the
 	// assistant (BEE_DEV_FAKE_LLM; only with BEE_DEV_AUTH).
 	FakeLLM bool
+	// DevPushOrigin is the origin of a push service of a test (BEE_DEV_PUSH_ORIGIN; only with
+	// BEE_DEV_AUTH). It may be on this machine, which no real one may.
+	DevPushOrigin string
 
 	// The git remote the wiki is mirrored to, empty for none, and the credentials for it.
 	WikiRemoteURL    string
@@ -92,7 +95,8 @@ func FromEnv(getenv func(string) string) (*Config, error) {
 		WikiRemoteToken:  get("BEE_WIKI_REMOTE_TOKEN", ""),
 		WikiRemoteSSHKey: get("BEE_WIKI_REMOTE_SSH_KEY", ""),
 
-		SourceURL: get("BEE_SOURCE_URL", ""),
+		SourceURL:     get("BEE_SOURCE_URL", ""),
+		DevPushOrigin: get("BEE_DEV_PUSH_ORIGIN", ""),
 
 		SMTPHost:     get("BEE_SMTP_HOST", ""),
 		SMTPFrom:     get("BEE_SMTP_FROM", ""),
@@ -113,6 +117,9 @@ func FromEnv(getenv func(string) string) (*Config, error) {
 		errs = append(errs, errors.New("BEE_DEV_FAKE_LLM must be true or false"))
 	} else if c.FakeLLM && !c.DevAuth {
 		errs = append(errs, errors.New("BEE_DEV_FAKE_LLM is for tests: it needs BEE_DEV_AUTH=true"))
+	}
+	if c.DevPushOrigin != "" && !c.DevAuth {
+		errs = append(errs, errors.New("BEE_DEV_PUSH_ORIGIN is for tests: it needs BEE_DEV_AUTH=true"))
 	}
 	for _, a := range strings.Split(get("BEE_ADMINS", ""), ",") {
 		a = strings.ToLower(strings.TrimSpace(a))

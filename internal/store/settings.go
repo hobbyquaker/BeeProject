@@ -18,8 +18,8 @@ const (
 // EmailDelays are the periods, in minutes, over which notifications can be collected for one mail.
 var EmailDelays = []int{0, 15, 60, 240}
 
-// EmailKinds says which kinds of notification go into e-mails.
-type EmailKinds struct {
+// Kinds says which kinds of notification go into e-mails, or to the phone.
+type Kinds struct {
 	Assigned  bool `json:"assigned"`
 	Mentioned bool `json:"mentioned"`
 	Commented bool `json:"commented"`
@@ -27,8 +27,8 @@ type EmailKinds struct {
 	Changed   bool `json:"changed"`
 }
 
-// Has reports whether notifications of the kind go into e-mails.
-func (k EmailKinds) Has(kind string) bool {
+// Has reports whether notifications of the kind are wanted.
+func (k Kinds) Has(kind string) bool {
 	switch kind {
 	case NotifyAssigned:
 		return k.Assigned
@@ -44,6 +44,24 @@ func (k EmailKinds) Has(kind string) bool {
 	return false
 }
 
+// set changes the kinds that are named.
+func (k *Kinds) set(change map[string]bool) {
+	for kind, on := range change {
+		switch kind {
+		case NotifyAssigned:
+			k.Assigned = on
+		case NotifyMentioned:
+			k.Mentioned = on
+		case NotifyCommented:
+			k.Commented = on
+		case NotifyUnblocked:
+			k.Unblocked = on
+		case NotifyChanged:
+			k.Changed = on
+		}
+	}
+}
+
 // Settings are a user's personal settings as the contract sends them. mail_available is added
 // by the API.
 type Settings struct {
@@ -54,14 +72,16 @@ type Settings struct {
 	Timezone string `json:"timezone"`
 	// Initialized is false while locale or timezone are still the server's defaults: the
 	// interface then sends what the browser says.
-	Initialized       bool       `json:"initialized"`
-	Email             string     `json:"email"`
-	EmailEnabled      bool       `json:"email_enabled"`
-	EmailKinds        EmailKinds `json:"email_kinds"`
-	EmailDelayMinutes int        `json:"email_delay_minutes"`
-	Digest            string     `json:"digest"`
-	DigestTime        string     `json:"digest_time"`
-	DigestWeekday     int        `json:"digest_weekday"`
+	Initialized       bool   `json:"initialized"`
+	Email             string `json:"email"`
+	EmailEnabled      bool   `json:"email_enabled"`
+	EmailKinds        Kinds  `json:"email_kinds"`
+	EmailDelayMinutes int    `json:"email_delay_minutes"`
+	Digest            string `json:"digest"`
+	DigestTime        string `json:"digest_time"`
+	DigestWeekday     int    `json:"digest_weekday"`
+	// PushKinds go to the devices with notifications (push.go).
+	PushKinds Kinds `json:"push_kinds"`
 
 	// DigestSince: no summary is sent for a moment before it. Not part of the JSON.
 	DigestSince *Time `json:"-"`
@@ -85,7 +105,9 @@ const settingsSelect = `
 	SELECT u.id, u.name, u.email, us.locale, us.timezone, coalesce(us.email_enabled, 1),
 	       coalesce(us.email_assigned, 1), coalesce(us.email_mentioned, 1), coalesce(us.email_commented, 1),
 	       coalesce(us.email_unblocked, 1), coalesce(us.email_changed, 1), coalesce(us.email_delay_minutes, 15),
-	       coalesce(us.digest, 'off'), coalesce(us.digest_time, '07:00'), coalesce(us.digest_weekday, 1), us.digest_since
+	       coalesce(us.digest, 'off'), coalesce(us.digest_time, '07:00'), coalesce(us.digest_weekday, 1), us.digest_since,
+	       coalesce(us.push_assigned, 1), coalesce(us.push_mentioned, 1), coalesce(us.push_commented, 1),
+	       coalesce(us.push_unblocked, 1), coalesce(us.push_changed, 1)
 	FROM users u LEFT JOIN user_settings us ON us.user_id = u.id `
 
 func (s *Store) settings(ctx context.Context, q Queryer, tail string, args ...any) ([]Settings, error) {
@@ -98,10 +120,11 @@ func (s *Store) settings(ctx context.Context, q Queryer, tail string, args ...an
 	for rows.Next() {
 		var st Settings
 		var locale, timezone *string
-		k := &st.EmailKinds
+		k, p := &st.EmailKinds, &st.PushKinds
 		if err := rows.Scan(&st.UserID, &st.Name, &st.Email, &locale, &timezone, &st.EmailEnabled,
 			&k.Assigned, &k.Mentioned, &k.Commented, &k.Unblocked, &k.Changed, &st.EmailDelayMinutes,
-			&st.Digest, &st.DigestTime, &st.DigestWeekday, &st.DigestSince); err != nil {
+			&st.Digest, &st.DigestTime, &st.DigestWeekday, &st.DigestSince,
+			&p.Assigned, &p.Mentioned, &p.Commented, &p.Unblocked, &p.Changed); err != nil {
 			return nil, err
 		}
 		st.Initialized = locale != nil && timezone != nil
@@ -139,6 +162,7 @@ type SettingsPatch struct {
 	Digest            *string
 	DigestTime        *string
 	DigestWeekday     *int
+	PushKinds         map[string]bool // by notification kind
 }
 
 // UpdateUserSettings applies a patch and returns the new settings. now is the moment from which
@@ -164,20 +188,8 @@ func (s *Store) UpdateUserSettings(ctx context.Context, userID int64, p Settings
 		if p.EmailEnabled != nil {
 			next.EmailEnabled = *p.EmailEnabled
 		}
-		for kind, on := range p.EmailKinds {
-			switch kind {
-			case NotifyAssigned:
-				next.EmailKinds.Assigned = on
-			case NotifyMentioned:
-				next.EmailKinds.Mentioned = on
-			case NotifyCommented:
-				next.EmailKinds.Commented = on
-			case NotifyUnblocked:
-				next.EmailKinds.Unblocked = on
-			case NotifyChanged:
-				next.EmailKinds.Changed = on
-			}
-		}
+		next.EmailKinds.set(p.EmailKinds)
+		next.PushKinds.set(p.PushKinds)
 		if p.EmailDelayMinutes != nil {
 			next.EmailDelayMinutes = *p.EmailDelayMinutes
 		}
@@ -197,19 +209,23 @@ func (s *Store) UpdateUserSettings(ctx context.Context, userID int64, p Settings
 			t := TimeOf(now)
 			next.DigestSince = &t
 		}
-		k := next.EmailKinds
+		k, push := next.EmailKinds, next.PushKinds
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO user_settings (user_id, locale, timezone, email_enabled, email_assigned, email_mentioned, email_commented,
-				email_unblocked, email_changed, email_delay_minutes, digest, digest_time, digest_weekday, digest_since, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				email_unblocked, email_changed, email_delay_minutes, digest, digest_time, digest_weekday, digest_since, updated_at,
+				push_assigned, push_mentioned, push_commented, push_unblocked, push_changed)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (user_id) DO UPDATE SET locale = excluded.locale, timezone = excluded.timezone,
 				email_enabled = excluded.email_enabled, email_assigned = excluded.email_assigned,
 				email_mentioned = excluded.email_mentioned, email_commented = excluded.email_commented,
 				email_unblocked = excluded.email_unblocked, email_changed = excluded.email_changed,
 				email_delay_minutes = excluded.email_delay_minutes, digest = excluded.digest, digest_time = excluded.digest_time,
-				digest_weekday = excluded.digest_weekday, digest_since = excluded.digest_since, updated_at = excluded.updated_at`,
+				digest_weekday = excluded.digest_weekday, digest_since = excluded.digest_since, updated_at = excluded.updated_at,
+				push_assigned = excluded.push_assigned, push_mentioned = excluded.push_mentioned, push_commented = excluded.push_commented,
+				push_unblocked = excluded.push_unblocked, push_changed = excluded.push_changed`,
 			userID, locale, timezone, next.EmailEnabled, k.Assigned, k.Mentioned, k.Commented, k.Unblocked, k.Changed,
-			next.EmailDelayMinutes, next.Digest, next.DigestTime, next.DigestWeekday, next.DigestSince, TimeOf(now))
+			next.EmailDelayMinutes, next.Digest, next.DigestTime, next.DigestWeekday, next.DigestSince, TimeOf(now),
+			push.Assigned, push.Mentioned, push.Commented, push.Unblocked, push.Changed)
 		if err != nil {
 			return err
 		}

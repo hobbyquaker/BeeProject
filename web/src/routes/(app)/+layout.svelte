@@ -17,6 +17,7 @@
 	import { sameInBoth } from '$lib/features/mobile/layout';
 	import PhoneFrame from '$lib/features/mobile/PhoneFrame.svelte';
 	import PhoneSupport from '$lib/features/mobile/PhoneSupport.svelte';
+	import { push } from '$lib/features/push';
 	import { settings } from '$lib/features/settings';
 	import DuplicateProjectDialog from '$lib/features/projects/DuplicateProjectDialog.svelte';
 	import NewProjectDialog from '$lib/features/projects/NewProjectDialog.svelte';
@@ -73,6 +74,7 @@
 			void instance.load();
 			kept.askToStay();
 			void settings.start();
+			void push.start();
 			void assistant.start(!phone.wanted);
 		});
 	});

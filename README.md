@@ -29,7 +29,7 @@ The interface speaks German and English, in a light and a dark theme, and has it
 | ![Dark theme](docs/screenshots/board-dark.png) **Light and dark,** German and English. | <img src="docs/screenshots/phone-todo.png" alt="On the phone" width="200"> <img src="docs/screenshots/phone-board.png" alt="The board on the phone" width="200"> **On the phone.** The same data in a layout made for one hand, installable to the home screen. |
 
 Also: several projects with the roles owner, member and viewer, subtasks listed on the board's cards, live updates
-in every open browser, a command palette (Ctrl+K), notifications in the app and bundled by e-mail, profile pictures,
+in every open browser, a command palette (Ctrl+K), notifications in the app, on the phone and bundled by e-mail, profile pictures,
 and an assistant in a side panel that answers questions about the projects and proposes changes as cards to apply
 and undo ([docs/assistant.md](docs/assistant.md); off until an admin enters a provider and a key). The full list
 is in [docs/overview.md](docs/overview.md).

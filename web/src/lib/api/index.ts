@@ -84,6 +84,16 @@ export const api = {
 		remove: () => http.delete<void>('/me/calendar')
 	},
 
+	/** Notifications on the person's devices. */
+	push: {
+		get: (o?: Sig) => http.get<T.PushInfo>('/me/push', o),
+		add: (data: T.PushDeviceCreate) => http.post<T.PushDevice>('/me/push/devices', data),
+		/** The app was opened on a device. `not_found`: it gets no notifications (any more). */
+		seen: (endpoint: string) => http.post<T.PushDevice>('/me/push/devices/seen', { endpoint }),
+		remove: (id: T.Id) => http.delete<void>(`/me/push/devices/${id}`),
+		test: (id: T.Id) => http.post<void>(`/me/push/devices/${id}/test`)
+	},
+
 	projects: {
 		/** Active projects by default; `archived: true` lists only the archived ones. */
 		list: (opts: { archived?: boolean } = {}) =>

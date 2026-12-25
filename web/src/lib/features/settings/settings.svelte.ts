@@ -30,7 +30,12 @@ function adopt(): void {
 }
 
 function merge(base: UserSettings, data: UserSettingsUpdate): UserSettings {
-	return { ...base, ...data, email_kinds: { ...base.email_kinds, ...data.email_kinds } };
+	return {
+		...base,
+		...data,
+		email_kinds: { ...base.email_kinds, ...data.email_kinds },
+		push_kinds: { ...base.push_kinds, ...data.push_kinds }
+	};
 }
 
 export const settings = {

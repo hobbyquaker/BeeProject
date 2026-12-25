@@ -412,7 +412,8 @@ type TaskView struct {
 	Note   string // the summary: why it is listed ("due tomorrow")
 	Hot    bool   // the summary: the note is a warning (overdue)
 	Lines  []Line
-	More   string // "and 3 more changes", "" if nothing was cut
+	Cut    int    // how many lines were left out
+	More   string // the same in words: "and 3 more changes", "" if nothing was cut
 }
 
 // Name is the task's title as it stands alone: "Parent: Title" (item 47).
@@ -520,7 +521,7 @@ func buildBundle(l *lang, k links, readerName string, items []store.MailItem, ta
 			tv.Lines = append(tv.Lines, line)
 		}
 		if dropped > 0 {
-			tv.More = l.n("bundle.more.lines", dropped)
+			tv.Cut, tv.More = dropped, l.n("bundle.more.lines", dropped)
 		}
 		v.Count += len(tv.Lines) + dropped
 		i, ok := projects[t.ProjectID]

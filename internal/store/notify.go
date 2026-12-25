@@ -92,6 +92,9 @@ func (s *Store) insertNotification(ctx context.Context, tx *Tx, userID int64, ki
 }
 
 func (s *Store) publishNotification(id int64) {
+	if s.onNotification != nil {
+		s.onNotification()
+	}
 	ctx := context.Background()
 	list, err := s.Notifications(ctx, s.db, `WHERE n.id = ?`, id)
 	if err != nil || len(list) == 0 {

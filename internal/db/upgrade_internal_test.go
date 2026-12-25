@@ -21,7 +21,7 @@ import (
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0010 (build v1.2.0-dev.12).
 // Waiting for the next deploy: 0011 (a new table; nothing to convert), 0012 (new columns; asserted below),
-// 0013 (another new table).
+// 0013 (another new table), 0014 (new tables and columns; asserted below).
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -220,6 +220,20 @@ func TestUpgradeFromDeployed(t *testing.T) {
 	}
 	if _, err := upgraded.Exec(`UPDATE tasks SET repeat_every = 'month', repeat_day = 31, repeat_of = 2 WHERE id = 1`); err != nil {
 		t.Errorf("an old task cannot repeat: %v", err)
+	}
+	// 0014: nobody has a device, every kind is wanted, and nothing that happened before is pushed, also not what still waits for its mail.
+	if n := after["push_subscriptions"] + after["push_outbox"]; n != 0 {
+		t.Errorf("%d push rows after the upgrade", n)
+	}
+	if rows := queryRows(t, upgraded, `SELECT id FROM notifications WHERE push_at IS NOT created_at`); len(rows) != 0 {
+		t.Errorf("old notifications that would be pushed: %v", rows)
+	}
+	if rows := queryRows(t, upgraded, `SELECT user_id FROM user_settings WHERE push_assigned + push_mentioned + push_commented + push_unblocked + push_changed <> 5`); len(rows) != 0 {
+		t.Errorf("settings without every kind of push: %v", rows)
+	}
+	if _, err := upgraded.Exec(`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, name, session_hash, created_at, seen_at)
+		VALUES (2, 'https://push.example.org/1', x'04', x'00', 'iPhone', 'h', '2026-12-25T20:00:00.000Z', '2026-12-25T20:00:00.000Z')`); err != nil {
+		t.Errorf("a device of an old user: %v", err)
 	}
 	for query, were := range kept {
 		if len(were) == 0 {

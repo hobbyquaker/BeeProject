@@ -59,6 +59,7 @@ func (a *API) patchSettings(w http.ResponseWriter, r *http.Request) error {
 		Digest            httpx.Optional[string]          `json:"digest"`
 		DigestTime        httpx.Optional[string]          `json:"digest_time"`
 		DigestWeekday     httpx.Optional[int]             `json:"digest_weekday"`
+		PushKinds         httpx.Optional[map[string]bool] `json:"push_kinds"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
@@ -75,13 +76,18 @@ func (a *API) patchSettings(w http.ResponseWriter, r *http.Request) error {
 	if in.EmailEnabled.Set && notNull("email_enabled", in.EmailEnabled.Null) {
 		p.EmailEnabled = &in.EmailEnabled.Value
 	}
-	if in.EmailKinds.Set && notNull("email_kinds", in.EmailKinds.Null) {
-		for kind := range in.EmailKinds.Value {
-			v.Check(slices.Contains([]string{store.NotifyAssigned, store.NotifyMentioned, store.NotifyCommented, store.NotifyUnblocked, store.NotifyChanged}, kind),
-				"email_kinds", "knows assigned, mentioned, commented, unblocked and changed")
+	kinds := func(field string, in httpx.Optional[map[string]bool]) map[string]bool {
+		if !in.Set || !notNull(field, in.Null) {
+			return nil
 		}
-		p.EmailKinds = in.EmailKinds.Value
+		for kind := range in.Value {
+			v.Check(slices.Contains([]string{store.NotifyAssigned, store.NotifyMentioned, store.NotifyCommented, store.NotifyUnblocked, store.NotifyChanged}, kind),
+				field, "knows assigned, mentioned, commented, unblocked and changed")
+		}
+		return in.Value
 	}
+	p.EmailKinds = kinds("email_kinds", in.EmailKinds)
+	p.PushKinds = kinds("push_kinds", in.PushKinds)
 	if in.EmailDelayMinutes.Set && notNull("email_delay_minutes", in.EmailDelayMinutes.Null) &&
 		v.Check(slices.Contains(store.EmailDelays, in.EmailDelayMinutes.Value), "email_delay_minutes", "must be 0, 15, 60 or 240") {
 		p.EmailDelayMinutes = &in.EmailDelayMinutes.Value
@@ -108,22 +114,22 @@ func (a *API) patchSettings(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// testMailPause is how long a user waits between two test mails.
-const testMailPause = 10 * time.Second
+// testPause is how long a user waits between two test mails, or two test messages to a phone.
+const testPause = 10 * time.Second
 
-// testMailLimit remembers when each user last asked for a test mail.
-type testMailLimit struct {
+// testLimit remembers when each user last asked for a test.
+type testLimit struct {
 	mu   sync.Mutex
 	last map[int64]time.Time
 }
 
-func (l *testMailLimit) allow(userID int64) bool {
+func (l *testLimit) allow(userID int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.last == nil {
 		l.last = map[int64]time.Time{}
 	}
-	if time.Since(l.last[userID]) < testMailPause {
+	if time.Since(l.last[userID]) < testPause {
 		return false
 	}
 	l.last[userID] = time.Now()

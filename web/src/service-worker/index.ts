@@ -8,6 +8,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { pickWindow, shownFor } from './push';
 import { outdated, strategyFor } from './strategy';
 
 const PREFIX = 'bee-app-';
@@ -82,4 +83,44 @@ self.addEventListener('fetch', (event) => {
 			event.respondWith(page(request));
 			break;
 	}
+});
+
+self.addEventListener('push', (event) => {
+	const { title, options } = shownFor(event.data?.text());
+	event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const path = (event.notification.data as { path?: string } | null)?.path ?? '/';
+	event.waitUntil(
+		(async () => {
+			const open = pickWindow(await self.clients.matchAll({ type: 'window' }));
+			if (!open) return void (await self.clients.openWindow(path));
+			// The app goes there itself (features/push/open.ts), without loading everything anew.
+			await open.focus().catch(() => {});
+			open.postMessage({ type: 'bee.open', path });
+		})()
+	);
+});
+
+/** The browser gave this device a new address (Firefox does): the server has to know. */
+self.addEventListener('pushsubscriptionchange', (e) => {
+	const event = e as ExtendableEvent & {
+		oldSubscription?: PushSubscription | null;
+		newSubscription?: PushSubscription | null;
+	};
+	const old = event.oldSubscription;
+	if (!old) return; // the next start of the app finds out
+	event.waitUntil(
+		(async () => {
+			const now =
+				event.newSubscription ?? (await self.registration.pushManager.subscribe(old.options));
+			await fetch('/api/v1/me/push/devices', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...now.toJSON(), replaces: old.endpoint })
+			});
+		})()
+	);
 });

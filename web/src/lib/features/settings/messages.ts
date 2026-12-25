@@ -27,9 +27,9 @@ export const t = defineMessages({
 
 		'notify.title': 'Notifications',
 		'notify.hint':
-			'In BeeProject you always see everything under the bell. Here you choose what also comes by e-mail.',
+			'In BeeProject you always see everything under the bell. Here you choose what also comes to your devices or by e-mail.',
 		'notify.default':
-			'If you change nothing, that is fine: news arrives bundled, and only what you have not read here yet.',
+			'If you change nothing, that is fine: news arrives bundled by e-mail, and only what you have not read here yet.',
 		'mail.unavailable':
 			'This server cannot send e-mail yet. As soon as that is set up, what is chosen here applies.',
 		'mail.noAddress':
@@ -126,9 +126,9 @@ export const t = defineMessages({
 
 		'notify.title': 'Benachrichtigungen',
 		'notify.hint':
-			'In BeeProject siehst du unter der Glocke immer alles. Hier wählst du, was zusätzlich per E-Mail kommt.',
+			'In BeeProject siehst du unter der Glocke immer alles. Hier wählst du, was zusätzlich auf deine Geräte oder per E-Mail kommt.',
 		'notify.default':
-			'Du musst nichts ändern: Neues kommt gebündelt, und nur, was du hier noch nicht gelesen hast.',
+			'Du musst nichts ändern: Neues kommt gebündelt per E-Mail, und nur, was du hier noch nicht gelesen hast.',
 		'mail.unavailable':
 			'Dieser Server kann noch keine E-Mails verschicken. Sobald das eingerichtet ist, gilt, was hier gewählt ist.',
 		'mail.noAddress':

@@ -46,6 +46,8 @@ type Store struct {
 	// tests move this clock together with the queue's (SetNotificationClock).
 	notifyNow func() Time
 
+	onNotification func() // see OnNotification
+
 	// Language and time zone of users who have not chosen any (settings.go).
 	defaultLocale, defaultTimezone string
 }
@@ -69,6 +71,10 @@ func (s *Store) SetSessionClock(now func() time.Time) {
 func (s *Store) SetNotificationClock(now func() time.Time) {
 	s.notifyNow = func() Time { return TimeOf(now()) }
 }
+
+// OnNotification sets what is called after a notification was created and committed. It must not
+// block. Call it before the store is used.
+func (s *Store) OnNotification(fn func()) { s.onNotification = fn }
 
 // DB returns the database, to be passed as the Queryer of helpers outside a transaction.
 func (s *Store) DB() *sql.DB { return s.db }

@@ -46,6 +46,7 @@ docs/                  this contract
 | `BEE_MAX_UPLOAD_MB` | `25` | per file |
 | `BEE_ADMINS` | – | e-mail addresses of the instance's admins, separated by commas, compared without regard to case with the address of the signed-in account. Admins set up the assistant (see *Assistant*) and see the administration page (see *Administration*); nothing else depends on the role. Without it there is no admin, nobody can configure the assistant and it stays off |
 | `BEE_DEV_FAKE_LLM` | `false` | tests only, needs `BEE_DEV_AUTH`: mounts a scripted language model at `/dev/fake-llm/` (see *Assistant*, the fake provider) |
+| `BEE_DEV_PUSH_ORIGIN` | – | tests only, needs `BEE_DEV_AUTH`: the origin of one more push service, which may be on this machine (see *Notifications on the phone*) |
 | `BEE_SOURCE_URL` | – | where the source of the running version is (http or https); shown as "Source" in the account menu, no link without it |
 | `BEE_SMTP_HOST`, `BEE_SMTP_PORT`, `BEE_SMTP_FROM`, `BEE_SMTP_USERNAME`, `BEE_SMTP_PASSWORD`, `BEE_SMTP_TLS` | – | the mail server for notifications and summaries; without a host no mail is sent (see *Watching, e-mail and the summary*) |
 | `BEE_DEFAULT_LOCALE`, `BEE_DEFAULT_TIMEZONE` | `en`, `UTC` | language (`de`, `en`) and time zone (IANA name) of e-mails to users who have not chosen theirs |
@@ -57,8 +58,8 @@ docs/                  this contract
 - `GET /auth/login?return_to=/path` → redirect to the IdP (authorization code flow with PKCE, state and nonce).
 - `GET /auth/callback` → verifies the ID token, upserts the user by (issuer, sub), creates a session, redirects to `return_to` (same-origin paths only).
   A failed sign-in (also from `/auth/login`) redirects to `/login?error=<code>` with one of `oidc_disabled`, `oidc_unavailable`, `oidc_state`, `oidc_denied`, `oidc_signing_key` (the provider signed the ID token with the client secret, HS256, instead of a key: refused; a signing key has to be selected at the provider), `oidc_failed`, `internal`.
-- `POST /auth/logout` → deletes the session. 204.
-- `POST /auth/logout-all` → deletes every session of the caller, the current one included ("sign out everywhere"). 204; 401
+- `POST /auth/logout` → deletes the session and ends the notifications on the device it was used on. 204.
+- `POST /auth/logout-all` → deletes every session of the caller, the current one included, and all their devices for notifications ("sign out everywhere"). 204; 401
   without a valid session. Other browsers notice at their next request, or when their event stream ends (within a heartbeat).
 - `POST /auth/dev-login` `{email, name}` → only when `BEE_DEV_AUTH=true`. 204 plus cookie.
   With an empty or missing `name` a known user keeps theirs, and a new one gets the part of the address before the `@`.
@@ -284,15 +285,17 @@ docs/                  this contract
 - `POST /projects/{id}/duplicate` `{key, name, tasks?, decisions?, shopping?, members?, target_date?}` → `Project` (201): a new
   project made from this one, archived or not, by anybody who can see it; the caller owns it. The four switches default to `true`.
   Always copied: description, colour, currency, the rule for assignees, columns, labels. `tasks`: the tasks with subtasks,
-  descriptions, priorities, labels, assignees (as far as they are in the new project) and the dependencies among them, numbered
-  from 1 in the old order. `decisions`: with their options, and what depends on them. `shopping`: the shopping items.
+  descriptions, priorities, labels, assignees (as far as they are in the new project), `repeat` and the dependencies among them,
+  numbered from 1 in the old order. Of a repeating task only the current one is copied: a `done` task that another one of the
+  project follows (`repeat_next`) is left out, with its subtasks, decisions, shopping items and the dependencies on any of these. `decisions`: with their options, and what depends on them. `shopping`: the shopping items.
   (Both hang on tasks: without `tasks` there are none.) `members`: the members in their roles.
   Everything is open again: all tasks in the first column, decisions undecided, nothing bought, checklists unticked. Not copied:
   comments, history, bookings with quotes and payments, watches, dependencies on other projects, dates, and files, except for the
   pictures that a copied text shows, which the new project gets as its own. References to the project's tasks in those texts
-  (`BEE-12`) become those of the new one.
+  (`BEE-12`) become those of the new one; one that is left out is still named as before.
   With `target_date` the planned start and due dates come along, moved by the days between the old target date and this one (422 on
-  `target_date` if the project has none). Nobody is notified; the members get `project.updated`. A key in use → 409.
+  `target_date` if the project has none). A repeating task goes on from its moved date; if that is the last day of a month too short
+  for the day that was meant (the 31st, on 28 February), the next one is on that day again. Nobody is notified; the members get `project.updated`. A key in use → 409.
 - `GET /projects/{id}` → `Project` plus `statuses: [Status]`, `labels: [Label]`
 - `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?, multiple_assignees?, color?}` → `Project` (owner).
   `multiple_assignees: false` limits the project to one person per task from now on; tasks that have several keep them
@@ -793,7 +796,7 @@ the task, unless the watcher did it, or already gets a more specific notificatio
   notifications.
 
 **Settings** (per user, stored on the server).
-- `GET /me/settings`, `PATCH /me/settings` (any subset of the writable keys; `email_kinds` may name a subset of the kinds) →
+- `GET /me/settings`, `PATCH /me/settings` (any subset of the writable keys; `email_kinds` and `push_kinds` may name a subset of the kinds) →
 
 ```jsonc
 {"locale": "de" | "en",                    // language of e-mails; the UI sets it when the user switches language
@@ -807,6 +810,7 @@ the task, unless the watcher did it, or already gets a more specific notificatio
  "digest": "off" | "daily" | "weekly",
  "digest_time": "07:00",                   // HH:MM, local time in `timezone`
  "digest_weekday": 1,                      // 1 = Monday … 7 = Sunday; weekly only
+ "push_kinds": {"assigned": true, "mentioned": true, "commented": true, "unblocked": true, "changed": true},   // see Notifications on the phone
  "mail_available": true}                   // read-only: false when the server has no SMTP configured
 ```
 
@@ -898,6 +902,36 @@ One secret link per person. A calendar program subscribes to it and shows what i
 - A link that never existed, one that was replaced and one that was ended give the same 404. More than about 30 requests a
   minute for one link: 429 with `Retry-After`, the same for a link that does not exist.
 - `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`. The request log shows `/calendar/…` without the token.
+
+### Notifications on the phone
+Web Push (RFC 8030, 8291, 8292): the same notifications also go to the browsers and installed apps in which the person has
+switched them on. Mail is not affected; both are chosen on their own.
+- `GET /me/push` → `{"public_key": "…", "devices": [{"id": 1, "name": "iPhone", "created_at": "…", "seen_at": "…"}]}`: the key
+  to subscribe with (base64url) and the caller's devices, the one opened last first. Neither this nor any other answer has a
+  device's address or keys.
+- `POST /me/push/devices` `{"endpoint", "keys": {"p256dh", "auth"}, "name"}` (a `PushSubscription` as its `toJSON()` gives it) → the
+  device. An endpoint that is known already becomes the caller's; at most 20 per person, the one not opened for longest goes.
+  `validation` for an endpoint that is not https at one of the known push services (`*.push.apple.com`,
+  `fcm.googleapis.com`, `jmt17.google.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`), and for keys that are none.
+  With `"replaces": "<old endpoint>"` one of the caller's devices gets a new address (`pushsubscriptionchange`); 404 if it is none of theirs.
+- `POST /me/push/devices/seen` `{"endpoint"}` → the device; the app calls it whenever it is opened with a subscription. 404 when the
+  caller has no notifications there: removed elsewhere, or it was another person's, whose notifications end with this call. The
+  app then drops the subscription.
+- `DELETE /me/push/devices/{id}` → 204.
+- `POST /me/push/devices/{id}/test` → 204 once the push service has taken a test message. `429` (code `conflict`) within 10 s of the
+  last one, `409 conflict` when the device does not exist any more (it is removed), `502` `push_failed` when the push service
+  cannot be reached or refuses.
+- **What is sent:** every notification of a kind in `push_kinds` (in `/me/settings`) that is still unread 3 seconds after it was
+  created; none for what one does oneself, as there is no notification. News of the same moment about one task is one message: its
+  title is the task's ("Parent: Subtask"), its text what the subject of a mail would say ("Jonas hat kommentiert", with "(und 2
+  weitere Änderungen)"), never the text of a comment or description. News about more than 3 tasks at once is one message that
+  says how many. It is worded in the person's `locale` and opens `/t/{ref}`, or `/m/all/notifications`.
+- The payload is a declarative push message: `{"web_push": 8030, "notification": {"title", "body", "lang", "navigate", "tag",
+  "silent"}}`. Safari shows it by itself from iOS 18.4 on, elsewhere the service worker does.
+- **When it ends:** signing out ends it on that device and "sign out everywhere" on all; so does a push service that answers 404
+  or 410, and 60 days in which the app was not opened there. A session that expires does not end it.
+- A push service that does not answer is asked again after 1, 5 and 30 minutes and 2 hours (later if it says so); after a day
+  the message is dropped. It keeps a message for a day for a phone that is off.
 
 ### Administration
 - `GET /instance` → what the installation is, for admins (everybody else 403 `forbidden`). Read only: all of it is set in the
@@ -1294,7 +1328,7 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/p/{key}/contractors` | commissions: next actions, appointments, costs |
 | `/p/{key}/settings` | what applies to everybody in the project: `#general` (name, description, date, currency, colour, several people per task, archive, delete), `#columns`, `#labels`, `#members`; `?section=` of older links works too |
 | `?task=BEE-42` on any project route | task detail side panel (deep-linkable) |
-| `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (e-mail, summary, watched projects), `#calendar` (the calendar link), `#assistant` |
+| `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (devices, e-mail, summary, watched projects), `#calendar` (the calendar link), `#assistant` |
 | `/admin` | what applies to the whole instance, for admins: `#assistant`, `#mail`, `#instance` (`/settings#assistant-admin` leads there) |
 | `/wiki`, `/wiki/{path}` | the wiki: overview, page; on a page `?edit` and `?history` (`&rev=`) |
 | `/wiki?new` (`&parent=`, `&title=`) | the form for a new wiki page |

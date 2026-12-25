@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -15,7 +16,8 @@ import (
 
 // Duplicating a project (roadmap item 101, D-51; docs/api.md, Projects): last year's birthday becomes the
 // plan for this one. The copy is a plan nobody has started: every task in the first column, every
-// decision open, nothing bought, no dates unless they are moved.
+// decision open, nothing bought, no dates unless they are moved. A task that repeats goes on repeating;
+// of the times it came round only the current one is part of the plan (item 105).
 
 // DuplicateProject says what a copy is called and what comes along. Columns, labels, description,
 // colour, currency and the rule for assignees always do.
@@ -45,7 +47,7 @@ type duplication struct {
 	fromKey           string
 	days              int // how far the dates move
 	now               Time
-	labels, tasks     map[int64]int64
+	labels, tasks     map[int64]int64  // tasks that are left out are not in here
 	numbers           map[string]int64 // task numbers, as they are written
 	decisions, option map[int64]int64
 	pictures          map[int64]int64 // 0: stays as it is
@@ -155,7 +157,14 @@ func (d *duplication) members(ctx context.Context) error {
 	return err
 }
 
-// allTasks copies the tasks with assignees, labels and the dependencies among them.
+// followedSQL are the tasks of a project (?1) that were done and came round again since: the one that
+// follows is the plan. One that was opened again is something to do, and stays. (A follower that was made
+// a subtask of the very task would go with it.)
+const followedSQL = `(SELECT f.id FROM tasks f JOIN statuses fs ON fs.id = f.status_id AND fs.category = 'done'
+	JOIN tasks n ON n.repeat_of = f.id AND n.project_id = f.project_id AND n.parent_id IS NOT f.id
+	WHERE f.project_id = ?1)`
+
+// allTasks copies the tasks with assignees, labels, repetition and the dependencies among them.
 func (d *duplication) allTasks(ctx context.Context) error {
 	first, err := d.s.projectStatus(ctx, d.tx, d.to, 0)
 	if err != nil {
@@ -166,12 +175,15 @@ func (d *duplication) allTasks(ctx context.Context) error {
 		parent     *int64
 		title      string
 		start, due *string
+		repeat     *string
+		repeatDay  *int
 	}
 	// In the one column the tasks stand in the order they were done: what had come furthest is first, and
 	// tasks that stood in one column keep their order. Subtasks follow all others and keep theirs.
 	rows, err := d.tx.QueryContext(ctx, `
-		SELECT t.id, row_number() OVER (ORDER BY t.number), t.number, t.parent_id, t.title, t.planned_start_date, t.due_date
-		FROM tasks t JOIN statuses s ON s.id = t.status_id WHERE t.project_id = ?
+		SELECT t.id, row_number() OVER (ORDER BY t.number), t.number, t.parent_id, t.title, t.planned_start_date, t.due_date, t.repeat_every, t.repeat_day
+		FROM tasks t JOIN statuses s ON s.id = t.status_id
+		WHERE t.project_id = ?1 AND t.id NOT IN `+followedSQL+` AND coalesce(t.parent_id, 0) NOT IN `+followedSQL+`
 		ORDER BY t.parent_id IS NOT NULL, CASE WHEN t.parent_id IS NULL THEN -s.position END, t.position, t.id`, d.from)
 	if err != nil {
 		return err
@@ -181,7 +193,7 @@ func (d *duplication) allTasks(ctx context.Context) error {
 	for rows.Next() {
 		var t task
 		var old int64
-		if err := rows.Scan(&t.id, &t.number, &old, &t.parent, &t.title, &t.start, &t.due); err != nil {
+		if err := rows.Scan(&t.id, &t.number, &old, &t.parent, &t.title, &t.start, &t.due, &t.repeat, &t.repeatDay); err != nil {
 			return err
 		}
 		d.numbers[strconv.FormatInt(old, 10)] = t.number
@@ -208,11 +220,15 @@ func (d *duplication) allTasks(ctx context.Context) error {
 			id := d.tasks[*t.parent]
 			parent = &id
 		}
+		var repeatDay *int
+		if t.repeat != nil && repeatIntervals[*t.repeat].months > 0 {
+			repeatDay = d.movedDay(cmp.Or(t.due, t.start), t.repeatDay)
+		}
 		id, err := d.insert(ctx, `
 			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority, planned_start_date, due_date,
-			                   started_at, completed_at, position, created_by, created_at, updated_at)
-			SELECT ?, ?, ?, title, description, ?, priority, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE id = ?`,
-			d.to, t.number, parent, first.ID, d.moved(t.start), d.moved(t.due),
+			                   repeat_every, repeat_day, started_at, completed_at, position, created_by, created_at, updated_at)
+			SELECT ?, ?, ?, title, description, ?, priority, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE id = ?`,
+			d.to, t.number, parent, first.ID, d.moved(t.start), d.moved(t.due), t.repeat, repeatDay,
 			started, completed, float64(i+1)*PositionGap, d.actor, d.now, d.now, t.id)
 		if err != nil {
 			return err
@@ -269,7 +285,7 @@ func (d *duplication) pairs(ctx context.Context, table, other string, others map
 		if err := rows.Scan(&p[0], &p[1]); err != nil {
 			return err
 		}
-		if others[p[1]] != 0 {
+		if d.tasks[p[0]] != 0 && others[p[1]] != 0 {
 			list = append(list, [2]int64{d.tasks[p[0]], others[p[1]]})
 		}
 	}
@@ -293,6 +309,9 @@ func (d *duplication) allDecisions(ctx context.Context) error {
 		return err
 	}
 	for _, old := range list {
+		if d.tasks[old.TaskID] == 0 {
+			continue
+		}
 		id, err := d.insert(ctx, `
 			INSERT INTO decisions (task_id, question, context, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
 			d.tasks[old.TaskID], old.Question, old.Context, d.actor, d.now, d.now)
@@ -337,6 +356,30 @@ func (d *duplication) moved(date *string) *string {
 	}
 	out := day.AddDate(0, 0, d.days).Format(DateFormat)
 	return &out
+}
+
+// movedDay is the repeat_day of the copy: the day of the month its date, moved from this one, stands
+// for, where that is not the day it falls on. What was meant for the 31st (day, or the date itself) and is
+// moved to the last day of a shorter month is meant for the 31st again after that. Moved to any other day,
+// that day is the one that counts from now on. Only 28 February a year later stays what it was, also in a leap year.
+func (d *duplication) movedDay(date *string, day *int) *int {
+	moved := d.moved(date)
+	if moved == nil {
+		return nil
+	}
+	old, _ := time.Parse(DateFormat, *date) // both were read in moved
+	to, _ := time.Parse(DateFormat, *moved)
+	if day != nil && old.Month() == to.Month() && old.Day() == to.Day() {
+		return day
+	}
+	meant := old.Day()
+	if day != nil {
+		meant = *day
+	}
+	if meant > to.Day() && to.AddDate(0, 0, 1).Day() == 1 {
+		return &meant
+	}
+	return nil
 }
 
 // texts brings the markdown of the copy in line: checklists are open again, tasks that are named are

@@ -19,6 +19,7 @@ import (
 	"github.com/hobbyquaker/BeeProject/internal/httpx"
 	"github.com/hobbyquaker/BeeProject/internal/licenses"
 	"github.com/hobbyquaker/BeeProject/internal/mail"
+	"github.com/hobbyquaker/BeeProject/internal/push"
 	"github.com/hobbyquaker/BeeProject/internal/store"
 	"github.com/hobbyquaker/BeeProject/internal/wiki"
 )
@@ -36,6 +37,7 @@ type API struct {
 	web   fs.FS // the built frontend, nil when none is embedded
 	wiki  *wiki.Service
 	mail  *mail.Service
+	push  *push.Service
 	// assistantSettings are the assistant's instance settings (item 71): providers, switches,
 	// the day's usage.
 	assistantSettings *assistant.Settings
@@ -45,7 +47,8 @@ type API struct {
 	instance assistant.Instance
 	inner    http.Handler
 
-	testMails     testMailLimit
+	testMails     testLimit
+	testPushes    testLimit
 	calendarLimit calendarLimit
 	jobs          []job
 }
@@ -61,7 +64,8 @@ func New(cfg *config.Config, st *store.Store, hub *events.Hub, authSvc *auth.Ser
 	if len(cfg.Admins) == 0 {
 		log.Info("no admins are named (BEE_ADMINS): nobody can set up the assistant, it stays off")
 	}
-	return &API{cfg: cfg, store: st, hub: hub, auth: authSvc, log: log, web: web, mail: mail.New(cfg, st, log), assistantSettings: settings,
+	mails := mail.New(cfg, st, log)
+	return &API{cfg: cfg, store: st, hub: hub, auth: authSvc, log: log, web: web, mail: mails, push: push.New(cfg, st, mails, log), assistantSettings: settings,
 		wiki: wiki.New(cfg.WikiDir(), cfg.BaseURL, st, log, wiki.Remote{
 			URL: cfg.WikiRemoteURL, Token: cfg.WikiRemoteToken, SSHKey: cfg.WikiRemoteSSHKey, KnownHosts: cfg.WikiKnownHosts(),
 		})}
@@ -133,6 +137,7 @@ func (a *API) Handler() http.Handler {
 	a.registerWatchRoutes(api)
 	a.registerSettingsRoutes(api)
 	a.registerCalendarRoutes(api)
+	a.registerPushRoutes(api)
 	a.registerInstanceRoutes(api)
 	a.registerWikiRoutes(api)
 	a.registerAssistantConfigRoutes(api)
@@ -183,11 +188,12 @@ func (a *API) addJob(name string, every time.Duration, fn func(ctx context.Conte
 	a.jobs = append(a.jobs, job{name, every, fn})
 }
 
-// Start opens the wiki and runs the mail queue and the background jobs until ctx is cancelled. Call
+// Start opens the wiki and runs the queues of mail and push and the background jobs until ctx is cancelled. Call
 // it after Handler.
 func (a *API) Start(ctx context.Context) {
 	a.wiki.Start(ctx)
 	go a.mail.Run(ctx)
+	go a.push.Run(ctx)
 	a.startAssistant(ctx)
 	a.addJob("expired sessions", time.Hour, func(ctx context.Context) error {
 		_, err := a.store.DeleteExpiredSessions(ctx)

@@ -586,6 +586,8 @@ export interface UserSettings {
 	digest_time: string;
 	/** 1 = Monday … 7 = Sunday; for `weekly`. */
 	digest_weekday: number;
+	/** Which kinds go to the devices with notifications. */
+	push_kinds: Record<NotificationKind, boolean>;
 	/** False when the server cannot send e-mail. */
 	mail_available: boolean;
 }
@@ -613,6 +615,28 @@ export interface CalendarAnswer {
 	url?: string;
 }
 
+/** A browser or installed app in which the person has switched notifications on. */
+export interface PushDevice {
+	id: Id;
+	name: string;
+	created_at: Timestamp;
+	/** When the app was last opened there. */
+	seen_at: Timestamp;
+}
+
+export interface PushInfo {
+	/** The key browsers subscribe with, base64url. */
+	public_key: string;
+	devices: PushDevice[];
+}
+
+/** A `PushSubscription` as its `toJSON()` gives it, with a name for the list. */
+export interface PushDeviceCreate {
+	endpoint: string;
+	keys: { p256dh: string; auth: string };
+	name: string;
+}
+
 /** The summary as it would be sent now. */
 export interface SummaryPreview {
 	/** Nothing to report: no mail would be sent. */
@@ -623,8 +647,11 @@ export interface SummaryPreview {
 }
 
 export type UserSettingsUpdate = Partial<
-	Omit<UserSettings, 'email' | 'mail_available' | 'email_kinds' | 'initialized'>
-> & { email_kinds?: Partial<Record<NotificationKind, boolean>> };
+	Omit<UserSettings, 'email' | 'mail_available' | 'email_kinds' | 'push_kinds' | 'initialized'>
+> & {
+	email_kinds?: Partial<Record<NotificationKind, boolean>>;
+	push_kinds?: Partial<Record<NotificationKind, boolean>>;
+};
 
 export interface NotificationList {
 	items: Notification[];

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Which news comes by e-mail, how it is bundled, and the summary. */
+	/** Which news comes to one's devices and by e-mail, how it is bundled, and the summary. */
 	import {
 		CalendarClock,
 		CircleCheck,
@@ -19,6 +19,7 @@
 	} from '$lib/api';
 	import { Button, Card, SegmentedControl, Select, Switch } from '$lib/components/ui';
 	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
+	import { PushCard } from '$lib/features/push';
 	import { t } from './messages';
 	import { clock, digestSentence, digestTimes, weekdayName } from './schedule';
 	import DigestPreview from './DigestPreview.svelte';
@@ -64,6 +65,7 @@
 	title={t('notify.title')}
 	description="{t('notify.hint')} {possible ? t('notify.default') : ''}"
 >
+	<PushCard {mine} />
 	{#if !possible}
 		<p
 			class="flex items-start gap-2.5 rounded-lg bg-info-soft px-3.5 py-2.5 text-sm text-info-text"

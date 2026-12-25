@@ -204,8 +204,12 @@ browsers that are still signed in for at most 30 days. To end their sessions at 
 
 ```sh
 sqlite3 /var/lib/beeproject/beeproject.db \
-  "PRAGMA busy_timeout=5000; DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = 'somebody@example.org')"
+  "PRAGMA busy_timeout=5000; DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = 'somebody@example.org');
+   DELETE FROM push_subscriptions WHERE user_id IN (SELECT id FROM users WHERE email = 'somebody@example.org')"
 ```
+
+The second line ends the notifications on their phone: those go on for up to 60 days after the app was last opened there
+while signed in, also when the session is over. Taking somebody out of the projects ends them at once, too.
 
 "Sign out everywhere" in the account menu does the same for oneself, for example after losing a phone. Updating
 BeeProject ends no session.
@@ -242,6 +246,32 @@ e-mail" in a user's settings does the same test from the interface.
 Without `BEE_SMTP_HOST` nothing is sent and nothing is collected for later. The queue is in the database: a restart
 loses nothing and repeats nothing. Its log lines begin with `mail:`; a message the server does not take is tried
 again for a day and then given up. `BEE_MAIL_TICK` and `BEE_MAIL_DELAY_UNIT` exist for tests only.
+
+## Notifications on the phone
+
+There is nothing to set up: everybody switches them on per device under *Your settings → Notifications*. It takes:
+
+- **An `https` address** with a certificate the device trusts, in `BEE_BASE_URL` and in the browser. Over plain `http` browsers
+  allow no notifications (except on `localhost`), and the settings say so.
+- **On an iPhone or iPad the installed app**, from iOS 16.4 on: *Share → Add to Home Screen*, open it from there, then switch
+  the notifications on. In a Safari tab Apple does not allow them. Android and desktop browsers do it in a tab as well.
+- **Outgoing connections from the server** on port 443 to the push service of the browser: `*.push.apple.com` (Safari, and all
+  browsers on iPhone and iPad), `fcm.googleapis.com` and `jmt17.google.com` (Chrome and its relatives),
+  `updates.push.services.mozilla.com` (Firefox), `*.notify.windows.com` (Edge). Nothing has to reach the server from the
+  internet: an instance that only the home network can open sends notifications to phones anywhere, but tapping one opens
+  BeeProject only where it can be reached. If the server gets out only through a proxy, set `HTTPS_PROXY` (and `NO_PROXY` for the
+  hosts it reaches directly, such as the identity provider); without a proxy, the server refuses to send to addresses in a
+  local network.
+
+"Send a test" shows whether it works; the log lines begin with `push:` and say what a push service answered.
+
+What leaves the system: the task's name and what happened, encrypted for the one device, so the push service cannot read
+it. It learns when a message goes to which device, how long it is, and the server's IP and `BEE_BASE_URL` (the contact address
+that the standard asks for). On the phone the text is on the lock screen, unless the phone is set to hide it.
+
+The server's key for the push services is in the database (`instance_secrets`), made at the first use, and so are the devices.
+A backup has both, so after a restore the phones go on working; who switched notifications on after the backup does it once more. A
+**copy** of the database that runs beside the original would send to the same phones: empty `push_subscriptions` in it first.
 
 ## The assistant
 
@@ -291,7 +321,8 @@ integrity, writes one archive and deletes archives older than 14 days; the
 [timer](../examples/systemd/beeproject-backup.timer) runs it daily. For a container, stop it and copy the volume,
 or run the same commands against the volume's directory with `sqlite3` from the host.
 
-- `assistant.json` **holds the API key**: keep the archives as private as the data directory.
+- `assistant.json` **holds the API key**, and the database the key for notifications and the addresses of the phones: keep the
+  archives as private as the data directory.
 - Archives on the same disk protect against a bad update or a mistake, not against losing the machine.
 
 **Restore:** stop the server, move the old `beeproject.db*` (the `-wal` and `-shm` files must go with it),

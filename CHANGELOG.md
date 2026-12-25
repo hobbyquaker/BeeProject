@@ -34,11 +34,22 @@ migrated automatically when a newer binary starts.
 - Whoever has the link can read these dates. It is shown once, and can be replaced or turned off at any time.
 - Behind a reverse proxy, keep `/calendar/` out of the access log: see [docs/deployment.md](docs/deployment.md#the-reverse-proxy).
 
+### Notifications on the phone
+- BeeProject can let you know on the phone, at once: *Your settings → Notifications → Notify me on this device*. It says which task
+  and what happened, on the lock screen too, and a tap opens the task. What somebody wrote in a comment is not shown there.
+- On an iPhone or iPad (iOS 16.4 or newer) it works in the app on the home screen; Android and desktop browsers do it in a
+  tab as well.
+- You choose what you are told about, separately from e-mail, which stays as it is. What you do yourself is never
+  announced, and what somebody does to a task in one go is one notification.
+- The settings list your devices. Signing out ends the notifications on that device, "sign out everywhere" on all of them.
+- For whoever runs it: there is nothing to set up, but the server has to reach the push services of Apple, Google, Mozilla
+  and Microsoft, and the address has to be `https` ([docs/deployment.md](docs/deployment.md#notifications-on-the-phone)).
+
 ### Projects
 - A project can be duplicated: last year's birthday becomes the plan for this one. *Duplicate project* is in the menu of a
   project on the overview, archived ones included, and in its settings. The new project has the same tasks with subtasks,
   checklists, labels, people and dependencies, the decisions and the shopping lists, all of it open again. Dates stay behind, or
-  move along to a new target date.
+  move along to a new target date. Tasks that repeat go on repeating, and are there once, however often they were done.
 
 ### Phone
 - The button of "There is a new version" also works while a task, a sheet, a menu or a dialog is open; before, the tap went to

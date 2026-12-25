@@ -98,6 +98,7 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 **Watching and e-mail**
 - Watch tasks or whole projects; bundled e-mail notifications with a configurable period; an optional daily or
   weekly summary of one's open tasks.
+- Notifications on the phone and in the browser (Web Push), switched on per device; on an iPhone in the installed app.
 
 **Calendar**
 - A personal link to subscribe to in the calendar on the phone or computer: what is due, appointments with service

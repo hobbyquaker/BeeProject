@@ -362,11 +362,20 @@ func (s *Service) message(st *store.Settings, now time.Time, idPrefix, subject, 
 
 // bundleView makes the view of a bundle for a user; nil if nothing is left to say.
 func (s *Service) bundleView(ctx context.Context, q store.Queryer, st *store.Settings, items []store.MailItem) (*BundleView, error) {
-	ids := make([]int64, len(items))
-	for i, it := range items {
-		ids[i] = it.TaskID
+	view, err := s.newsView(ctx, q, st, items)
+	if err != nil || view == nil {
+		return nil, err
 	}
-	tasks, err := s.store.MailTasks(ctx, q, ids)
+	l := langOf(st.Locale)
+	if view.Footer, err = s.footer(ctx, l, st.UserID, store.MailBundle, l.t("bundle.why")); err != nil {
+		return nil, err
+	}
+	return view, nil
+}
+
+// newsView is a bundle without its footer.
+func (s *Service) newsView(ctx context.Context, q store.Queryer, st *store.Settings, items []store.MailItem) (*BundleView, error) {
+	tasks, err := s.store.MailTasks(ctx, q, taskIDs(items))
 	if err != nil {
 		return nil, err
 	}
@@ -396,14 +405,7 @@ func (s *Service) bundleView(ctx context.Context, q store.Queryer, st *store.Set
 		}
 		return names[ref]
 	}
-	view := buildBundle(l, links{s.baseURL}, st.Name, items, tasks, taskName)
-	if view == nil {
-		return nil, nil
-	}
-	if view.Footer, err = s.footer(ctx, l, st.UserID, store.MailBundle, l.t("bundle.why")); err != nil {
-		return nil, err
-	}
-	return view, nil
+	return buildBundle(l, links{s.baseURL}, st.Name, items, tasks, taskName), nil
 }
 
 func (s *Service) bundleMail(ctx context.Context, q store.Queryer, st *store.Settings, items []store.MailItem, now time.Time) (*store.OutboxMail, error) {
