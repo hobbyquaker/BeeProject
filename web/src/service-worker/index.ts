@@ -1,7 +1,9 @@
 /**
- * Makes the app installable and lets it start without a connection, so it can say that there is
- * none (working offline is not supported). It keeps the built app itself and nothing else: no
- * answer of the API is ever stored. SvelteKit registers it; in development there is none.
+ * Makes the app installable and lets it start without a connection: then the shopping lists work,
+ * everything else says that there is none. It keeps the built app itself and nothing else: no answer
+ * of the API is ever stored here, what a person needs offline is kept by the app (`stores/kept.ts`), and
+ * the app also sends what has waited (Safari has no Background Sync). SvelteKit registers it; in
+ * development there is none.
  */
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';

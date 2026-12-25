@@ -332,6 +332,67 @@ export function applied(item: ShoppingItem, data: ShoppingItemUpdate): ShoppingI
 	return next;
 }
 
+/* ── ticks that wait for a connection ──────────────────────────────────────────────────── */
+
+export interface PendingTick {
+	id: number;
+	projectId: number;
+	name: string;
+	/** What it was ticked to. */
+	state: 'open' | 'bought';
+	/** What the server had when it was ticked. */
+	base: ShoppingState;
+	/** When, by this device's clock. */
+	at: number;
+	/** It was sent at least once, so it may have arrived although no answer came back. */
+	tried: boolean;
+}
+
+/** The list with the ticks that are not on the server yet. */
+export function withTicks(
+	groups: readonly ShoppingGroup[],
+	pending: readonly PendingTick[]
+): ShoppingGroup[] {
+	if (pending.length === 0) return groups as ShoppingGroup[];
+	const by = new Map(pending.map((p) => [p.id, p]));
+	return groups.map((g) =>
+		g.items.some((i) => by.has(i.id))
+			? {
+					...g,
+					items: g.items.map((i) => {
+						const tick = by.get(i.id);
+						if (!tick || tick.state === i.state) return i;
+						const next = applied(i, { state: tick.state });
+						if (tick.state === 'bought') next.bought_at = new Date(tick.at).toISOString();
+						return next;
+					})
+				}
+			: g
+	);
+}
+
+/**
+ * What to do with a tick that has waited, now that the server says how the item is: the later change
+ * counts. Of an item only the last change of any kind is known (`updated_at`), so where its state is
+ * still the one the tick started from, the change was to something else (a price) and the tick is sent.
+ * `ahead`: by how many milliseconds the server's clock is before this device's.
+ */
+export function settle(
+	tick: PendingTick,
+	item: ShoppingItem | undefined,
+	ahead = 0
+): 'send' | 'same' | 'gone' | 'later' {
+	if (!item) return 'gone';
+	if (item.state === tick.state) return 'same';
+	const changed =
+		item.state === 'bought' && item.bought_at
+			? item.bought_at
+			: item.state === tick.base
+				? null
+				: item.updated_at;
+	return changed && Date.parse(changed) > tick.at + ahead ? 'later' : 'send';
+}
+
 /* ── the list as markdown ──────────────────────────────────────────────────────────────── */
 
 export interface MarkdownList {

@@ -35,7 +35,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 - Commissions: planning to hire or book a service provider for a task (a tradesperson, a caterer, a venue),
   from finding one over quotes to the appointment and payment, with part payments such as a deposit. Booked work
   can become a subtask of its own, so that other tasks can wait for it.
-- Shopping lists: things to buy for a task, with link, quantity, price and state.
+- Shopping lists: things to buy for a task, with link, quantity, price and state. A project's list also opens without a
+  connection once it was seen on the device, and can be ticked off; the ticks are sent later.
 
 **Markdown**
 - GitHub Flavored Markdown in descriptions and comments: tables, highlighted code, task lists

@@ -10,6 +10,7 @@
 	import type { Id } from '$lib/api';
 	import { Button, EmptyState, ErrorState, SegmentedControl, Skeleton } from '$lib/components/ui';
 	import { NO_VENDOR, vendorCounts, type VendorEntry } from '$lib/features/shopping/logic';
+	import TickProblems from '$lib/features/shopping/TickProblems.svelte';
 	import { t as shopping } from '$lib/features/shopping/messages';
 	import { attempt, ProjectShopping } from '$lib/features/shopping/store.svelte';
 	import { formatMoney } from '$lib/i18n/index.svelte';
@@ -111,6 +112,8 @@
 		</section>
 	{/if}
 {/snippet}
+
+<TickProblems projectId={id} class="mx-3 mt-3" />
 
 {#if shop.error}
 	<ErrorState error={shop.error} onretry={() => shop.load()} />

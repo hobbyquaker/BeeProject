@@ -7,6 +7,9 @@
  *   shop.groups, shop.headline, shop.loaded, shop.error
  *   await shop.setState(item, 'bought');            // shows at once, rolled back on error
  *
+ * The project's list also works without a connection: it shows what was last seen (`stores/kept`), and
+ * its ticks wait on the device (`ticks.svelte.ts`).
+ *
  * The changing methods throw the `ApiError` after rolling back; `attempt` turns it into a toast.
  */
 import {
@@ -16,12 +19,15 @@ import {
 	type ShoppingItem,
 	type ShoppingItemCreate,
 	type ShoppingItemUpdate,
-	type ShoppingState
+	type ShoppingState,
+	isUnreachable
 } from '$lib/api';
+import { kept } from '$lib/stores/kept';
 import { live } from '$lib/stores/live.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
-import { applied, beforeId, headline, sum } from './logic';
+import { applied, beforeId, headline, sum, withTicks } from './logic';
+import { ticks } from './ticks.svelte';
 
 /** A burst of events (each change sends two) becomes one request. */
 const DEBOUNCE = 150;
@@ -44,10 +50,18 @@ abstract class ShoppingData {
 	protected abstract replace(item: ShoppingItem): void;
 	protected abstract drop(id: Id): void;
 	protected abstract insert(item: ShoppingItem): void;
+	/** Show what this device has kept; `false` when there is nothing. */
+	protected restore(): boolean {
+		return false;
+	}
 
 	/** Load and follow live updates; returns the cleanup, made for `$effect`. */
 	connect(): () => void {
-		const off = [...this.listen(), live.onReconnect(() => this.refresh())];
+		const off = [
+			...this.listen(),
+			live.onReconnect(() => this.refresh()),
+			ticks.onSaved((i) => this.#arrived(i))
+		];
 		void this.load();
 		return () => {
 			for (const f of off) f();
@@ -56,7 +70,26 @@ abstract class ShoppingData {
 		};
 	}
 
-	async load(): Promise<void> {
+	/** A tick has reached the server: an answer on its way may not know it yet. */
+	#arrived(item: ShoppingItem) {
+		if (!this.find(item.id)) return;
+		this.#revision++;
+		this.replace(item);
+		this.refresh();
+	}
+
+	load(): Promise<void> {
+		const ask = this.#ask();
+		return this.loaded ? ask : kept.meanwhile(ask, () => this.#restored());
+	}
+	#restored(): boolean {
+		if (!this.loaded && this.restore()) {
+			this.loaded = true;
+			this.error = null;
+		}
+		return this.loaded;
+	}
+	async #ask(): Promise<void> {
 		clearTimeout(this.#timer);
 		this.#request?.abort();
 		const request = (this.#request = new AbortController());
@@ -70,7 +103,8 @@ abstract class ShoppingData {
 			this.loaded = true;
 			this.error = null;
 		} catch (e) {
-			if (!request.signal.aborted && !this.loaded) this.error = e;
+			if (request.signal.aborted || this.loaded) return;
+			if (!isUnreachable(e) || !this.#restored()) this.error = e;
 		}
 	}
 
@@ -100,7 +134,9 @@ abstract class ShoppingData {
 		this.replace(applied(old, data));
 		await this.change(async () => {
 			try {
-				this.replace(await api.shopping.update(item.id, data));
+				const saved = await api.shopping.update(item.id, data);
+				if (data.state) ticks.forget(item.id);
+				this.replace(saved);
 			} catch (e) {
 				this.replace(old);
 				throw e;
@@ -211,7 +247,9 @@ export class TaskShopping extends ShoppingData {
 
 /** Everything to buy in a project, by task in the todo order. Filter it with `filterGroups`. */
 export class ProjectShopping extends ShoppingData {
-	groups = $state.raw<ShoppingGroup[]>([]);
+	/** As the server has it; `groups` with what still has to be sent. */
+	#saved = $state.raw<ShoppingGroup[]>([]);
+	groups = $derived(withTicks(this.#saved, ticks.pending));
 	items = $derived(this.groups.flatMap((g) => g.items));
 	headline = $derived(headline(this.groups));
 
@@ -222,11 +260,31 @@ export class ProjectShopping extends ShoppingData {
 	protected async fetch(signal: AbortSignal) {
 		const o = await api.shopping.overview(this.projectId, { signal });
 		return () => {
-			this.groups = o.groups;
-			tasks.setMany(o.groups.map((g) => g.task));
-			// For "Parent: Subtask" wherever a task of the list is named.
-			tasks.setMany(o.groups.flatMap((g) => (g.parent ? [g.parent] : [])));
+			this.#take(o.groups);
+			kept.keepShopping(this.projectId, o.groups);
 		};
+	}
+	#take(groups: ShoppingGroup[]) {
+		this.#saved = groups;
+		tasks.setMany(groups.map((g) => g.task));
+		// For "Parent: Subtask" wherever a task of the list is named.
+		tasks.setMany(groups.flatMap((g) => (g.parent ? [g.parent] : [])));
+	}
+	protected override restore() {
+		const groups = kept.shopping(this.projectId);
+		if (groups) this.#take(groups);
+		return groups !== null;
+	}
+	override connect() {
+		const off = [ticks.shown(), super.connect()];
+		return () => {
+			for (const f of off) f();
+		};
+	}
+	/** Ticking also works without a connection, ordering does not. */
+	override setState(item: ShoppingItem, state: ShoppingState): Promise<void> {
+		if (state === 'ordered') return super.setState(item, state);
+		return this.change(() => ticks.set(this.find(item.id) ?? item, this.projectId, state));
 	}
 	protected listen() {
 		// Any task change may move a group: a priority, a blocker that is done, a status.
@@ -245,7 +303,7 @@ export class ProjectShopping extends ShoppingData {
 		return this.items.find((i) => i.id === id);
 	}
 	#patch(taskId: Id, change: (items: ShoppingItem[]) => ShoppingItem[]) {
-		this.groups = this.groups.map((g) =>
+		this.#saved = this.#saved.map((g) =>
 			g.task.id === taskId ? { ...g, items: change(g.items) } : g
 		);
 	}

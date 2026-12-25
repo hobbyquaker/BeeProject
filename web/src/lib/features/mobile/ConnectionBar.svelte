@@ -1,35 +1,21 @@
 <script lang="ts">
 	/**
-	 * Says so when the server cannot be reached. Working offline is not supported, and nobody should
-	 * tick off a shopping list believing it was saved. A short hiccup is not worth a word.
+	 * Says so when the server cannot be reached: nobody should believe that a change was saved. Only
+	 * the shopping list goes on without a connection, and says that instead. After a start without one
+	 * the page itself says so (NoConnection).
 	 */
 	import { WifiOff } from '@lucide/svelte';
-	import { live } from '$lib/stores/live.svelte';
+	import { page } from '$app/state';
+	import OfflineLine from '$lib/features/shopping/OfflineLine.svelte';
+	import { ticks, worksOffline } from '$lib/features/shopping/ticks.svelte';
+	import { connection } from '$lib/stores/connection.svelte';
+	import { session } from '$lib/stores/session.svelte';
 	import { t } from './messages';
-
-	const PATIENCE = 2500;
-	let offline = $state(!navigator.onLine);
-	let lost = $state(false);
-
-	$effect(() => {
-		if (live.status !== 'reconnecting' && live.status !== 'connecting') {
-			lost = false;
-			return;
-		}
-		const timer = setTimeout(() => (lost = true), PATIENCE);
-		return () => clearTimeout(timer);
-	});
 </script>
 
-<svelte:window
-	onoffline={() => (offline = true)}
-	ononline={() => {
-		offline = false;
-		live.wake();
-	}}
-/>
-
-{#if offline || lost}
+{#if worksOffline(page.url.pathname)}
+	{#if connection.down || ticks.waiting}<OfflineLine />{/if}
+{:else if connection.down && !session.restored}
 	<div
 		class="flex animate-fade-in items-center gap-3 bg-warning-soft px-4 py-2 text-warning-text"
 		role="alert"

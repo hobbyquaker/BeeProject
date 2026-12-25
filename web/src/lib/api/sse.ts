@@ -32,6 +32,8 @@ export class LiveClient {
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private attempt = 0;
 	private wasOpen = false;
+	/** The first tries failed: what is on the screen may be from before (the copies on the device). */
+	private failed = false;
 	private handlers = new Map<LiveEventType, Set<Handler<LiveEventType>>>();
 	private opts: Required<Pick<LiveClientOptions, 'url' | 'minDelay' | 'maxDelay'>> &
 		LiveClientOptions;
@@ -63,6 +65,7 @@ export class LiveClient {
 		this.es = null;
 		this.attempt = 0;
 		this.wasOpen = false;
+		this.failed = false;
 		this.setStatus('idle');
 	}
 
@@ -96,7 +99,7 @@ export class LiveClient {
 		es.onopen = () => {
 			opened = true;
 			this.attempt = 0;
-			const again = this.wasOpen;
+			const again = this.wasOpen || this.failed;
 			this.wasOpen = true;
 			this.setStatus('open');
 			if (again) this.opts.onReconnect?.();
@@ -107,6 +110,7 @@ export class LiveClient {
 			es.close();
 			if (this.es !== es) return;
 			this.es = null;
+			this.failed = true;
 			this.setStatus('reconnecting');
 			const delay = Math.min(this.opts.maxDelay, this.opts.minDelay * 2 ** this.attempt++);
 			this.timer = setTimeout(() => this.connect(), delay);

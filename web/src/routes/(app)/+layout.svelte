@@ -20,8 +20,12 @@
 	import { settings } from '$lib/features/settings';
 	import NewProjectDialog from '$lib/features/projects/NewProjectDialog.svelte';
 	import Shortcuts from '$lib/features/shortcuts/Shortcuts.svelte';
+	import NoConnection from '$lib/features/shopping/NoConnection.svelte';
+	import { ticks, worksOffline } from '$lib/features/shopping/ticks.svelte';
 	import { t } from '$lib/i18n/index.svelte';
+	import { connection } from '$lib/stores/connection.svelte';
 	import { instance } from '$lib/stores/instance.svelte';
+	import { kept } from '$lib/stores/kept';
 	import { live } from '$lib/stores/live.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
@@ -54,13 +58,31 @@
 		if (user) {
 			void projects.load();
 			live.start();
-			void instance.load();
-			void settings.start();
-			void assistant.start(!phone.wanted);
 		} else if (session.status === 'anonymous') {
 			toLogin();
 		}
 	}
+
+	// What the frame asks for once. After a start without a connection it waits for one.
+	let begun = false;
+	$effect(() => {
+		if (begun || session.status !== 'authenticated' || session.restored) return;
+		begun = true;
+		untrack(() => {
+			void instance.load();
+			kept.askToStay();
+			void settings.start();
+			void assistant.start(!phone.wanted);
+		});
+	});
+
+	connection.watch();
+	$effect(() => {
+		if (live.status !== 'open' || session.status !== 'authenticated') return;
+		// There is a connection (again): is one still signed in? Then the ticks go out.
+		if (session.restored) untrack(() => void start());
+		else untrack(() => void ticks.flush());
+	});
 
 	onMount(() => {
 		setUnauthorizedHandler(() => {
@@ -93,14 +115,24 @@
 <!-- Started without a connection: try again as soon as there is one. -->
 <svelte:window ononline={() => session.status === 'error' && void start()} />
 
+{#snippet content()}
+	{#if elsewhere}
+		<!-- nothing: the page is about to move -->
+	{:else if session.restored && !worksOffline(page.url.pathname) && page.route.id !== '/(app)/m'}
+		<NoConnection onretry={start} />
+	{:else}
+		{@render children()}
+	{/if}
+{/snippet}
+
 {#if session.status === 'authenticated'}
 	{#if phoneFrame}
 		<PhoneFrame>
-			{#if !elsewhere}{@render children()}{/if}
+			{@render content()}
 		</PhoneFrame>
 	{:else}
 		<AppShell>
-			{#if !elsewhere}{@render children()}{/if}
+			{@render content()}
 		</AppShell>
 	{/if}
 	<PhoneSupport />

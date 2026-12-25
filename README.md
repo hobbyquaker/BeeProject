@@ -12,8 +12,8 @@ The interface speaks German and English, in a light and a dark theme, and has it
 
 **New to this kind of tool?** The [illustrated guide](docs/guide/en/README.md) ([auf Deutsch](docs/guide/de/README.md)) is short; in the app it is under "Help".
 
-> **State:** one household's tool, in daily use there and shared as it is. Tested in Chromium and Firefox;
-> **Safari and a real iPhone have not been tried**. See [CHANGELOG.md](CHANGELOG.md) and
+> **State:** one household's tool, in daily use there and shared as it is. Tested in Chromium and Firefox,
+> and used in Safari on an iPhone. See [CHANGELOG.md](CHANGELOG.md) and
 > [Known limits](docs/deployment.md#known-limits).
 
 ![The board of a bathroom renovation](docs/screenshots/board.png)

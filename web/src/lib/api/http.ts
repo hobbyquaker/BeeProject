@@ -62,6 +62,15 @@ export function isApiError(e: unknown, code?: ApiErrorCode): e is ApiError {
 	return e instanceof ApiError && (code === undefined || e.code === code);
 }
 
+/** Nobody answered: no connection, or a proxy whose server is away (it restarts). Not a refusal. */
+export function isUnreachable(e: unknown): boolean {
+	return e instanceof ApiError && (e.code === 'network' || [502, 503, 504].includes(e.status));
+}
+
+let ahead = 0;
+/** What the server's clock said now, by its last answer: a phone's own clock may be wrong. */
+export const serverNow = (): number => Date.now() + ahead;
+
 type UnauthorizedHandler = () => void;
 
 let onUnauthorized: UnauthorizedHandler = () => {
@@ -130,6 +139,9 @@ export async function request<T>(
 		if (e instanceof DOMException && e.name === 'AbortError') throw e;
 		throw new ApiError(0, 'network', e instanceof Error ? e.message : 'network error');
 	}
+
+	const date = Date.parse(res.headers.get('Date') ?? '');
+	if (!Number.isNaN(date)) ahead = date - Date.now();
 
 	if (res.ok) {
 		if (res.status === 204) return undefined as T;

@@ -9,7 +9,8 @@
  */
 import { api, type Id, type Label, type Member, type Project, type ProjectDetail } from '$lib/api';
 import type { Status, User } from '$lib/api';
-import { isApiError } from '$lib/api/http';
+import { isApiError, isUnreachable } from '$lib/api/http';
+import { kept } from './kept';
 
 let list = $state<Project[]>([]);
 let loaded = $state(false);
@@ -19,6 +20,16 @@ let pendingList: Promise<void> | null = null;
 
 function sort(items: Project[]): Project[] {
 	return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Without an answer: the projects as this device last saw them. */
+function restoreList(): boolean {
+	const known = loaded ? null : kept.projects();
+	if (known) {
+		list = sort(known);
+		loaded = true;
+	}
+	return loaded;
 }
 
 export const projects = {
@@ -45,22 +56,22 @@ export const projects = {
 	load(force = false): Promise<void> {
 		if (pendingList && !force) return pendingList;
 		loading = true;
-		const p = api.projects
+		const ask = api.projects
 			.list()
 			.then((items) => {
 				list = sort(items.filter((x) => !x.archived));
+				kept.keepProjects(list);
 				loaded = true;
 				listError = null;
 			})
 			.catch((e) => {
-				listError = e;
+				if (!isUnreachable(e) || !restoreList()) listError = e;
 				pendingList = null;
 			})
 			.finally(() => {
 				loading = false;
 			});
-		pendingList = p;
-		return p;
+		return (pendingList = loaded ? ask : kept.meanwhile(ask, restoreList));
 	},
 	/** Insert or replace a project (after create or update). Archived ones leave the list. */
 	upsert(p: Project) {
@@ -92,6 +103,17 @@ async function resolveId(key: string): Promise<Id | null> {
 	// Not among the active ones: it may be archived.
 	const archived = await api.projects.list({ archived: true });
 	return archived.find((p) => p.key === key.toUpperCase())?.id ?? null;
+}
+
+/** Without an answer: the project as this device last saw it. */
+function restoreDetail(k: string): boolean {
+	if (detailKey !== k) return false;
+	const known = detail ? null : kept.project(k);
+	if (known) {
+		detail = known;
+		detailLoading = false;
+	}
+	return detail !== null;
 }
 
 export const currentProject = {
@@ -149,8 +171,13 @@ export const currentProject = {
 		return detail?.members.find((m) => m.user.id === userId);
 	},
 	/** Open the project with this key (called by the project layout). */
-	async load(key: string): Promise<void> {
+	load(key: string): Promise<void> {
 		const k = key.toUpperCase();
+		const ask = currentProject.ask(k);
+		return kept.meanwhile(ask, () => restoreDetail(k));
+	},
+	/** Part of `load`: the server's answer, or the copy when there is none. */
+	async ask(k: string): Promise<void> {
 		const mine = ++seq;
 		if (detailKey !== k) detail = null;
 		detailKey = k;
@@ -168,8 +195,9 @@ export const currentProject = {
 			if (mine !== seq) return;
 			d.statuses.sort((a, b) => a.position - b.position);
 			detail = d;
+			kept.keepProject(d);
 		} catch (e) {
-			if (mine !== seq) return;
+			if (mine !== seq || (isUnreachable(e) && restoreDetail(k))) return;
 			if (isApiError(e, 'not_found')) notFound = true;
 			else detailError = e;
 		} finally {
@@ -185,6 +213,7 @@ export const currentProject = {
 			if (detail?.id !== id) return;
 			d.statuses.sort((a, b) => a.position - b.position);
 			detail = d;
+			kept.keepProject(d);
 		} catch (e) {
 			if (isApiError(e, 'not_found') && detail?.id === id) {
 				detail = null;

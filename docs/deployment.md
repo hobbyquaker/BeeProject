@@ -309,8 +309,8 @@ BEE_WIKI_REMOTE_SSH_KEY=/etc/beeproject/wiki_mirror_key
 ## Not tested, and shared as it is
 
 BeeProject is one household's tool. It runs every day behind nginx with Authentik on Debian, and it is tested in
-Chromium and Firefox. **Safari and a real iPhone have not been tried**, neither have other identity providers or
-proxies than the ones named as tried above, nor instances with many users.
+Chromium and Firefox and used in Safari on an iPhone. **Not tried:** other identity providers or
+proxies than the ones named as tried above, and instances with many users.
 
 ## Known limits
 

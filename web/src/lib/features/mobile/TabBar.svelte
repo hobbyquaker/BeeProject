@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import { CountBadge, type IconComponent } from '$lib/components/ui';
 	import { assistant } from '$lib/features/assistant';
+	import { session } from '$lib/stores/session.svelte';
 	import { notifications } from '$lib/features/notifications/notifications.svelte';
 	import { isWriting } from '$lib/features/wiki/text';
 	import { areaOf, phoneView, type Area } from './layout';
@@ -24,7 +25,10 @@
 		more: Ellipsis
 	};
 	/** What the server said the last time holds until it answers, so the tabs do not move. */
-	const helps = $derived(assistant.status ? assistant.ready : phone.assistant.value === 'ready');
+	/** Without an answer the tab keeps its place, but not after a start without a connection. */
+	const helps = $derived(
+		assistant.status ? assistant.ready : phone.assistant.value === 'ready' && !session.restored
+	);
 	const areas = $derived<Area[]>([
 		'project',
 		'wiki',

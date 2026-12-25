@@ -43,6 +43,7 @@
 	import { t } from './messages';
 	import { ProjectShopping } from './store.svelte';
 	import TaskGroup from './TaskGroup.svelte';
+	import TickProblems from './TickProblems.svelte';
 	import VendorCard from './VendorCard.svelte';
 
 	let { projectId }: { projectId: Id } = $props();
@@ -147,6 +148,8 @@
 		{/if}
 	{/snippet}
 </PageHeader>
+
+<TickProblems projectId={id} class="mx-4 mb-5 sm:mx-6 lg:mx-8" />
 
 {#if shop.error}
 	<ErrorState error={shop.error} onretry={() => shop.load()} />

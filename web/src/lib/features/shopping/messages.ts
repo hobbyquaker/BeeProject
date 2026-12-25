@@ -103,7 +103,17 @@ export const t = defineMessages({
 		'empty.title': 'No shopping yet',
 		'empty.body':
 			'Tiles, screws, seeds, decoration: collect what your tasks need, with links and prices. Here you see what to buy next and what it costs.',
-		'empty.viewer': 'As soon as somebody adds something to a task, it shows up here.'
+		'empty.viewer': 'As soon as somebody adds something to a task, it shows up here.',
+		'sync.offline': 'Offline. It will catch up as soon as you have a connection again.',
+		'sync.problems': 'Not saved',
+		'sync.gone': '“{name}” is no longer on the list.',
+		'sync.later': 'Somebody changed “{name}” after you. That counts now.',
+		'sync.forbidden': 'You may no longer change “{name}”.',
+		'sync.failed': '“{name}” could not be saved. Please tick it again.',
+		'sync.noConnection': 'No connection',
+		'sync.needsConnection': 'This only works with a connection.',
+		'sync.haveLists': 'This only works with a connection. But you have your shopping with you:',
+		'sync.list': 'Shopping: {project}'
 	},
 	de: {
 		'list.title': 'Einkaufsliste',
@@ -207,6 +217,16 @@ export const t = defineMessages({
 		'empty.title': 'Noch keine Einkäufe',
 		'empty.body':
 			'Fliesen, Schrauben, Saatgut, Deko: Sammle, was du für deine Aufgaben brauchst, mit Links und Preisen. Hier siehst du dann, was als Nächstes dran ist und was es kostet.',
-		'empty.viewer': 'Sobald jemand etwas zu einer Aufgabe hinzufügt, steht es hier.'
+		'empty.viewer': 'Sobald jemand etwas zu einer Aufgabe hinzufügt, steht es hier.',
+		'sync.offline': 'Offline, wird abgeglichen, sobald du wieder Netz hast.',
+		'sync.problems': 'Nicht übernommen',
+		'sync.gone': '„{name}“ steht nicht mehr auf der Liste.',
+		'sync.later': '„{name}“ hat nach dir noch jemand geändert. Das gilt jetzt.',
+		'sync.forbidden': '„{name}“ darfst du nicht mehr ändern.',
+		'sync.failed': '„{name}“ ließ sich nicht speichern. Bitte hake es noch einmal ab.',
+		'sync.noConnection': 'Keine Verbindung',
+		'sync.needsConnection': 'Das geht nur mit Verbindung.',
+		'sync.haveLists': 'Das geht nur mit Verbindung. Deinen Einkauf hast du aber dabei:',
+		'sync.list': 'Einkaufen: {project}'
 	}
 });

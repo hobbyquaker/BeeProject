@@ -13,7 +13,14 @@ import type * as T from './types';
 export * from './types';
 export type * from './assistant';
 export { assistantEventsUrl, WRITE_ACCESS } from './assistant';
-export { ApiError, isApiError, setUnauthorizedHandler, API_BASE } from './http';
+export {
+	ApiError,
+	isApiError,
+	isUnreachable,
+	serverNow,
+	setUnauthorizedHandler,
+	API_BASE
+} from './http';
 export type { ApiErrorCode } from './http';
 export { LiveClient } from './sse';
 export type { LiveStatus } from './sse';
@@ -214,8 +221,8 @@ export const api = {
 			http.get<T.ShoppingItem[]>(`/tasks/${taskId}/shopping-items`, o),
 		create: (taskId: T.Id, data: T.ShoppingItemCreate) =>
 			http.post<T.ShoppingItem>(`/tasks/${taskId}/shopping-items`, data),
-		update: (id: T.Id, data: T.ShoppingItemUpdate) =>
-			http.patch<T.ShoppingItem>(`/shopping-items/${id}`, data),
+		update: (id: T.Id, data: T.ShoppingItemUpdate, o?: Sig) =>
+			http.patch<T.ShoppingItem>(`/shopping-items/${id}`, data, o),
 		move: (id: T.Id, beforeId: T.Id | null) =>
 			http.post<T.ShoppingItem>(`/shopping-items/${id}/move`, { before_id: beforeId }),
 		remove: (id: T.Id) => http.delete(`/shopping-items/${id}`),

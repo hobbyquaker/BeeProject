@@ -3,6 +3,18 @@
 All notable changes to BeeProject. Versions follow [semantic versioning](https://semver.org/); the database is
 migrated automatically when a newer binary starts.
 
+## 1.3.0 (in development)
+
+### Shopping without a connection
+- The shopping list works where there is no reception: once it has been opened on a device, it opens there without a
+  connection too, shows what was last seen, and things can be ticked off. A quiet line says so. The ticks are kept on the
+  device and sent when the connection is back while the app is open, or the next time it is opened.
+- If somebody else changed the same thing meanwhile, the later change counts. A tick that did not count is shown on the
+  list until it is dismissed.
+- Everything else needs a connection. Started without one, the app says so and leads to the shopping lists it has.
+- What a device keeps is removed on signing out. Without a connection signing out is refused with a message, because
+  the session would go on.
+
 ## 1.2.0 (2026-12-25)
 
 ### Tasks
@@ -155,8 +167,6 @@ The first version published on GitHub. Nothing changes in how BeeProject works.
 - Fixed: the container image builds again (since 1.1.0 the build lacked the documents the assistant's handbook
   reads), and it is cross-compiled, so the arm64 image needs no emulation.
 
-Not yet tried in Safari or on a real iPhone.
-
 ## 1.1.0 (2026-12-23)
 
 ### The assistant
@@ -180,11 +190,9 @@ Not yet tried in Safari or on a real iPhone.
   for slow data.
 - A conversation with the assistant no longer breaks when the prompt, the tools or a setting change under it.
 
-Not yet tried in Safari or on a real iPhone.
-
 ## 1.0.0 (2026-12-23)
 
-The first version. Not yet tried in Safari or on a real iPhone.
+The first version.
 
 ### Projects and people
 - Several projects, each with a short key (`BAD-12`), an optional day it is all for (countdown, line in the

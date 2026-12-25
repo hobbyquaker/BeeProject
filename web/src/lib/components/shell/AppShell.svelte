@@ -5,10 +5,15 @@
 	 * The phone layout has a frame of its own (features/mobile/PhoneFrame).
 	 */
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { Drawer } from '$lib/components/ui';
 	import { AssistantHost } from '$lib/features/assistant';
+	import OfflineLine from '$lib/features/shopping/OfflineLine.svelte';
+	import { ticks, worksOffline } from '$lib/features/shopping/ticks.svelte';
 	import { t } from '$lib/i18n/index.svelte';
+	import { connection } from '$lib/stores/connection.svelte';
 	import { live } from '$lib/stores/live.svelte';
+	import { session } from '$lib/stores/session.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import Sidebar from './Sidebar.svelte';
@@ -41,7 +46,9 @@
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<Topbar />
-		{#if live.status === 'reconnecting'}
+		{#if worksOffline(page.url.pathname)}
+			{#if connection.down || ticks.waiting}<OfflineLine />{/if}
+		{:else if live.status === 'reconnecting' && !session.restored}
 			<div
 				class="shrink-0 bg-warning-soft px-4 py-1.5 text-center text-xs font-medium text-warning-text"
 				role="status"
