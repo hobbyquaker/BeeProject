@@ -137,6 +137,19 @@ describe('filters and grouping', () => {
 			['done', 1]
 		]);
 	});
+	it('keeps what is not needed apart, and out of the sums and the trip', () => {
+		const not_needed = { id: 1, task_id: 1, ref: 'BAD-1', question: 'A or B?', chosen: 'B' };
+		const task = { ...groups[1].task, not_needed };
+		const paid = item({ state: 'bought', unit_price_cents: 300 });
+		const off = group([item({ vendor: 'obi.de', unit_price_cents: 900 }), paid], {
+			task,
+			next: false
+		});
+		expect(sections([groups[0], off]).map((s) => s.id)).toEqual(['next', 'notNeeded']);
+		expect(headline([off]).open).toEqual({ cents: 0, count: 0, unpriced: 0 });
+		expect(headline([off]).bought.cents).toBe(300);
+		expect(groupByVendor([off]).flatMap((v) => v.entries.map((e) => e.item))).toEqual([paid]);
+	});
 	it('groups by shop in the order of need, without a shop last', () => {
 		const v = groupByVendor([groups[0], groups[1]]);
 		expect(v.map((x) => x.vendor)).toEqual(['obi.de', 'amazon.de', null]);

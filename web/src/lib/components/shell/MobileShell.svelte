@@ -2,7 +2,9 @@
 	/**
 	 * The frame of the phone layout (D-17, task 23): an optional header, the scrolling content
 	 * and a slot for the bottom tab bar, with the safe areas of the device respected. With `rail` the
-	 * tabs stand at the left edge instead, from top to bottom: for a phone lying on its side.
+	 * tabs stand at the left edge instead, from top to bottom: for a phone lying on its side. The page then
+	 * reaches down to the edge of the screen, and what must stay clear of the home indicator
+	 * (floating buttons, the end of a list) keeps `--safe-bottom` itself.
 	 *
 	 *   <MobileShell>
 	 *     {#snippet header()}…project switcher…{/snippet}
@@ -68,9 +70,10 @@
 		</div>
 		{#if over}
 			<!-- Above a task that is open (Drawer), too: one may ask about it. -->
-			<div class="absolute inset-0 z-[45] flex flex-col bg-surface">{@render over()}</div>
+			<div class="absolute inset-0 z-[45] flex flex-col bg-surface {rail ? 'pb-safe' : ''}">
+				{@render over()}
+			</div>
 		{/if}
-		{#if rail}<div class="shrink-0 pb-safe"></div>{/if}
 	</div>
 	{#if rail}
 		<!-- The tabs are at the left. -->

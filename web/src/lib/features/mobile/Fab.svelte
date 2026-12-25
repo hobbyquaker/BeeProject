@@ -23,7 +23,7 @@
 	{const Icon = $derived(frame.fab.icon ?? Plus)}
 	<button
 		type="button"
-		class="fixed right-[calc(1rem+var(--safe-right))] bottom-[calc(4.5rem+var(--safe-bottom))] z-30 flex size-14 animate-pop-in items-center justify-center rounded-2xl bg-accent text-on-accent shadow-lg transition-transform duration-200 ease-out active:bg-accent-hover print:hidden lying:bottom-[calc(1rem+var(--safe-bottom))]"
+		class="fixed right-[calc(1rem+var(--safe-right))] bottom-[calc(4.5rem+var(--safe-bottom))] z-30 flex size-14 animate-pop-in items-center justify-center rounded-2xl bg-accent text-on-accent shadow-lg transition-transform duration-200 ease-out active:bg-accent-hover print:hidden lying:right-[calc(0.75rem+var(--safe-right))] lying:bottom-[calc(0.75rem+var(--safe-bottom))] lying:size-12"
 		style="transform: translateY({-lift}px)"
 		aria-label={frame.fab.label}
 		onclick={() => frame.fab?.run()}

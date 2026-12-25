@@ -131,14 +131,17 @@
 	</EmptyState>
 {:else}
 	<header
-		class="sticky top-0 z-20 border-b border-line bg-canvas/92 px-4 pt-2.5 pb-3 backdrop-blur-md"
+		class="sticky top-0 z-20 border-b border-line bg-canvas/92 px-4 pt-2.5 pb-3 backdrop-blur-md lying:flex lying:flex-row-reverse lying:items-center lying:gap-3 lying:py-1"
 	>
-		<div class="flex items-baseline justify-between gap-3" aria-live="polite">
-			<p class="text-[0.9375rem] text-muted">
-				{t('shop.left')}:
+		<div
+			class="flex items-baseline justify-between gap-3 lying:ml-auto lying:shrink-0"
+			aria-live="polite"
+		>
+			<p class="text-[0.9375rem] text-muted lying:text-sm">
+				<span class="lying:sr-only">{t('shop.left')}:</span>
 				<span class="font-medium text-fg">{t('shop.count', { count: trip.left.count })}</span>
 			</p>
-			<p class="text-xl font-semibold tracking-tight text-fg tabular">
+			<p class="text-xl font-semibold tracking-tight text-fg tabular lying:text-base">
 				{trip.left.unpriced > 0 && trip.left.cents > 0
 					? t('shop.atLeast', { money: money(trip.left.cents) })
 					: money(trip.left.cents)}
@@ -146,7 +149,7 @@
 		</div>
 		{#if vendors.length > 1}
 			<div
-				class="-mx-4 mt-2.5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4"
+				class="-mx-4 mt-2.5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 lying:mt-0 lying:mr-0 lying:min-w-0 lying:flex-1 lying:gap-1.5"
 				role="group"
 				aria-label={shopping('filter.vendor')}
 			>
@@ -156,7 +159,7 @@
 					<button
 						type="button"
 						aria-pressed={on}
-						class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors {on
+						class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors lying:h-9 lying:px-3 {on
 							? 'border-accent bg-accent text-on-accent'
 							: 'border-line-strong bg-surface text-fg'}"
 						onclick={() => (vendor = value)}
@@ -169,7 +172,7 @@
 		{/if}
 	</header>
 
-	<div class="flex flex-col gap-5 px-3 pt-3 pb-28">
+	<div class="flex flex-col gap-5 px-3 pt-3 pb-28 lying:gap-3 lying:pt-2 lying:pb-16">
 		<SegmentedControl
 			class="grid! w-full grid-cols-2 [&>*]:justify-center"
 			value={by}

@@ -386,7 +386,7 @@ func buildCommissionOverview(data *store.ProjectCommissions, rank *store.TodoRan
 		if task == nil {
 			continue // created between the two queries
 		}
-		if action := c.NextActionOn(task.StatusCategory == store.CategoryDone, today); action != "" {
+		if action := c.NextActionOn(task.IsDone() || task.NotNeeded != nil, today); action != "" {
 			out.NextActions = append(out.NextActions, commissionAction{action, c, task, rank.EffectivePriority(task.ID)})
 		}
 		if c.State != store.CommissionDone && c.State != store.CommissionRejected && c.LastDay() >= today {

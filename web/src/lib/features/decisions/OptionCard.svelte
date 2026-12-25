@@ -8,11 +8,12 @@
 	 */
 	import { Check, Expand } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import type { DecisionOption } from '$lib/api';
+	import { isRestricted, type DecisionOption } from '$lib/api';
 	import { Badge } from '$lib/components/ui';
 	import { formatMoney } from '$lib/i18n/index.svelte';
 	import { Markdown } from '$lib/features/markdown';
 	import Lightbox from '$lib/features/markdown/Lightbox.svelte';
+	import { titleOf } from '$lib/features/task/title';
 	import { useCurrency } from './currency';
 	import { keyForOption, priceMark, splitCover } from './logic';
 	import { t } from './messages';
@@ -35,6 +36,8 @@
 		onpick?: () => void;
 		/** Buttons in the top right corner. */
 		actions?: Snippet;
+		/** At the bottom, instead of naming the tasks that depend on the option. */
+		footer?: Snippet;
 	}
 	let {
 		option,
@@ -47,7 +50,8 @@
 		muted = false,
 		disabled = false,
 		onpick,
-		actions
+		actions,
+		footer
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -57,6 +61,8 @@
 	const mark = $derived(priceMark(option, among));
 	const money = (cents: number) => formatMoney(cents, currency(), { whole: true });
 	const on = $derived(onpick ? picked : chosen);
+	/** What has to be done only if this one is chosen. */
+	const named = $derived(option.tasks.flatMap((x) => (isRestricted(x) ? [] : titleOf(x))));
 	let shown = $state<number | null>(null);
 	let zoom = $state<HTMLButtonElement>();
 	let broken = $state<string | null>(null);
@@ -197,6 +203,13 @@
 			<div class="relative {large ? '' : 'pl-[1.875rem]'}">
 				<Markdown source={parts.body} size="sm" class={large ? '' : '!text-[0.8125rem]'} />
 			</div>
+		{/if}
+		{#if footer}
+			{@render footer()}
+		{:else if named.length}
+			<p class="relative mt-auto text-muted {large ? 'text-[0.8125rem]' : 'pl-[1.875rem] text-xs'}">
+				{t('need.only')} <span class="text-fg">{named.join(', ')}</span>
+			</p>
 		{/if}
 	</div>
 </div>

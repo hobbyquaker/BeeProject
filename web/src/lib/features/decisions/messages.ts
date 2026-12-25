@@ -53,6 +53,31 @@ export const t = defineMessages({
 		'option.none': 'No options yet.',
 		'option.noneEdit': 'No options yet. What are the possibilities?',
 
+		'need.word': 'Not needed',
+		'need.waits': 'Waiting for a decision: {question}',
+		'need.waitsElsewhere': 'Waiting for a decision in {ref}',
+		'need.not': 'Not needed: “{chosen}” was chosen for “{question}”',
+		'need.notElsewhere': 'Not needed because of a decision in {ref}',
+		'need.elsewhere': 'a decision in {ref}',
+		'need.only': 'Only needed then:',
+		'need.add': 'Task only for this',
+		'need.addTo': 'A task that is only needed for “{title}”',
+		'need.remove': '“{title}” does not depend on this',
+		'need.own': 'This decision is on the task itself. A task cannot wait for its own decision.',
+		'need.pick': 'Only needed if this is chosen:',
+		'need.search': 'Find a decision or an option',
+		'need.nothing': 'No decision fits.',
+		'need.none':
+			'There is no decision to depend on yet. Write one down on the task where the question comes up.',
+		'need.deleteOption': {
+			one: '{count} task depends on this option. It stays and is an ordinary task again.',
+			other: '{count} tasks depend on this option. They stay and are ordinary tasks again.'
+		},
+		'need.deleteDecision': {
+			one: '{count} task depends on its options. It stays and is an ordinary task again.',
+			other: '{count} tasks depend on its options. They stay and are ordinary tasks again.'
+		},
+
 		'decision.pick': 'Pick one',
 		'decision.actions': 'Actions for this decision',
 		'decision.edit': 'Edit question',
@@ -187,6 +212,34 @@ export const t = defineMessages({
 		'option.zoom': 'Bild von „{title}“ vergrößern',
 		'option.none': 'Noch keine Optionen.',
 		'option.noneEdit': 'Noch keine Optionen. Was käme infrage?',
+
+		'need.word': 'Entfällt',
+		'need.waits': 'Wartet auf Entscheidung: {question}',
+		'need.waitsElsewhere': 'Wartet auf eine Entscheidung in {ref}',
+		'need.not': 'Entfällt: Bei „{question}“ fiel die Wahl auf „{chosen}“',
+		'need.notElsewhere': 'Entfällt wegen einer Entscheidung in {ref}',
+		'need.elsewhere': 'eine Entscheidung in {ref}',
+		'need.only': 'Nur dann nötig:',
+		'need.add': 'Aufgabe nur hierfür',
+		'need.addTo': 'Eine Aufgabe, die nur bei „{title}“ nötig ist',
+		'need.remove': '„{title}“ hängt nicht davon ab',
+		'need.own':
+			'Diese Entscheidung gehört zu der Aufgabe selbst. Auf die eigene Entscheidung kann eine Aufgabe nicht warten.',
+		'need.pick': 'Nur nötig, wenn das gewählt wird:',
+		'need.search': 'Entscheidung oder Option suchen',
+		'need.nothing': 'Keine passende Entscheidung.',
+		'need.none':
+			'Es gibt noch keine Entscheidung, von der sie abhängen könnte. Leg sie bei der Aufgabe an, in der die Frage aufkommt.',
+		'need.deleteOption': {
+			one: '{count} Aufgabe hängt an dieser Option. Sie bleibt und ist wieder eine normale Aufgabe.',
+			other:
+				'{count} Aufgaben hängen an dieser Option. Sie bleiben und sind wieder normale Aufgaben.'
+		},
+		'need.deleteDecision': {
+			one: '{count} Aufgabe hängt an ihren Optionen. Sie bleibt und ist wieder eine normale Aufgabe.',
+			other:
+				'{count} Aufgaben hängen an ihren Optionen. Sie bleiben und sind wieder normale Aufgaben.'
+		},
 
 		'decision.pick': 'Wähle eine Option',
 		'decision.actions': 'Aktionen für diese Entscheidung',

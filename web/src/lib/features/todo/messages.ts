@@ -57,6 +57,9 @@ export const t = defineMessages({
 		'hint.commission': { one: '{count} open booking', other: '{count} open bookings' },
 		'hint.subtasks': '{done} of {total} subtasks done',
 
+		'decide.title': 'To decide first',
+		'decide.waiting': { one: '{count} task waits for this', other: '{count} tasks wait for this' },
+
 		'waiting.title': 'Waiting for service providers',
 		'waiting.hint': 'It is somebody else’s turn here.',
 		'waiting.own': 'Still for you:',
@@ -72,6 +75,7 @@ export const t = defineMessages({
 		'blocked.title': 'Still waiting',
 		'blocked.hint': 'These can go ahead as soon as something else is done.',
 		'blocked.waitsFor': 'waits for',
+		'blocked.decision': 'Decision: {question}',
 		'blocked.more': { one: 'Show {count} more', other: 'Show {count} more' },
 
 		'empty.done.title': 'All done!',
@@ -85,6 +89,8 @@ export const t = defineMessages({
 			other:
 				'{count} tasks are waiting for their turn. Move one to a “ready” column and it shows up here.'
 		},
+		'empty.deciding.title': 'First decide, then go on',
+		'empty.deciding.text': 'Once the decision above is made, the next tasks show up here.',
 		'empty.waiting.title': 'Everything is waiting for something',
 		'empty.waiting.text': 'Nothing can start right now. Below you see what holds things up.',
 		'empty.provider.title': 'It is somebody else’s turn',
@@ -161,6 +167,12 @@ export const t = defineMessages({
 		},
 		'hint.subtasks': '{done} von {total} Teilaufgaben erledigt',
 
+		'decide.title': 'Erst entscheiden',
+		'decide.waiting': {
+			one: '{count} Aufgabe wartet darauf',
+			other: '{count} Aufgaben warten darauf'
+		},
+
 		'waiting.title': 'Wartet auf Dienstleister',
 		'waiting.hint': 'Hier ist gerade jemand anderes am Zug.',
 		'waiting.own': 'Für dich noch:',
@@ -179,6 +191,7 @@ export const t = defineMessages({
 		'blocked.title': 'Wartet noch',
 		'blocked.hint': 'Hier geht es weiter, sobald etwas anderes erledigt ist.',
 		'blocked.waitsFor': 'wartet auf',
+		'blocked.decision': 'Entscheidung: {question}',
 		'blocked.more': { one: '{count} weitere zeigen', other: '{count} weitere zeigen' },
 
 		'empty.done.title': 'Alles erledigt!',
@@ -192,6 +205,9 @@ export const t = defineMessages({
 			other:
 				'{count} Aufgaben sind noch nicht so weit. Schieb eine in eine „Bereit“-Spalte, dann taucht sie hier auf.'
 		},
+		'empty.deciding.title': 'Erst entscheiden, dann geht es weiter',
+		'empty.deciding.text':
+			'Sobald die Entscheidung oben gefallen ist, stehen hier die nächsten Aufgaben.',
 		'empty.waiting.title': 'Alles wartet gerade auf etwas',
 		'empty.waiting.text': 'Im Moment kann nichts losgehen. Unten siehst du, woran es hängt.',
 		'empty.provider.title': 'Gerade sind andere am Zug',

@@ -21,7 +21,11 @@ export const COMPACT_ZOOM_FOCUS = 0.85;
 export const READABLE_ZOOM = 0.5;
 /** On a phone smaller cards are no reading: rather a part of the picture, from its first card on. */
 export const READABLE_ZOOM_PHONE = 0.75;
+/** On a phone lying on its side, where the large titles serve up to `COMPACT_ZOOM_FOCUS`. */
+export const READABLE_ZOOM_LYING = 0.6;
 const PAD = 32;
+/** The same where the height is precious. */
+export const PAD_LYING = 12;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
 
@@ -33,17 +37,17 @@ export function zoomAt(v: View, k: number, px: number, py: number): View {
 }
 
 /** Show everything, centred; where `min` keeps it from fitting, start at the left and top. */
-export function fit(content: Box, frame: Box, min = MIN_ZOOM): View {
+export function fit(content: Box, frame: Box, min = MIN_ZOOM, pad = PAD): View {
 	const k = clamp(
 		Math.min(
-			(frame.width - 2 * PAD) / Math.max(content.width, 1),
-			(frame.height - 2 * PAD) / Math.max(content.height, 1)
+			(frame.width - 2 * pad) / Math.max(content.width, 1),
+			(frame.height - 2 * pad) / Math.max(content.height, 1)
 		),
 		min,
 		1
 	);
 	const place = (size: number, room: number) =>
-		size * k + 2 * PAD <= room ? (room - size * k) / 2 : PAD;
+		size * k + 2 * pad <= room ? (room - size * k) / 2 : pad;
 	return { k, x: place(content.width, frame.width), y: place(content.height, frame.height) };
 }
 
@@ -55,13 +59,14 @@ export function startAt(
 	card: Box & { x: number; y: number },
 	content: Box,
 	frame: Box,
-	min: number
+	min: number,
+	pad = PAD
 ): View {
-	const v = fit(content, frame, min);
+	const v = fit(content, frame, min, pad);
 	const place = (from: number, size: number, all: number, room: number, fitted: number) =>
-		all * v.k + 2 * PAD <= room
+		all * v.k + 2 * pad <= room
 			? fitted
-			: clamp(room / 2 - (from + size / 2) * v.k, room - PAD - all * v.k, PAD);
+			: clamp(room / 2 - (from + size / 2) * v.k, room - pad - all * v.k, pad);
 	return {
 		k: v.k,
 		x: place(card.x, card.width, content.width, frame.width, v.x),

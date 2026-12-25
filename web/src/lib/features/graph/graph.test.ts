@@ -74,6 +74,15 @@ describe('chains and neighbours', () => {
 });
 
 describe('view', () => {
+	it('gives away less of a low screen', () => {
+		const [content, low] = [
+			{ width: 1000, height: 400 },
+			{ width: 740, height: 274 }
+		];
+		expect(fit(content, low, 0.1, 12).k).toBeCloseTo(0.625);
+		expect(fit(content, low, 0.1).k).toBeCloseTo(0.525);
+		expect(fit({ width: 2000, height: 900 }, low, 0.6, 12)).toEqual({ k: 0.6, x: 12, y: 12 });
+	});
 	it('zooms around the pointer', () => {
 		const v = zoomAt({ x: 10, y: 20, k: 1 }, 0.5, 110, 220);
 		expect(v).toEqual({ k: 0.5, x: 60, y: 120 });

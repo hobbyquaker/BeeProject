@@ -25,9 +25,12 @@
 	);
 
 	async function remove() {
+		const waiting = new Set(decision.options.flatMap((o) => o.tasks.map((x) => x.id))).size;
 		const sure = await confirm({
 			title: t('decision.deleteTitle'),
-			body: t('decision.deleteBody'),
+			body: waiting
+				? `${t('decision.deleteBody')} ${t('need.deleteDecision', { count: waiting })}`
+				: t('decision.deleteBody'),
 			confirmLabel: core('common.delete'),
 			danger: true
 		});

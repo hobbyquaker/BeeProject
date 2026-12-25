@@ -67,7 +67,7 @@
 		oninput={(e) => onchange({ q: e.currentTarget.value })}
 		placeholder={tt('tl.search')}
 		aria-label={tt('tl.search')}
-		class="w-52 phone:w-auto phone:min-w-0 phone:flex-1 lying:w-auto lying:min-w-24 lying:flex-1"
+		class="w-52 phone:w-auto phone:min-w-0 phone:flex-1 lying:w-auto lying:max-w-64 lying:min-w-20 lying:flex-1"
 	/>
 
 	<Menu class="w-60">
@@ -76,7 +76,7 @@
 				{...props}
 				icon={ListFilter}
 				aria-label={tt('tl.filter')}
-				class={compact ? '!px-3' : ''}
+				class={compact ? '!px-3 lying:!px-2.5' : ''}
 			>
 				{#if !compact}{tt('tl.filter')}{/if}
 				<CountBadge {count} class="-mr-0.5" />
@@ -151,7 +151,12 @@
 
 	<Menu>
 		{#snippet trigger(props)}
-			<Button {...props} icon={Rows3} aria-label={tt('tl.group')} class={compact ? '!px-3' : ''}>
+			<Button
+				{...props}
+				icon={Rows3}
+				aria-label={tt('tl.group')}
+				class={compact ? '!px-3 lying:!px-2.5' : ''}
+			>
 				{#if !compact}
 					{view.group === groups[0] ? tt('tl.group') : tt(`tl.group.${view.group}`)}
 				{/if}

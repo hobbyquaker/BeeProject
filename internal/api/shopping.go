@@ -288,8 +288,11 @@ func buildShoppingOverview(data *store.ProjectShopping, rank *store.TodoRanking,
 		}
 		switch item.State {
 		case store.ShoppingOpen:
-			out.Totals.OpenCents += cents
 			g.OpenCents += cents
+			if task.NotNeeded != nil {
+				break // nobody will buy it
+			}
+			out.Totals.OpenCents += cents
 			if g.Next {
 				out.Totals.NextCents += cents
 			}

@@ -29,7 +29,9 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   one has begun.
 - Dependencies ("blocked by"), also across projects; cycles are refused.
 - Comments and an activity log. File attachments.
-- Decisions: a question with options on a task, decided later, with the rationale kept.
+- Decisions: a question with options on a task, decided later, with the rationale kept. Other tasks can depend on an
+  option: they wait for the decision, go ahead when their option is chosen, and are not needed when another one is. Such
+  a task is struck out, left out of what to do next and of the planned costs, never deleted, and back when the decision changes.
 - Commissions: planning to hire or book a service provider for a task (a tradesperson, a caterer, a venue),
   from finding one over quotes to the appointment and payment, with part payments such as a deposit. Booked work
   can become a subtask of its own, so that other tasks can wait for it.
@@ -54,10 +56,11 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   column; cards move by drag and drop or with the keyboard. A card shows how far the checklists in the description
   are ("3/19 done").
 - Todo view per project: what to do next, ranked by priority and dependencies (rules in api.md),
-  with a "mine" filter; blocked tasks listed below with what they wait for, and work that only waits for a
+  with a "mine" filter; above it the open decisions that hold tasks up; blocked tasks listed below with what they wait for, and work that only waits for a
   service provider in a group of its own.
 - Dependency graph per project, with a focus on one task: its subtasks and their order, drawn by dragging from
-  card to card.
+  card to card. A decision is a fork: a branch for each option leads to the tasks that hang on it, dashed while it is open;
+  the chosen branch is solid, the others fade. An option can be chosen right there.
 - Timeline (Gantt-like) per project: bars from the planned or actual start to the due date, with dependency arrows.
 - All projects at once: the board, the todo view, the timeline and the dependencies also show the tasks of all one's
   projects together, each marked with its project's colour and key. Projects can be switched off there. The board lays the

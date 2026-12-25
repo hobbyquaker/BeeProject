@@ -64,23 +64,23 @@
 		}
 	}
 	const look = (on: boolean) =>
-		`group flex w-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${rail ? 'h-15' : 'h-full'} ${on ? 'text-fg' : 'text-muted'}`;
+		`group flex w-full flex-col items-center justify-center gap-0.5 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${rail ? 'h-12 text-2xs leading-3.5' : 'h-full text-xs leading-4'} ${on ? 'text-fg' : 'text-muted'}`;
 </script>
 
 {#snippet face(id: Area, on: boolean)}
 	{const Icon = $derived(icons[id])}
 	{const unread = $derived(id === 'more' ? notifications.unread : 0)}
 	<span
-		class="relative flex h-7 {rail
-			? 'w-14'
-			: 'w-16'} items-center justify-center rounded-full transition-colors duration-200 {on
+		class="relative flex {rail
+			? 'h-6 w-11'
+			: 'h-7 w-16'} items-center justify-center rounded-full transition-colors duration-200 {on
 			? 'bg-accent text-on-accent'
 			: 'group-active:bg-hover'}"
 	>
-		<Icon size={21} strokeWidth={on ? 2.2 : 1.9} aria-hidden="true" />
+		<Icon size={rail ? 18 : 21} strokeWidth={on ? 2.2 : 1.9} aria-hidden="true" />
 		{#if unread > 0}
 			<span
-				class="absolute -top-1 {rail ? 'left-8' : 'left-9'} rounded-full ring-2 ring-surface"
+				class="absolute -top-1 {rail ? 'left-6' : 'left-9'} rounded-full ring-2 ring-surface"
 				aria-hidden="true"
 			>
 				<CountBadge count={unread} />
@@ -93,7 +93,7 @@
 
 <ul
 	class={rail
-		? 'flex w-17 flex-col gap-0.5 py-1'
+		? 'flex w-14 flex-col gap-0.5 py-1'
 		: 'mx-auto grid h-14 max-w-lg auto-cols-fr grid-flow-col'}
 	aria-label={t('tab.label')}
 >

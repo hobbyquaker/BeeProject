@@ -6,6 +6,8 @@
 	import { Assignees, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
 	import { daysFromToday, formatDay, t as core } from '$lib/i18n/index.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
+	import { isOver } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { usePanel } from './panel.svelte';
 	import TaskTitle from './TaskTitle.svelte';
 
@@ -42,7 +44,7 @@
 			{core('task.restricted')}
 		</span>
 	{:else}
-		{const done = $derived(task.status_category === 'done')}
+		{const done = $derived(isOver(task))}
 		{#if mark}
 			{@render mark()}
 		{:else}
@@ -74,8 +76,11 @@
 					<span class="shrink-0 text-xs text-subtle max-sm:hidden">{other.name}</span>
 				{/if}
 			</a>
-			{#if status || (task.due_date && !done)}
+			{#if status || task.not_needed || (task.due_date && !done)}
 				<span class="flex max-w-full shrink-0 items-center gap-2.5">
+					{#if task.not_needed}
+						<NotNeeded reason={task.not_needed} class="relative z-1" />
+					{/if}
 					{@render status?.()}
 					{#if task.due_date && !done}
 						<span

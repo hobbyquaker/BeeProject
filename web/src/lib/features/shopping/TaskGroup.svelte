@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** The items of one task in the overview, headed by the task. */
+	import { isOver } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { ArrowUp, Plus } from '@lucide/svelte';
 	import type { ShoppingGroup, ShoppingItem } from '$lib/api';
 	import {
@@ -35,7 +37,7 @@
 	let adding = $state(false);
 	const task = $derived(group.task);
 	const status = $derived(currentProject.status(task.status_id));
-	const done = $derived(task.status_category === 'done');
+	const done = $derived(isOver(task));
 </script>
 
 <Card padding="none" class="overflow-hidden">
@@ -58,6 +60,7 @@
 					<StatusDot category={task.status_category} color={status?.color} size={12} />
 					{status?.name ?? core(`category.${task.status_category}`)}
 				</span>
+				{#if task.not_needed}<NotNeeded reason={task.not_needed} />{/if}
 				{#if task.blocked}<Badge tone="warning" size="sm">{t('group.blocked')}</Badge>{/if}
 				{#if group.effective_priority !== task.priority}
 					<Tooltip text={t('group.boosted')}>

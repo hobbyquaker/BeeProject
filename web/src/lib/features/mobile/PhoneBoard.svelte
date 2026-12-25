@@ -397,7 +397,7 @@
 {#snippet subtaskView()}
 	<button
 		type="button"
-		class="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-hover lying:mr-0 lying:h-10"
+		class="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-hover lying:mr-0 lying:size-10"
 		aria-label={t('board.subtasks', { view: m(`board.view.${view}`) })}
 		aria-haspopup="dialog"
 		onclick={() => (choosing = true)}
@@ -415,13 +415,16 @@
 	</div>
 {:else}
 	<div class="flex h-full flex-col">
-		{#if everywhere}<ProjectFilter class="shrink-0 px-3 pt-2.5 lying:pt-1.5" />{/if}
+		{#if everywhere && !phone.lying}<ProjectFilter class="shrink-0 px-3 pt-2.5" />{/if}
 		{#if shownProjects.length === 0}<NoProject />{/if}
 		{#if phone.lying}
-			{#if subtasks.size > 0}
+			{#if everywhere || subtasks.size > 0}
 				<!-- At the end of the line with the names of the columns. -->
 				<div class="relative z-20 h-0">
-					<div class="absolute top-0 right-0 bg-canvas pl-1">{@render subtaskView()}</div>
+					<div class="bee-bar absolute top-0 right-0 flex h-9 items-center bg-canvas pl-1">
+						{#if everywhere}<ProjectFilter small />{/if}
+						{#if subtasks.size > 0}{@render subtaskView()}{/if}
+					</div>
 				</div>
 			{/if}
 		{:else}
@@ -485,15 +488,19 @@
 					aria-labelledby="column-tab-{s.id}"
 					inert={!phone.lying && i !== current}
 					style:width={phone.lying ? `${side.width}px` : null}
-					class="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-3 pt-0.5 pb-28 lying:px-1.5 lying:pt-0 lying:pb-20"
+					class="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-3 pt-0.5 pb-28 lying:px-1.5 lying:pt-0 lying:pb-[calc(4.25rem+var(--safe-bottom))]"
 				>
 					{#if phone.lying}
 						<h2
 							id="column-tab-{s.id}"
-							class="sticky top-0 z-10 -mx-1.5 flex h-10 items-center gap-2 bg-canvas px-3 text-sm font-semibold text-fg {subtasks.size >
-								0 && i === first + side.count - 1
-								? 'pr-9'
-								: ''}"
+							class="sticky top-0 z-10 -mx-1.5 flex h-9 items-center gap-2 bg-canvas px-3 text-sm font-semibold text-fg {i !==
+							first + side.count - 1
+								? ''
+								: everywhere
+									? 'pr-24'
+									: subtasks.size > 0
+										? 'pr-9'
+										: ''}"
 						>
 							<StatusDot category={s.category} color={s.color} label="" />
 							<span class="truncate">{s.name}</span>

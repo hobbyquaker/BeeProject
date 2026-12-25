@@ -133,7 +133,7 @@ func TestTaskSummary(t *testing.T) {
 	wantKeys := strings.Fields(`assignees attachment_count blocked blocked_by_count blocks_count checklist_count checklist_done_count comment_count commission_open_count commissioned
 		completed_at created_at due_date id label_ids number open_blocker_ids open_decision_count parent_id planned_start_date position priority
 		project_id ref shopping_open_cents shopping_open_count started_at status_category status_id subtask_count
-		subtask_done_count title updated_at`)
+		subtask_done_count subtask_not_needed_count not_needed title updated_at waiting_decisions`)
 	sort.Strings(wantKeys)
 	if !reflect.DeepEqual(keys, wantKeys) {
 		t.Errorf("json keys:\n got %v\nwant %v", keys, wantKeys)

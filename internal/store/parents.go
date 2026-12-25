@@ -19,6 +19,8 @@ const CodeStatusFromSubtasks = "status_from_subtasks"
 //   - one is active, or some are done and some not: the first active status;
 //   - else the status of the least advanced subtask, the one furthest to the left.
 //
+// Subtasks that are not needed (needs.go) do not count, as if they were not there.
+//
 // A project may have no active status. A task that is partly done then stands with its least
 // advanced open subtask.
 func parentStatus(columns []Status, subtasks map[int64]int) *Status {
@@ -144,7 +146,9 @@ func (s *Store) followed(ctx context.Context, q Queryer, taskID, gone int64, col
 		}
 		columns[cur.ProjectID] = slices.DeleteFunc(all, func(c Status) bool { return c.ID == gone })
 	}
-	ids, err := queryIDs(ctx, q, `SELECT status_id FROM tasks WHERE parent_id = ?`, taskID)
+	ids, err := queryIDs(ctx, q, `
+		SELECT c.status_id FROM tasks c JOIN statuses cs ON cs.id = c.status_id
+		WHERE c.parent_id = ? AND `+countedSubtaskSQL, taskID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -155,9 +159,12 @@ func (s *Store) followed(ctx context.Context, q Queryer, taskID, gone int64, col
 	return cur, parentStatus(columns[cur.ProjectID], count), nil
 }
 
+// hasSubtasks says whether the task has subtasks it follows: those that are not needed do not count.
 func hasSubtasks(ctx context.Context, q Queryer, taskID int64) (bool, error) {
 	var has bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ?)`, taskID).Scan(&has)
+	err := q.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM tasks c JOIN statuses cs ON cs.id = c.status_id
+		               WHERE c.parent_id = ? AND `+countedSubtaskSQL+`)`, taskID).Scan(&has)
 	return has, err
 }
 

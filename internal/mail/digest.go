@@ -100,10 +100,18 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 			return nil, err
 		}
 		// The ids of everything that may be shown, to load the tasks in one go.
-		var ids []int64
+		var ids, decisionIDs []int64
 		for _, e := range ranking.Entries() {
 			ids = append(ids, e.TaskID) // done ones too: an open subtask is named with its parent
 			ids = append(ids, e.WaitingFor...)
+			decisionIDs = append(decisionIDs, e.Decisions...)
+		}
+		decisions, err := s.store.DecisionsByID(ctx, q, decisionIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range decisions {
+			ids = append(ids, d.TaskID)
 		}
 		tasks, err := s.store.TaskSummariesFor(ctx, q, st.UserID, ids)
 		if err != nil {
@@ -197,18 +205,29 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 					continue
 				}
 				tv := view(t)
-				var blockers []*store.TaskSummary
-				for _, id := range e.WaitingFor {
-					if b := tasks[id]; b != nil {
-						blockers = append(blockers, b)
+				var waits []string // first the decisions: they can be taken right away
+				for _, id := range e.Decisions {
+					d := decisions[id]
+					if d == nil || tasks[d.TaskID] == nil {
+						continue
+					}
+					if h := tasks[d.TaskID]; h.Restricted {
+						waits = append(waits, l.t("digest.decision.of", h.Ref))
+					} else {
+						waits = append(waits, l.t("digest.decision", l.quote(d.Question)))
 					}
 				}
-				switch len(blockers) {
+				for _, id := range e.WaitingFor {
+					if b := tasks[id]; b != nil {
+						waits = append(waits, name(b))
+					}
+				}
+				switch len(waits) {
 				case 0:
 				case 1:
-					tv.Note = l.t("digest.waits.for", name(blockers[0]))
+					tv.Note = l.t("digest.waits.for", waits[0])
 				default:
-					tv.Note = l.n("digest.waits.for.more", len(blockers)-1, name(blockers[0]))
+					tv.Note = l.n("digest.waits.for.more", len(waits)-1, waits[0])
 				}
 				tv.Note = upperFirst(tv.Note)
 				dp.Waiting = append(dp.Waiting, tv)
@@ -219,7 +238,7 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 		dueCut := 0
 		for _, e := range ranking.Entries() {
 			t := tasks[e.TaskID]
-			if t == nil || t.ProjectID != p.ID || e.State == todo.StateDone || t.DueDate == nil || *t.DueDate > horizon {
+			if t == nil || t.ProjectID != p.ID || e.State == todo.StateDone || e.State == todo.StateNotNeeded || t.DueDate == nil || *t.DueDate > horizon {
 				continue
 			}
 			if !e.AssignedTo(st.UserID) && len(e.AssigneeIDs) > 0 {
@@ -259,15 +278,15 @@ func (s *Service) buildDigest(ctx context.Context, q store.Queryer, st *store.Se
 		if unassigned > 0 {
 			dp.Also = append(dp.Also, Link{l.n("digest.unassigned", unassigned), k.todo(p.Key)})
 		}
-		shopping, decisions, err := s.store.OpenCounts(ctx, q, p.ID)
+		shopping, openDecisions, err := s.store.OpenCounts(ctx, q, p.ID)
 		if err != nil {
 			return nil, err
 		}
 		if shopping > 0 {
 			dp.Also = append(dp.Also, Link{l.n("digest.shopping", shopping), k.project(p.Key) + "/shopping"})
 		}
-		if decisions > 0 {
-			dp.Also = append(dp.Also, Link{l.n("digest.decisions", decisions), k.project(p.Key) + "/decisions"})
+		if openDecisions > 0 {
+			dp.Also = append(dp.Also, Link{l.n("digest.decisions", openDecisions), k.project(p.Key) + "/decisions"})
 		}
 		v.Projects = append(v.Projects, dp)
 	}

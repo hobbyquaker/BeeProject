@@ -482,8 +482,8 @@ func TestTodoGraphTimelineAccess(t *testing.T) {
 	dbtest.Member(t, env.db, p.ID, mia.ID, "member")
 	dbtest.Member(t, env.db, p.ID, vic.ID, "viewer")
 	for view, empty := range map[string]string{
-		"todo":     `{"blocked":[],"next":[],"waiting_for_provider":[]}`,
-		"graph":    `{"edges":[],"nodes":[]}`,
+		"todo":     `{"blocked":[],"decisions":[],"next":[],"waiting_for_provider":[]}`,
+		"graph":    `{"nodes":[],"edges":[],"decisions":[]}`,
 		"timeline": `{"edges":[],"tasks":[]}`,
 	} {
 		path := fmt.Sprintf("/projects/%d/%s", p.ID, view)

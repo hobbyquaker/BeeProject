@@ -6,7 +6,14 @@
  *   $effect(() => graph.open(projectId, includeDone));
  *   $effect(() => graph.connect());
  */
-import { api, isRestricted, type Graph, type Id, type TaskLink } from '$lib/api';
+import {
+	api,
+	isRestricted,
+	type Graph,
+	type GraphDecision,
+	type Id,
+	type TaskLink
+} from '$lib/api';
 import { allProjects } from '$lib/stores/allProjects.svelte';
 import { live } from '$lib/stores/live.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
@@ -27,6 +34,9 @@ export class DependencyGraph {
 			(this.#raw?.nodes ?? []).map((n) => [n.id, isRestricted(n) ? n : (tasks.get(n.id) ?? n)])
 		)
 	);
+	get decisions(): readonly GraphDecision[] {
+		return this.#raw?.decisions ?? [];
+	}
 	get edges() {
 		return this.#raw?.edges ?? [];
 	}
@@ -95,7 +105,19 @@ export class DependencyGraph {
 	}
 }
 
+/** Also what was decided: the branches change with it, though not their places. */
 const shape = (g: Graph): string =>
 	g.nodes.map((n) => (isRestricted(n) ? `${n.id}r` : n.id)).join() +
 	'|' +
-	g.edges.map((e) => `${e.from}>${e.to}`).join();
+	g.edges.map((e) => `${e.from}>${e.to}`).join() +
+	'|' +
+	JSON.stringify(
+		g.decisions.map((d) => [
+			d.id,
+			d.question,
+			d.state,
+			d.options,
+			d.task.id,
+			!isRestricted(d.task) && d.task.not_needed !== null
+		])
+	);

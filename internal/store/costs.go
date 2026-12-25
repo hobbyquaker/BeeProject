@@ -36,6 +36,9 @@ func SumCommissions(list []Commission) CommissionTotals {
 		job := job{c.TaskID, strings.ToLower(strings.TrimSpace(c.Title))}
 		switch c.State {
 		case CommissionRequested, CommissionQuoted:
+			if c.TaskNotNeeded {
+				continue // nobody will order it
+			}
 			if best := cheapest[job]; c.QuoteCents != nil && (best == nil || *c.QuoteCents < *best.QuoteCents) {
 				cheapest[job] = c
 			}
@@ -87,10 +90,10 @@ func (s *Store) ProjectCosts(ctx context.Context, q Queryer, projectID int64) (*
 	}
 	m := &out.Materials
 	if err := q.QueryRowContext(ctx, `
-		SELECT coalesce(sum(CASE WHEN i.state = 'open' THEN i.quantity * i.unit_price_cents END), 0),
+		SELECT coalesce(sum(CASE WHEN i.state = 'open' AND (s.category = 'done' OR t.id NOT IN `+notNeededSQL+`) THEN i.quantity * i.unit_price_cents END), 0),
 		       coalesce(sum(CASE WHEN i.state = 'ordered' THEN i.quantity * i.unit_price_cents END), 0),
 		       coalesce(sum(CASE WHEN i.state = 'bought' THEN i.quantity * i.unit_price_cents END), 0)
-		FROM shopping_items i JOIN tasks t ON t.id = i.task_id
+		FROM shopping_items i JOIN tasks t ON t.id = i.task_id JOIN statuses s ON s.id = t.status_id
 		WHERE t.project_id = ?`, projectID).Scan(&m.OpenCents, &m.OrderedCents, &m.BoughtCents); err != nil {
 		return nil, err
 	}

@@ -4,17 +4,19 @@
  * task does not change.
  */
 import { api, isRestricted, type Id, type TaskLink, type TaskSummary } from '$lib/api';
+import { isOver } from '$lib/features/decisions/need';
 
 const cache = new Map<Id, { stamp: string; promise: Promise<TaskLink[]> }>();
 
 /** The blockers of a task that are not done yet (tasks the user may not see come as `restricted`). */
 export function openBlockers(task: TaskSummary): Promise<TaskLink[]> {
+	if (!task.open_blocker_ids.length) return Promise.resolve([]);
 	const stamp = `${task.updated_at}/${task.open_blocker_ids.join()}`;
 	const hit = cache.get(task.id);
 	if (hit && hit.stamp === stamp) return hit.promise;
 	const promise = api.tasks
 		.get(task.id)
-		.then((d) => d.blocked_by.filter((b) => isRestricted(b) || b.status_category !== 'done'));
+		.then((d) => d.blocked_by.filter((b) => isRestricted(b) || !isOver(b)));
 	cache.set(task.id, { stamp, promise });
 	promise.catch(() => cache.delete(task.id));
 	if (cache.size > 200) cache.delete(cache.keys().next().value as Id);

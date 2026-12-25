@@ -15,7 +15,7 @@ const (
 	ActionWaitForAppointment = "wait_for_appointment"
 	ActionConfirmDone        = "confirm_done"
 	ActionPay                = "pay"
-	// Only on a task that is done.
+	// Only on a task that is done or not needed.
 	ActionTurnDown = "turn_down"
 	ActionDrop     = "drop"
 )
@@ -51,10 +51,11 @@ func (c *Commission) NextAction(today string) string {
 	return ""
 }
 
-// NextActionOn is NextAction with a look at the task. Nobody is looked for or hired for finished work: whoever
+// NextActionOn is NextAction with a look at the task. Nobody is looked for or hired for work that is finished, or
+// that is not needed: whoever
 // was asked is still to be turned down, and what was only planned can go. What was ordered goes on as usual.
-func (c *Commission) NextActionOn(taskDone bool, today string) string {
-	if taskDone {
+func (c *Commission) NextActionOn(taskOver bool, today string) string {
+	if taskOver {
 		switch c.State {
 		case CommissionPlanned:
 			return ActionDrop

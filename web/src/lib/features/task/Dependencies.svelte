@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** What this task waits for, and what waits for it. */
+	/** What this task waits for, what decides whether it is needed, and what waits for it. */
 	import { Plus, X } from '@lucide/svelte';
 	import {
 		api,
@@ -13,6 +13,7 @@
 	import { errorMessage } from '$lib/utils/errors';
 	import { t } from './messages';
 	import { usePanel } from './panel.svelte';
+	import OnlyIf from './OnlyIf.svelte';
 	import Section from './Section.svelte';
 	import TaskPicker from './TaskPicker.svelte';
 	import TaskRow from './TaskRow.svelte';
@@ -73,7 +74,7 @@
 <Section
 	id="dependencies"
 	title={t('deps.title')}
-	count={detail.blockedBy.length + detail.blocks.length}
+	count={detail.blockedBy.length + detail.blocks.length + detail.options.length}
 >
 	<div class="flex flex-col gap-4">
 		{#each sides as { side, title, list } (side)}
@@ -131,6 +132,7 @@
 					{/if}
 				</div>
 			{/if}
+			{#if side === 'blockedBy'}<OnlyIf {taskId} />{/if}
 		{/each}
 	</div>
 </Section>

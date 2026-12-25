@@ -94,6 +94,13 @@ func (a *API) listDecisions(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	decisions := make([]*store.Decision, len(list))
+	for i := range list {
+		decisions[i] = &list[i]
+	}
+	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
+		return err
+	}
 	httpx.WriteJSON(w, http.StatusOK, list)
 	return nil
 }
@@ -127,12 +134,12 @@ func (a *API) createDecision(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	d, err := a.store.CreateDecision(r.Context(), currentUser(r).ID, taskID, f, options)
-	return writeDecision(w, http.StatusCreated, d, err)
+	return a.writeDecision(w, r, http.StatusCreated, d, err)
 }
 
 // writeDecision ends a request that changed a decision: it sends the decision, or turns the
 // store's error into the contract's.
-func writeDecision(w http.ResponseWriter, status int, d *store.Decision, err error) error {
+func (a *API) writeDecision(w http.ResponseWriter, r *http.Request, status int, d *store.Decision, err error) error {
 	switch {
 	case errors.Is(err, store.ErrNotAnOption):
 		return httpx.Invalid("option_id", "is not an option of this decision")
@@ -143,6 +150,9 @@ func writeDecision(w http.ResponseWriter, status int, d *store.Decision, err err
 	case errors.Is(err, store.ErrTooManyOptions):
 		return httpx.Conflict("a decision has at most %d options", store.MaxDecisionOptions)
 	case err != nil:
+		return err
+	}
+	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, d); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, status, d)
@@ -197,7 +207,7 @@ func (a *API) updateDecision(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	d, err := a.store.UpdateDecision(r.Context(), currentUser(r).ID, id, in.apply)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) deleteDecision(w http.ResponseWriter, r *http.Request) error {
@@ -226,7 +236,7 @@ func (a *API) addDecisionOption(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	d, err := a.store.AddDecisionOption(r.Context(), currentUser(r).ID, id, f)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) orderDecisionOptions(w http.ResponseWriter, r *http.Request) error {
@@ -244,7 +254,7 @@ func (a *API) orderDecisionOptions(w http.ResponseWriter, r *http.Request) error
 		return httpx.Invalid("ids", "is required")
 	}
 	d, err := a.store.OrderDecisionOptions(r.Context(), currentUser(r).ID, id, in.IDs.Value)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) updateDecisionOption(w http.ResponseWriter, r *http.Request) error {
@@ -257,7 +267,7 @@ func (a *API) updateDecisionOption(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	d, err := a.store.UpdateDecisionOption(r.Context(), currentUser(r).ID, id, optionID, in.apply)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) deleteDecisionOption(w http.ResponseWriter, r *http.Request) error {
@@ -266,7 +276,7 @@ func (a *API) deleteDecisionOption(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	d, err := a.store.DeleteDecisionOption(r.Context(), currentUser(r).ID, id, optionID)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) decide(w http.ResponseWriter, r *http.Request) error {
@@ -291,7 +301,7 @@ func (a *API) decide(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	d, err := a.store.Decide(r.Context(), currentUser(r).ID, id, in.OptionID.Value, in.Rationale.Set, rationale)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) reopenDecision(w http.ResponseWriter, r *http.Request) error {
@@ -300,7 +310,7 @@ func (a *API) reopenDecision(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	d, err := a.store.ReopenDecision(r.Context(), currentUser(r).ID, id)
-	return writeDecision(w, http.StatusOK, d, err)
+	return a.writeDecision(w, r, http.StatusOK, d, err)
 }
 
 func (a *API) projectDecisions(w http.ResponseWriter, r *http.Request) error {
@@ -321,6 +331,13 @@ func (a *API) projectDecisions(w http.ResponseWriter, r *http.Request) error {
 	}
 	list, err := a.store.ProjectDecisions(r.Context(), a.store.DB(), projectID, open, decided)
 	if err != nil {
+		return err
+	}
+	decisions := make([]*store.Decision, len(list))
+	for i := range list {
+		decisions[i] = &list[i].Decision
+	}
+	if err := a.store.AttachOptionTasks(r.Context(), a.store.DB(), currentUser(r).ID, decisions...); err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)

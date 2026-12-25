@@ -1,9 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+
+	"github.com/hobbyquaker/BeeProject/internal/todo"
 )
 
 // The states of a decision.
@@ -47,6 +50,9 @@ type DecisionOption struct {
 	Description *string `json:"description"`
 	PriceCents  *int64  `json:"price_cents"` // in the project's currency; nil: no price known
 	Position    float64 `json:"position"`
+
+	// Tasks are those that are only needed if this option is chosen; filled in by AttachOptionTasks.
+	Tasks []TaskSummary `json:"tasks"`
 }
 
 // DecisionFields are the fields of a decision that a client edits directly.
@@ -156,6 +162,17 @@ func (s *Store) Decision(ctx context.Context, q Queryer, id int64) (*Decision, e
 	return &list[0], nil
 }
 
+// DecisionsByID returns the given decisions by id; those that do not exist are missing.
+func (s *Store) DecisionsByID(ctx context.Context, q Queryer, ids []int64) (map[int64]*Decision, error) {
+	in, args := In(ids)
+	list, err := s.decisions(ctx, q, `WHERE d.id IN (`+in+`)`, args...)
+	out := make(map[int64]*Decision, len(list))
+	for i := range list {
+		out[list[i].ID] = &list[i]
+	}
+	return out, err
+}
+
 // DecisionOfOption returns the id of the decision an option belongs to, or ErrNotFound.
 func (s *Store) DecisionOfOption(ctx context.Context, q Queryer, optionID int64) (int64, error) {
 	var id int64
@@ -210,7 +227,8 @@ func addDecisionOption(ctx context.Context, tx *Tx, decisionID int64, o Decision
 }
 
 // changeDecision runs change on the current decision in a transaction. If change reports that
-// it wrote something, updated_at moves and the events go out; otherwise nothing happens.
+// it wrote something, updated_at moves and the events go out, also for the tasks that depend on an
+// option of the decision (needs.go); otherwise nothing happens.
 func (s *Store) changeDecision(ctx context.Context, actorID, id int64, change func(tx *Tx, d *Decision) (changed bool, err error)) (*Decision, error) {
 	var d *Decision
 	err := s.Tx(ctx, func(tx *Tx) error {
@@ -218,10 +236,23 @@ func (s *Store) changeDecision(ctx context.Context, actorID, id int64, change fu
 		if d, err = s.Decision(ctx, tx, id); err != nil {
 			return err
 		}
+		waited, err := s.optionDependents(ctx, tx, id, 0)
+		if err != nil {
+			return err
+		}
+		before, err := s.needsBefore(ctx, tx, waited...)
+		if err != nil {
+			return err
+		}
 		changed, err := change(tx, d)
 		if err != nil || !changed {
 			return err
 		}
+		touched, err := s.needsAfter(ctx, tx, actorID, before)
+		if err != nil {
+			return err
+		}
+		s.tasksChanged(ctx, tx, actorID, touched, waited)
 		if _, err := tx.ExecContext(ctx, `UPDATE decisions SET updated_at = ? WHERE id = ?`, Now(), id); err != nil {
 			return err
 		}
@@ -286,7 +317,7 @@ func (s *Store) UpdateDecisionOption(ctx context.Context, actorID, id, optionID 
 	})
 }
 
-// DeleteDecisionOption removes an option. ErrOptionChosen if it is the chosen one.
+// DeleteDecisionOption removes an option; tasks that depended on it no longer do. ErrOptionChosen if it is the chosen one.
 func (s *Store) DeleteDecisionOption(ctx context.Context, actorID, id, optionID int64) (*Decision, error) {
 	return s.changeDecision(ctx, actorID, id, func(tx *Tx, d *Decision) (bool, error) {
 		if d.option(optionID) == nil {
@@ -294,6 +325,9 @@ func (s *Store) DeleteDecisionOption(ctx context.Context, actorID, id, optionID 
 		}
 		if d.ChosenOptionID != nil && *d.ChosenOptionID == optionID {
 			return false, ErrOptionChosen
+		}
+		if err := s.logOptionDependenciesGone(ctx, tx, actorID, d, optionID); err != nil {
+			return false, err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM decision_options WHERE id = ?`, optionID)
 		return true, err
@@ -380,9 +414,25 @@ func (s *Store) DeleteDecision(ctx context.Context, actorID, id int64) error {
 		if err != nil {
 			return err
 		}
+		waited, err := s.optionDependents(ctx, tx, id, 0)
+		if err != nil {
+			return err
+		}
+		before, err := s.needsBefore(ctx, tx, waited...)
+		if err != nil {
+			return err
+		}
+		if err := s.logOptionDependenciesGone(ctx, tx, actorID, d, 0); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE id = ?`, id); err != nil {
 			return err
 		}
+		touched, err := s.needsAfter(ctx, tx, actorID, before)
+		if err != nil {
+			return err
+		}
+		s.tasksChanged(ctx, tx, actorID, touched, waited)
 		if err := s.AddActivity(ctx, tx, d.TaskID, actorID, ActDecisionRemoved, map[string]any{"question": d.Question}); err != nil {
 			return err
 		}
@@ -406,7 +456,8 @@ type ProjectDecision struct {
 	EffectivePriority Priority     `json:"effective_priority"`
 }
 
-// ProjectDecisions lists the decisions of a project: the open ones in the todo order of their
+// ProjectDecisions lists the decisions of a project: first the open ones that tasks of the todo
+// view wait for, in the order of those, then the other open ones in the todo order of their
 // tasks (those of one task by creation), then the decided ones, newest first.
 func (s *Store) ProjectDecisions(ctx context.Context, q Queryer, projectID int64, open, decided bool) ([]ProjectDecision, error) {
 	list, err := s.decisions(ctx, q, `
@@ -434,6 +485,19 @@ func (s *Store) ProjectDecisions(ctx context.Context, q Queryer, projectID int64
 	if err != nil {
 		return nil, err
 	}
+	// What tasks that are up for work wait for comes first.
+	type hold struct {
+		position int
+		priority Priority
+	}
+	holds := map[int64]hold{}
+	for _, e := range rank.Listed(todo.StateBlocked) { // the most important first
+		for _, id := range e.Decisions {
+			if _, ok := holds[id]; !ok {
+				holds[id] = hold{e.Position, Priority(e.EffectivePriority)}
+			}
+		}
+	}
 	openCount := 0
 	for _, d := range list {
 		task := byID[d.TaskID]
@@ -443,8 +507,20 @@ func (s *Store) ProjectDecisions(ctx context.Context, q Queryer, projectID int64
 		if d.State == DecisionOpen {
 			openCount++
 		}
-		out = append(out, ProjectDecision{Decision: d, Task: task, EffectivePriority: rank.EffectivePriority(task.ID)})
+		out = append(out, ProjectDecision{Decision: d, Task: task, EffectivePriority: max(rank.EffectivePriority(task.ID), holds[d.ID].priority)})
 	}
-	slices.SortStableFunc(out[:openCount], func(a, b ProjectDecision) int { return rank.Compare(a.Task.ID, b.Task.ID) })
+	slices.SortStableFunc(out[:openCount], func(a, b ProjectDecision) int {
+		x, xHolds := holds[a.Decision.ID]
+		y, yHolds := holds[b.Decision.ID]
+		switch {
+		case xHolds && yHolds:
+			return cmp.Compare(x.position, y.position)
+		case xHolds:
+			return -1
+		case yHolds:
+			return 1
+		}
+		return rank.Compare(a.Task.ID, b.Task.ID)
+	})
 	return out, nil
 }

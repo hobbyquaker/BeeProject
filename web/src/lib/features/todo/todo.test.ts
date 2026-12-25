@@ -56,6 +56,7 @@ const waiting = (t: TaskSummary, by: TaskSummary) => ({
 	task: t,
 	effective_priority: 'medium' as const,
 	waiting_for: [by],
+	waiting_decisions: [],
 	parent: null
 });
 
@@ -219,11 +220,13 @@ describe('reasons', () => {
 describe('TodoList', () => {
 	const [a, b] = [1, 2];
 	const before = (): Todo => ({
+		decisions: [],
 		next: [entry({ task: task(a) })],
 		waiting_for_provider: [],
 		blocked: [waiting(task(b), task(a))]
 	});
 	const after = (): Todo => ({
+		decisions: [],
 		next: [entry({ task: task(b) })],
 		waiting_for_provider: [],
 		blocked: []

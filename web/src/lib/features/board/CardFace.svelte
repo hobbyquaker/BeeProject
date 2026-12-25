@@ -22,6 +22,8 @@
 	import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
 	import { labelOf } from '$lib/stores/allProjects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
+	import { isOver } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import BlockersTip from './BlockersTip.svelte';
 	import { openBlockers } from './blockers';
 	import { m } from './messages';
@@ -37,7 +39,7 @@
 	const small = $derived(task.parent_id !== null);
 
 	const MAX_LABELS = 3;
-	const done = $derived(task.status_category === 'done');
+	const done = $derived(isOver(task));
 	const labels = $derived(task.label_ids.map(labelOf).filter((l) => l !== undefined));
 	const dueIn = $derived(task.due_date ? daysFromToday(task.due_date) : null);
 	const overdue = $derived(!done && dueIn !== null && dueIn < 0);
@@ -85,6 +87,7 @@
 	);
 	const hasMeta = $derived(
 		waiting !== null ||
+			task.not_needed !== null ||
 			provider !== null ||
 			task.due_date !== null ||
 			task.subtask_count > 0 ||
@@ -108,7 +111,15 @@
 				? 'text-muted'
 				: 'text-fg'}"
 		>
-			<TaskTitle {task} {parent} wrap cap={28} parentClass={done ? '' : 'font-normal text-muted'} />
+			<span class={task.not_needed ? 'line-through decoration-line-strong' : ''}>
+				<TaskTitle
+					{task}
+					{parent}
+					wrap
+					cap={28}
+					parentClass={done ? '' : 'font-normal text-muted'}
+				/>
+			</span>
 		</p>
 		<Assignees users={task.assignees} size="xs" tooltip={tips} class="shrink-0" />
 	</div>
@@ -118,7 +129,7 @@
 			? 'text-muted'
 			: 'text-fg'}"
 	>
-		{task.title}
+		<span class={task.not_needed ? 'line-through decoration-line-strong' : ''}>{task.title}</span>
 	</p>
 {/if}
 
@@ -154,7 +165,9 @@
 				: '-mt-1'}"
 	>
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+			{#if task.not_needed}<NotNeeded reason={task.not_needed} tip={tips} />{/if}
 			{#if waiting}
+				{const forDecision = $derived(waiting.decisions.length > 0)}
 				<Tooltip side="bottom" disabled={!tips}>
 					{#snippet content()}<BlockersTip
 							{waiting}
@@ -162,11 +175,18 @@
 						/>{/snippet}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<span
-						class="inline-flex h-5 items-center gap-1 rounded-full bg-danger-soft px-1.5 text-[0.6875rem] font-semibold text-danger-text"
+						class="inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold {forDecision
+							? 'bg-accent-soft text-accent-text'
+							: 'bg-danger-soft text-danger-text'}"
 						onpointerenter={() => tips && void openBlockers(waiting.task).catch(() => {})}
 					>
-						<Hourglass size={11} strokeWidth={2.4} aria-hidden="true" />
-						{m('board.card.blocked')}
+						{#if forDecision}
+							<CircleHelp size={11} strokeWidth={2.4} aria-hidden="true" />
+							{m('board.card.waitsDecision')}
+						{:else}
+							<Hourglass size={11} strokeWidth={2.4} aria-hidden="true" />
+							{m('board.card.blocked')}
+						{/if}
 					</span>
 				</Tooltip>
 			{/if}

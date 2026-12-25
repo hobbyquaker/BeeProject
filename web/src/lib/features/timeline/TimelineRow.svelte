@@ -4,10 +4,12 @@
 	 * bar on the time axis. What a bar looks like is decided in `model.ts` (`barOf`); this
 	 * component only draws it and reports pointer and key input to the view.
 	 */
-	import { Check, ChevronRight, Flag, Lock, TriangleAlert } from '@lucide/svelte';
+	import { Check, ChevronRight, CircleHelp, Flag, Lock, TriangleAlert } from '@lucide/svelte';
 	import { Assignees, ProjectMark, StatusDot, Tooltip } from '$lib/components/ui';
 	import { inAllProjects } from '$lib/features/all/context';
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
+	import { isOver, notNeededText, waitText } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { formatDate } from '$lib/i18n/index.svelte';
 	import { projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { projectColor } from '$lib/utils/projectColor';
@@ -29,6 +31,8 @@
 		canEdit: boolean;
 		/** Narrow screen: only the title on the left. */
 		compact: boolean;
+		/** On a phone lying on its side: less of an indent. */
+		lying?: boolean;
 		/** The row stands below the heading of its project. */
 		underProject?: boolean;
 		/** Being dragged or moved by keyboard right now. */
@@ -51,6 +55,7 @@
 		dayWidth,
 		canEdit,
 		compact,
+		lying = false,
 		underProject = false,
 		active,
 		violation,
@@ -66,6 +71,7 @@
 	const everywhere = inAllProjects();
 	const project = $derived(everywhere ? projectOf(task.project_id) : undefined);
 	const done = $derived(task.status_category === 'done');
+	const over = $derived(isOver(task));
 	const sub = $derived(row.depth === 1);
 
 	const x = (day: number) => (day - firstDay) * dayWidth;
@@ -94,7 +100,14 @@
 		else if (bar.due !== null) parts.push(formatDate(dateOfDay(bar.due)));
 		return parts.join(' – ');
 	});
-	const label = $derived(tt('tl.bar.label', { ref: task.ref, title: task.title, dates }));
+	const label = $derived(
+		[
+			tt('tl.bar.label', { ref: task.ref, title: task.title, dates }),
+			task.not_needed && notNeededText(task.not_needed)
+		]
+			.filter(Boolean)
+			.join(', ')
+	);
 
 	// The ghost of a due marker that follows the pointer on a row without dates.
 	let ghost = $state<number | null>(null);
@@ -105,14 +118,14 @@
 </script>
 
 <div
-	class={['tl-row', { 'tl-sub': sub, 'tl-active': active }]}
+	class={['tl-row', { 'tl-sub': sub, 'tl-active': active, 'tl-not-needed': task.not_needed }]}
 	style="top:{top}px;height:{height}px;--c:var(--cat-{task.status_category})"
 	data-row={task.ref}
 >
 	<div
 		class="tl-cell"
 		data-project-color={project ? projectColor(project) : undefined}
-		style="width:{leftWidth}px;padding-left:{(compact ? 6 : 10) + row.depth * 18}px"
+		style="width:{leftWidth}px;padding-left:{(compact ? 6 : 10) + row.depth * (lying ? 8 : 18)}px"
 	>
 		{#if project}
 			<!-- A band down the rows of a project. -->
@@ -134,7 +147,7 @@
 				/>
 			</button>
 		{:else}
-			<span class="w-5 shrink-0"></span>
+			<span class="w-5 shrink-0 lying:w-3.5"></span>
 		{/if}
 		<StatusDot
 			category={task.status_category}
@@ -148,14 +161,18 @@
 			title={task.title}
 		>
 			{#if !compact}
-				<TaskMark {task} {done} tip={false} class="shrink-0" />
+				<TaskMark {task} done={over} tip={false} class="shrink-0" />
 			{:else if project && !underProject}
 				<ProjectMark {project} as="chip" class="self-center" />
 			{/if}
 			<span
-				class="truncate {sub ? 'text-[0.8125rem]' : 'text-sm font-medium'} {done
-					? 'text-muted'
-					: 'text-fg'}"
+				class="truncate {sub
+					? 'text-[0.8125rem] lying:text-xs'
+					: 'text-sm font-medium lying:text-[0.8125rem]'} {task.not_needed
+					? 'text-muted line-through decoration-line-strong'
+					: done
+						? 'text-muted'
+						: 'text-fg'}"
 			>
 				{task.title}
 			</span>
@@ -164,6 +181,15 @@
 			<Tooltip text={tt(`tl.violation.${violation.kind}`, { ref: violation.ref })}>
 				<span class="tl-flag text-danger-text" role="img" aria-label={tt('tl.legend.conflict')}>
 					<TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />
+				</span>
+			</Tooltip>
+		{:else if task.not_needed}
+			<NotNeeded reason={task.not_needed} />
+		{:else if task.waiting_decisions.length && !compact}
+			{const text = $derived(task.waiting_decisions.map(waitText).join(', '))}
+			<Tooltip {text}>
+				<span class="tl-flag text-accent-text" role="img" aria-label={text}>
+					<CircleHelp size={14} strokeWidth={2.2} aria-hidden="true" />
 				</span>
 			</Tooltip>
 		{:else if task.blocked && !compact}
@@ -385,6 +411,10 @@
 	}
 
 	/* ── bars ── */
+	.tl-not-needed .tl-track {
+		opacity: 0.42;
+		filter: grayscale(0.7);
+	}
 	.tl-bar {
 		position: absolute;
 		top: 50%;

@@ -127,13 +127,20 @@ export interface TaskSummary {
 	/** Read-only: set by the server when the task enters an `active` status. */
 	started_at: Timestamp | null;
 	position: number;
+	/** Without the subtasks that are not needed, which `subtask_not_needed_count` counts. */
 	subtask_count: number;
 	subtask_done_count: number;
+	subtask_not_needed_count: number;
 	/** The tick boxes in the description, without those in code and quoted text; and the ticked ones. */
 	checklist_count: number;
 	checklist_done_count: number;
+	/** Waits for a task (`open_blocker_ids`) or for a decision (`waiting_decisions`). */
 	blocked: boolean;
-	/** The blockers that are not done, also those in projects the caller cannot see. */
+	/** The open decisions it depends on an option of (its own, not those of its parent). */
+	waiting_decisions: DecisionRef[];
+	/** Another option was chosen than the one it depends on (D-46). It waits for nothing then. */
+	not_needed: NotNeeded | null;
+	/** The blockers that are not done and needed, also those in projects the caller cannot see. */
 	open_blocker_ids: Id[];
 	blocked_by_count: number;
 	blocks_count: number;
@@ -148,6 +155,35 @@ export interface TaskSummary {
 	created_at: Timestamp;
 	updated_at: Timestamp;
 	completed_at: Timestamp | null;
+}
+
+/** A decision as the summary of another task names it. */
+export interface DecisionRef {
+	id: Id;
+	/** The task the decision is on, and its ref. */
+	task_id: Id;
+	ref: string;
+	/** `null` when that task is in another project: not everybody who reads the summary may see it. */
+	question: string | null;
+}
+
+/** Why a task is not needed. */
+export interface NotNeeded extends DecisionRef {
+	/** What was chosen; `null` like the question. */
+	chosen: string | null;
+}
+
+/** An option of a decision a task depends on. */
+export interface OptionDependency {
+	option_id: Id;
+	decision_id: Id;
+	state: 'open' | 'chosen' | 'not_chosen';
+	/** These three are `null` when the caller cannot see the decision; `chosen` also while it is open. */
+	option: string | null;
+	question: string | null;
+	chosen: string | null;
+	/** The task the decision is on. */
+	task: TaskLink;
 }
 
 /** What a task's summary tells about a commission in state `commissioned`. */
@@ -179,6 +215,7 @@ export interface Task extends TaskSummary {
 	subtasks: TaskSummary[];
 	blocked_by: TaskLink[];
 	blocks: TaskLink[];
+	depends_on_options: OptionDependency[];
 	attachments: Attachment[];
 	/** Whether the caller watches the task, and why; everybody who does (D-29). */
 	watching: boolean;
@@ -218,6 +255,8 @@ export type ActivityKind =
 	| 'parent_changed'
 	| 'dependency_added'
 	| 'dependency_removed'
+	| 'option_dependency_added'
+	| 'option_dependency_removed'
 	| 'subtask_added'
 	| 'attachment_added'
 	| 'attachment_removed'
@@ -323,6 +362,8 @@ export interface DecisionOption {
 	/** What the option costs, in the project's currency. `null`: not known, which is not "free". */
 	price_cents: number | null;
 	position: number;
+	/** The tasks that are only needed if this option is chosen. */
+	tasks: TaskLink[];
 }
 
 export interface Decision {
@@ -562,10 +603,24 @@ export interface TodoBlocked {
 	task: TaskSummary;
 	effective_priority: Priority;
 	waiting_for: TaskLink[];
+	/** Its own and those of its parent. `question` is only `null` where the caller cannot see it. */
+	waiting_decisions: DecisionRef[];
 	parent: TaskSummary | null;
 }
 
+/** An open decision that tasks of the list wait for. */
+export interface TodoDecision {
+	decision: Decision;
+	task: TaskSummary;
+	parent: TaskSummary | null;
+	/** That of the most important task that waits. */
+	effective_priority: Priority;
+	waiting_count: number;
+}
+
 export interface Todo {
+	/** The one that holds up the most important task first. */
+	decisions: TodoDecision[];
 	next: TodoNext[];
 	/** By appointment, those without one after them, then those that only wait for quotes. */
 	waiting_for_provider: TodoWaiting[];
@@ -581,6 +636,25 @@ export interface DependencyEdge {
 export interface Graph {
 	nodes: TaskLink[];
 	edges: DependencyEdge[];
+	decisions: GraphDecision[];
+}
+
+/** A decision in the graph, with what hangs on each of its options. */
+export interface GraphDecision {
+	id: Id;
+	/** `null`, like the titles, where the caller cannot see the task it is on. */
+	question: string | null;
+	state: DecisionState;
+	task: TaskLink;
+	parent: TaskLink | null;
+	/** All of them, also those nobody depends on. */
+	options: GraphOption[];
+}
+export interface GraphOption {
+	id: Id;
+	title: string | null;
+	chosen: boolean;
+	task_ids: Id[];
 }
 
 export interface Timeline {

@@ -303,3 +303,49 @@ func TestAssigneeOfSubtasks(t *testing.T) {
 		}
 	}
 }
+
+// Item 90: open decisions hold tasks up, and tasks that are not needed are out of it.
+func TestDecisions(t *testing.T) {
+	notNeeded := func(t *Task) { t.NotNeeded = true }
+	wait := func(task, decision, holder, holderParent int64) DecisionWait {
+		return DecisionWait{TaskID: task, DecisionID: decision, HolderID: holder, HolderParentID: holderParent}
+	}
+	for _, c := range []struct {
+		name          string
+		tasks         []Task
+		deps          []Dependency
+		waits         []DecisionWait
+		next, blocked string
+	}{
+		{name: "waits for a decision; the task with it is not pulled out of the backlog",
+			tasks: []Task{tk(1, "backlog", low), tk(2, "ready", high)}, waits: []DecisionWait{wait(2, 9, 1, 0)}, next: "", blocked: "2"},
+		{name: "a parent's decision holds up its subtasks",
+			tasks: []Task{tk(1, "ready", low), tk(2, "ready", low), tk(3, "ready", low, sub(2))}, waits: []DecisionWait{wait(2, 9, 1, 0)}, next: "1", blocked: "3"},
+		{name: "but not when it is taken on one of them",
+			tasks: []Task{tk(2, "ready", low), tk(3, "ready", low, sub(2)), tk(4, "ready", low, sub(2))}, waits: []DecisionWait{wait(2, 9, 3, 2)}, next: "3 4"},
+		{name: "nor the subtask the decision's task waits for",
+			tasks: []Task{tk(1, "ready", low), tk(2, "ready", low), tk(3, "ready", low, sub(2)), tk(4, "ready", low, sub(2))},
+			deps:  []Dependency{dep(3, 1)}, waits: []DecisionWait{wait(2, 9, 1, 0)}, next: "3", blocked: "1 4"},
+		{name: "what is not needed is not listed, blocks nothing and passes nothing on",
+			tasks: []Task{tk(1, "ready", low), tk(2, "ready", urgent, notNeeded), tk(3, "ready", low)},
+			deps:  []Dependency{dep(1, 2), dep(2, 3)}, next: "1 3"},
+		{name: "a subtask that is not needed does not stand in for its task",
+			tasks: []Task{tk(1, "ready", low), tk(2, "ready", low, sub(1), notNeeded)}, next: "1"},
+	} {
+		r := Rank(1, c.tasks, c.deps, c.waits...)
+		if next, blocked := show(r, StateNext), show(r, StateBlocked); next != c.next || blocked != c.blocked {
+			t.Errorf("%s: next %q, blocked %q", c.name, next, blocked)
+		}
+	}
+	r := Rank(1, []Task{tk(1, "done", low), tk(2, "ready", urgent, notNeeded), tk(3, "backlog", low), tk(4, "ready", low)}, []Dependency{dep(4, 2)})
+	var order []int64
+	for _, e := range r.Entries() {
+		order = append(order, e.TaskID)
+	}
+	if !slices.Equal(order, []int64{4, 3, 2, 1}) {
+		t.Errorf("order %v", order)
+	}
+	if e, _ := r.Entry(4); e.EffectivePriority != low || e.UnblocksCount != 0 {
+		t.Errorf("inherited from a task that is not needed: %+v", e)
+	}
+}

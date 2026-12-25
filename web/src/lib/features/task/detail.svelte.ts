@@ -19,6 +19,7 @@ import {
 	type TaskSummary,
 	type TaskUpdate
 } from '$lib/api';
+import { isOver } from '$lib/features/decisions/need';
 import { session } from '$lib/stores/session.svelte';
 import { live } from '$lib/stores/live.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
@@ -65,9 +66,9 @@ export class TaskDetail {
 	/** Links in their latest state. */
 	readonly blockedBy = $derived(fresh(this.#task?.blocked_by));
 	readonly blocks = $derived(fresh(this.#task?.blocks));
-	readonly openBlockers = $derived(
-		this.blockedBy.filter((t) => isRestricted(t) || t.status_category !== 'done')
-	);
+	/** Options of decisions it is only needed for. */
+	readonly options = $derived(this.#task?.depends_on_options ?? []);
+	readonly openBlockers = $derived(this.blockedBy.filter((t) => isRestricted(t) || !isOver(t)));
 	readonly subtasks = $derived(this.#task ? tasks.subtasksOf(this.#task.id) : []);
 
 	get comments(): Comment[] | null {

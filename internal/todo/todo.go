@@ -6,6 +6,7 @@
 //
 //   - "Y waits for X": X is a direct open blocker of Y, or of Y's parent (a subtask cannot start
 //     while its parent is blocked).
+//     A task that is not needed takes part in neither, as if it were done.
 //   - "S belongs to P": S is a subtask of P and stands in for it, so whatever makes P important
 //     (its priority, its due date, the tasks waiting for it) makes S important.
 //
@@ -36,6 +37,7 @@ type Task struct {
 	DueDate     string // YYYY-MM-DD, "" if none
 	CreatedAt   time.Time
 	CompletedAt time.Time // zero while open
+	NotNeeded   bool      // another option was chosen than the one it depends on
 }
 
 // Dependency says that the task BlockedID cannot start before BlockerID is done.
@@ -43,15 +45,23 @@ type Dependency struct {
 	BlockerID, BlockedID int64
 }
 
+// DecisionWait says that the task TaskID depends on an option of a decision that is still open. The
+// decision is on the task HolderID, a subtask of HolderParentID (0: a top-level task). It can be
+// taken at any time, so it holds up the task without making its holder a blocker.
+type DecisionWait struct {
+	TaskID, DecisionID, HolderID, HolderParentID int64
+}
+
 // State is where a task stands in the todo order.
 type State string
 
 // The states, in the order in which their tasks are ranked.
 const (
-	StateNext    State = "next"    // can be worked on, or a backlog blocker to deal with first
-	StateBlocked State = "blocked" // waits for at least one open task
-	StateBacklog State = "backlog" // open, but not up for work yet
-	StateDone    State = "done"
+	StateNext      State = "next"       // can be worked on, or a backlog blocker to deal with first
+	StateBlocked   State = "blocked"    // waits for at least one open task or decision
+	StateBacklog   State = "backlog"    // open, but not up for work yet
+	StateNotNeeded State = "not_needed" // another option was chosen
+	StateDone      State = "done"
 )
 
 func (s State) order() int {
@@ -62,8 +72,10 @@ func (s State) order() int {
 		return 1
 	case StateBacklog:
 		return 2
+	case StateNotNeeded:
+		return 3
 	}
-	return 3
+	return 4
 }
 
 // Entry is the ranking's result for one task.
@@ -71,16 +83,16 @@ type Entry struct {
 	TaskID int64
 	State  State
 
-	// Listed says whether the todo view shows the task itself. It is false for backlog and done
-	// tasks, and for a task whose subtasks are listed in its place. Such a parent still has its
+	// Listed says whether the todo view shows the task itself. It is false for backlog, done and not
+	// needed tasks, and for a task whose subtasks are listed in its place. Such a parent still has its
 	// own State and Position, for lists that show it (shopping, decisions, commissions).
 	Listed bool
 
-	// Position is the 0-based place among all tasks of the project: next, blocked, backlog, done.
+	// Position is the 0-based place among all tasks of the project: next, blocked, backlog, not needed, done.
 	Position int
 
 	// EffectivePriority is the highest priority among the task itself and all it inherits from.
-	// For done tasks it is the task's own.
+	// For done and not needed tasks it is the task's own.
 	EffectivePriority int
 
 	// BoostedBy is the task the priority was inherited from, 0 if it is the task's own.
@@ -91,6 +103,9 @@ type Entry struct {
 
 	// WaitingFor lists the open blockers, the task's own and its parent's, by id.
 	WaitingFor []int64
+
+	// Decisions lists the open decisions it waits for, its own and its parent's, by id.
+	Decisions []int64
 
 	// AssigneeIDs are the assignees, for a subtask without any the parent's; empty if nobody.
 	AssigneeIDs []int64
@@ -142,16 +157,16 @@ func (r *Ranking) Compare(a, b int64) int {
 }
 
 // Rank ranks the tasks of one project, see RankProjects.
-func Rank(projectID int64, tasks []Task, deps []Dependency) *Ranking {
-	return RankProjects([]int64{projectID}, tasks, deps)
+func Rank(projectID int64, tasks []Task, deps []Dependency, waits ...DecisionWait) *Ranking {
+	return RankProjects([]int64{projectID}, tasks, deps, waits...)
 }
 
 // RankProjects ranks the tasks of the given projects in one list, by the same rules. tasks and
 // deps must also hold what the projects are connected to in others, directly or through further
 // dependencies; dependencies on tasks that are not in tasks are ignored. It terminates on cyclic
 // data too.
-func RankProjects(projectIDs []int64, tasks []Task, deps []Dependency) *Ranking {
-	g := newGraph(tasks, deps)
+func RankProjects(projectIDs []int64, tasks []Task, deps []Dependency, waits ...DecisionWait) *Ranking {
+	g := newGraph(tasks, deps, waits)
 	r := &Ranking{byID: map[int64]*Entry{}}
 	relevant := map[int64]bool{}         // may be listed, before subtasks replace their parent
 	hasListedSubtask := map[int64]bool{} // by parent id
@@ -165,7 +180,11 @@ func RankProjects(projectIDs []int64, tasks []Task, deps []Dependency) *Ranking 
 		if parent := g.tasks[t.ParentID]; parent != nil && len(e.AssigneeIDs) == 0 {
 			e.AssigneeIDs = parent.AssigneeIDs
 		}
-		if t.Category != categoryDone {
+		switch {
+		case t.Category == categoryDone:
+		case t.NotNeeded:
+			e.State = StateNotNeeded
+		default:
 			g.rank(&e)
 			if relevant[t.ID] = e.State != StateBacklog; relevant[t.ID] {
 				hasListedSubtask[t.ParentID] = true
@@ -232,15 +251,17 @@ type graph struct {
 	tasks    map[int64]*Task   // all tasks, done ones too
 	blockers map[int64][]int64 // what a task waits for
 	waiting  map[int64][]int64 // the reverse: what waits for a task
+
+	decisions map[int64][]int64 // the open decisions a task waits for
 }
 
-func newGraph(tasks []Task, deps []Dependency) *graph {
-	g := &graph{tasks: make(map[int64]*Task, len(tasks))}
+func newGraph(tasks []Task, deps []Dependency, waits []DecisionWait) *graph {
+	g := &graph{tasks: make(map[int64]*Task, len(tasks)), decisions: map[int64][]int64{}}
 	subtasks := map[int64][]int64{}
 	for i := range tasks {
 		t := &tasks[i]
 		g.tasks[t.ID] = t
-		if t.ParentID != 0 && t.Category != categoryDone {
+		if t.ParentID != 0 && g.open(t.ID) {
 			subtasks[t.ParentID] = append(subtasks[t.ParentID], t.ID)
 		}
 	}
@@ -269,12 +290,32 @@ func newGraph(tasks []Task, deps []Dependency) *graph {
 	if len(kept) < len(inherited) {
 		g.link(slices.Concat(direct, kept))
 	}
+
+	// Decisions hold up the subtasks as well, with the same two exceptions.
+	for _, w := range waits {
+		if !g.open(w.TaskID) {
+			continue
+		}
+		g.decisions[w.TaskID] = append(g.decisions[w.TaskID], w.DecisionID)
+		if w.HolderParentID == w.TaskID {
+			continue
+		}
+		for _, sub := range subtasks[w.TaskID] {
+			if order, _ := g.reach(sub); !slices.Contains(order, w.HolderID) {
+				g.decisions[sub] = append(g.decisions[sub], w.DecisionID)
+			}
+		}
+	}
+	for id, list := range g.decisions {
+		slices.Sort(list)
+		g.decisions[id] = slices.Compact(list)
+	}
 	return g
 }
 
 func (g *graph) open(id int64) bool {
 	t := g.tasks[id]
-	return t != nil && t.Category != categoryDone
+	return t != nil && t.Category != categoryDone && !t.NotNeeded
 }
 
 // link builds the adjacency lists, sorted by id and without duplicates.
@@ -334,7 +375,7 @@ func (g *graph) rank(e *Entry) {
 	order, waiting := g.reach(e.TaskID)
 	e.due = e.task.DueDate
 	e.UnblocksCount = len(waiting)
-	e.WaitingFor = g.blockers[e.TaskID]
+	e.WaitingFor, e.Decisions = g.blockers[e.TaskID], g.decisions[e.TaskID]
 	relevant := g.committed(e.TaskID)
 	for _, id := range order {
 		t := g.tasks[id]
@@ -349,7 +390,7 @@ func (g *graph) rank(e *Entry) {
 	switch {
 	case !relevant:
 		e.State = StateBacklog
-	case len(e.WaitingFor) > 0:
+	case len(e.WaitingFor)+len(e.Decisions) > 0:
 		e.State = StateBlocked
 	default:
 		e.State = StateNext

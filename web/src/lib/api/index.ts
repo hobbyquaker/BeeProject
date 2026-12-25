@@ -132,6 +132,11 @@ export const api = {
 			http.post<T.Task>(`/tasks/${id}/dependencies`, { blocked_by_id: blockedById }),
 		removeDependency: (id: T.Id, blockedById: T.Id) =>
 			http.delete<T.Task>(`/tasks/${id}/dependencies/${blockedById}`),
+		/** The task is only needed if this option of a decision is chosen. */
+		addOption: (id: T.Id, optionId: T.Id) =>
+			http.post<T.Task>(`/tasks/${id}/option-dependencies`, { option_id: optionId }),
+		removeOption: (id: T.Id, optionId: T.Id) =>
+			http.delete<T.Task>(`/tasks/${id}/option-dependencies/${optionId}`),
 		watch: (id: T.Id) => http.put<T.WatchState>(`/tasks/${id}/watch`),
 		/** Remembered: being involved does not start it again, a new assignment or mention does. */
 		unwatch: (id: T.Id) => http.delete<T.WatchState>(`/tasks/${id}/watch`),

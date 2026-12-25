@@ -9,6 +9,7 @@
 	import { priceMarks, splitCover } from './logic';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import { t } from './messages';
+	import NotNeeded from './NotNeeded.svelte';
 
 	interface Props {
 		entry: ProjectDecision;
@@ -97,6 +98,7 @@
 				<TaskRef ref={task.ref} done={task.status_category === 'done'} />
 				<span class="min-w-0"><TaskTitle {task} parentClass="" /></span>
 			</a>
+			{#if task.not_needed}<NotNeeded reason={task.not_needed} class="relative z-10" />{/if}
 			{#if task.status_category === 'done'}
 				<Badge size="sm" tone="success">{t('view.taskDone')}</Badge>
 			{/if}

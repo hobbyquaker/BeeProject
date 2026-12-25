@@ -57,7 +57,9 @@
 			{...props}
 			icon={current && viewport.isMobile ? undefined : Focus}
 			iconRight={ChevronDown}
-			class="max-w-60 min-w-0 {current ? 'max-sm:max-w-36' : 'max-sm:max-w-48'}"
+			class="max-w-60 min-w-0 lying:max-md:max-w-36 {current
+				? 'max-sm:max-w-36'
+				: 'max-sm:max-w-48'}"
 			aria-label={t('graph.focus.button', { title: current?.title ?? t('graph.focus.all') })}
 		>
 			<span class="truncate">{current?.title ?? t('graph.focus.all')}</span>

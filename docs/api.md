@@ -98,7 +98,7 @@ docs/                  this contract
 // Project
 {"id": 1, "key": "BEE", "name": "…", "description": "markdown", "role": "owner",
  "archived": false, "currency": "EUR", "target_date": "2027-06-12" | null,   // the day it is all for: the wedding, the move
-  "created_at": "…", "open_task_count": 12,   // top-level tasks that are not done
+  "created_at": "…", "open_task_count": 12,   // top-level tasks that are not done and needed
   "members": [Member],                        // by name; in every Project, also in the list
   "watching": false,                          // the caller watches every task of it (see Watching)
   "multiple_assignees": true,                 // false: one person per task (see Tasks)
@@ -123,11 +123,15 @@ docs/                  this contract
  "due_date": "2027-01-31" | null,
  "started_at": "…" | null,          // read-only: when the task entered an `active` status (see Tasks)
  "position": 1024.0,
- "subtask_count": 5, "subtask_done_count": 3,
+ "subtask_count": 5, "subtask_done_count": 3,        // without the subtasks that are not needed,
+ "subtask_not_needed_count": 0,                      //   which are counted here (see "Depending on an option" under Tasks)
  "checklist_count": 19, "checklist_done_count": 3,   // the tick boxes in the description (`- [ ]`, `- [x]`), all its lists
                                   // together, and the ticked ones; those in code, quoted text and comments do not count
- "blocked": true,                 // has at least one blocker that is not done
- "open_blocker_ids": [9],         // those blockers, by id; also tasks of projects the caller cannot see. [] when not blocked
+ "blocked": true,                 // has at least one blocker that is not done (and needed), or waits for a decision
+ "open_blocker_ids": [9],         // those blockers, by id; also tasks of projects the caller cannot see. [] without any
+ "waiting_decisions": [DecisionRef],   // the open decisions it depends on an option of; [] without any
+ "not_needed": DecisionRef + {"chosen": "Vinyl" | null} | null,   // another option was chosen than the one it depends on: which
+                                  // decision, and what was chosen. null: needed, or done. Such a task is never `blocked`
  "blocked_by_count": 1, "blocks_count": 2,
  "comment_count": 4, "attachment_count": 1,
  "open_decision_count": 1,           // decisions on this task that are still open
@@ -138,12 +142,20 @@ docs/                  this contract
                                      // `commissioned` with the earliest appointment (those without one last), null without any
  "created_at": "…", "updated_at": "…", "completed_at": null}
 
+// DecisionRef – a decision in the summary of another task
+{"id": 3, "task_id": 7, "ref": "BAD-3",      // the task the decision is on
+ "question": "Fliesen oder Vinyl?" | null}   // null (like `chosen`) when that task is in another project: a reader of the
+                                             // summary may not be allowed to see it, and all get the same summary
+
 // Task (detail) = TaskSummary plus
 {"description": "markdown", "created_by": User,
  "parent": TaskSummary | null,
  "subtasks": [TaskSummary],       // ordered by position
  "blocked_by": [TaskSummary],     // may be in other projects; if the caller cannot see that project
  "blocks": [TaskSummary],         //   the entry is {"id":…, "ref":"XYZ-3", "restricted": true}
+ "depends_on_options": [{"option_id": 4, "decision_id": 3, "state": "open" | "chosen" | "not_chosen",
+                         "option": "Fliesen", "question": "Fliesen oder Vinyl?", "chosen": "Vinyl" | null,   // these are null and
+                         "task": TaskSummary}],   // the task the decision is on is in the restricted form if the caller cannot see it
  "attachments": [Attachment],
  "watching": true, "watch_reason": "assigned", "watchers": [User]}   // see Watching
 
@@ -155,7 +167,7 @@ docs/                  this contract
 // Rows written by applying a proposal of the assistant carry "via": "assistant" in data (see Assistant).
 // kinds: task_created, title_changed, description_changed, status_changed, priority_changed,
 //        assignee_changed, planned_start_changed, due_date_changed, label_added, label_removed, parent_changed,
-//        dependency_added, dependency_removed, subtask_added, attachment_added, attachment_removed,
+//        dependency_added, dependency_removed, option_dependency_added, option_dependency_removed, subtask_added, attachment_added, attachment_removed,
 //        comment_added, shopping_item_added, shopping_item_changed, shopping_item_removed,
 //        decision_added, decision_decided, decision_reopened, decision_removed,
 //        commission_added, commission_changed, commission_moved, commission_removed
@@ -167,6 +179,8 @@ docs/                  this contract
 //   label_added/_removed: {"label": name}; subtask_added (on the parent): {"subtask": ref, "title"};
 //   dependency_added/_removed: {"blocked_by": ref} on the waiting task and {"blocks": ref} on the blocker (the ref only,
 //   as the other task may be in a project the reader cannot see).
+//   option_dependency_added/_removed, on the waiting task: {"decision_of": ref, "question", "option"}; question and option are
+//   null when the decision is on a task of another project. Also logged when the option or its decision is deleted.
 // shopping_item_added/_removed: {"name"}; shopping_item_changed: {"name", "changes": [{"field": "state", "from": "open", "to": "ordered"}]}
 //   with field name, state, quantity, unit_price_cents, url, vendor or note (note: from and to are null). Reordering is not logged.
 // decision_added/_removed: {"question"}; decision_decided/_reopened: {"question", "from", "to"} with option titles (null for none).
@@ -194,7 +208,8 @@ docs/                  this contract
  "state": "open" | "decided",
  "options": [{"id": 1, "title": "SQLite", "description": "markdown" | null,
               "price_cents": 240000 | null,   // what this option costs, in the project's currency; null: not known (not "free")
-              "position": 1024.0}],
+              "position": 1024.0,
+              "tasks": [TaskSummary]}],       // that are only needed if this option is chosen (restricted form where not visible)
  "chosen_option_id": 1 | null, "rationale": "markdown" | null,
  "decided_by": User | null, "decided_at": null,
  "created_by": User, "created_at": "…", "updated_at": "…"}
@@ -320,6 +335,22 @@ docs/                  this contract
   exception to "viewer: read only", known and kept ([deployment.md](deployment.md), *Known limits*);
   a blocker that does not exist or that the caller cannot see is a `validation` error on `blocked_by_id`. Adding a dependency that exists changes nothing.
 - `DELETE /tasks/{id}/dependencies/{blocked_by_id}` → `Task` (member role in the task's project is enough; 404 if there is no such dependency)
+- **Depending on an option of a decision.** `POST /tasks/{id}/option-dependencies` `{option_id}` → `Task`: the task is only
+  needed if that option is chosen. `DELETE /tasks/{id}/option-dependencies/{option_id}` → `Task`. Rights, `validation` (on
+  `option_id`), 404 and adding twice are as for the two calls above; the decision may be on a task of any project the caller sees. 409
+  `dependency_cycle` when the decision is on the task itself. Nothing is stored but the dependency, the rest follows from the decision:
+  - Decision open: the task **waits** (`blocked`, `waiting_decisions`). Its option chosen: free. Another one chosen: **not needed**
+    (`not_needed`). Changing or reopening the decision changes it back.
+  - Several options of the same decision mean "one of these"; options of several decisions must all be chosen, and one that
+    lost is enough for "not needed".
+  - What is not needed keeps its status and is never moved or deleted. It blocks nothing (`open_blocker_ids` leaves it out), and the
+    todo view, planned costs and open counts leave it out (see each view). Its subtasks are not needed either, and neither are tasks that depend
+    on an open decision on it: nobody has to take that one now. A task that is done is done, whatever was decided.
+  - A subtask that is not needed does not count for the status of its task and for `subtask_count`: when all others are done,
+    the task is done. If none counts, the status stays and can be set by hand. (If the task is not needed itself, all count.)
+  - The assignees of a task that waited or was not needed, and can be worked on now, get `unblocked`.
+  - Deleting the option, the decision or its task takes the dependency away: the tasks are ordinary ones again, also those that were not
+    needed. A client asks first and says so (`options[].tasks`).
 - `GET /search?q=…&project_id=?&limit=20` → `[TaskSummary]` over title, ref and description in all projects of the caller (command palette, dependency picker). Empty `q` returns the most recently updated tasks. Every word of `q` must match; for a subtask the title of its parent counts too, because the interface shows it as "Parent: Subtask" ("gästezimmer vorhänge" finds the subtask "Vorhänge montieren" of "Gästezimmer"). Tasks whose own title contains `q` come before those found only through the description or the parent.
   Every word of `q` must occur (case-insensitive); an exact ref comes first, then refs starting with `q`, then title matches, then the rest, each newest first.
   Subtasks and done tasks are included. Without `project_id` archived projects are left out. `limit` is 1 to 100.
@@ -351,7 +382,9 @@ into such a column), kept while it stays `active` or goes on to `done`, and clea
 - `GET /projects/{id}/todo?assignee=me|{user_id}|unassigned` (filter optional) →
 
 ```jsonc
-{"next":    [{"task": TaskSummary, "effective_priority": "urgent",
+{"decisions": [{"decision": Decision, "task": TaskSummary, "parent": TaskSummary | null,   // open decisions that tasks in `blocked`
+                "effective_priority": "urgent", "waiting_count": 2}],                      //   wait for, and how many (rule 10)
+ "next":    [{"task": TaskSummary, "effective_priority": "urgent",
               "boosted_by": TaskSummary | null,   // the task whose priority was inherited, if higher than own
               "unblocks_count": 3,
               "parent": TaskSummary | null,
@@ -362,7 +395,8 @@ into such a column), kept while it stays `active` or goes on to `done`, and clea
               "commission": Commission,           // the one it waits for: `task.commissioned`, or, with nobody booked, the
               "requested_count": 0}],             //   quote requested first; and how many requested quotes it waits for
  "blocked": [{"task": TaskSummary, "effective_priority": "high",
-              "waiting_for": [TaskSummary], "parent": TaskSummary | null}]}
+              "waiting_for": [TaskSummary], "waiting_decisions": [DecisionRef],   // here `question` is null only if the
+              "parent": TaskSummary | null}]}                                     //   caller cannot see the decision
 ```
 
 `GET /todo?assignee=…` is one ranking over all of the caller's projects that are not archived, by the same rules.
@@ -371,8 +405,11 @@ Rules (implemented in `internal/todo`):
 1. Candidates are all tasks and subtasks of the project that are not in a `done` status.
 2. A task is **blocked** if any of its blockers is not done. A subtask is also blocked if its parent is blocked, except by
    a blocker that is a subtask of the same parent or that itself waits for this subtask (both would wait forever).
+   Open decisions the task depends on (`waiting_decisions`) hold it and its subtasks up in the same way, with the same exceptions: not
+   the subtasks when the decision is on one of them, nor the one that the decision's task waits for.
    `TaskSummary.blocked` only knows the task's own blockers, so a subtask in `blocked` may carry `false` there. A client that
-   shows the same elsewhere (the board) works it out from the parent's `open_blocker_ids`.
+   shows the same elsewhere (the board) works it out from the parent's `open_blocker_ids` and `waiting_decisions`.
+   Tasks that are not needed are not listed, block nothing and hand no priority on, as if they were done.
 3. A top-level task is not listed itself while subtasks of it are listed; they stand in for it. If none of its open
    subtasks is listed (all still in the backlog), the task stays in the list, so started work does not vanish. A task
    whose subtasks are all done is done itself. As its status cannot be set, a client offers no "start" or "done" on a task
@@ -411,13 +448,23 @@ Rules (implemented in `internal/todo`):
      oldest request first; its tentative appointment does not count); equal ones by the todo order.
    - Only this view splits them off. "The todo order of the tasks" below and `ShoppingGroup.next` treat such a task as `next`.
 
-"The todo order of the tasks" in other lists: `next`, `blocked`, then the rest of the backlog (ordered like `next`),
+10. **Decisions that hold something up** (`decisions`): the open ones that at least one task of `blocked` waits for, the one that
+   holds up the most important task first; `effective_priority` is that task's. Taking it is the next step, so a client shows them with
+   what to do next. The task a decision is on is not a blocker: it is neither pulled out of the backlog nor given a priority. With the
+   `assignee` filter: where a waiting task or the task with the decision passes it. Decisions the caller cannot see are left out.
+
+"The todo order of the tasks" in other lists: `next`, `blocked`, then the rest of the backlog (ordered like `next`), then not needed,
 then done (latest first). A parent replaced by its subtasks has a place of its own there, by the same rules.
 
 ### Dependency graph
-- `GET /projects/{id}/graph?include_done=false` → `{"nodes": [TaskSummary], "edges": [{"from": blocker_id, "to": blocked_id}]}`.
+- `GET /projects/{id}/graph?include_done=false` → `{"nodes": [TaskSummary], "edges": [{"from": blocker_id, "to": blocked_id}], "decisions": [GraphDecision]}`.
   Contains the project's tasks and subtasks that take part in at least one dependency, plus the tasks from other projects on the far end of an edge (`restricted` form if not visible).
   Without `include_done`, dependencies with a done task on either end are left out, and so are tasks that have no others.
+  `GraphDecision` is a decision tasks depend on:
+  `{"id", "question", "state", "task": TaskSummary, "parent": TaskSummary | null, "options": [{"id", "title", "chosen": false, "task_ids": [7]}]}`,
+  with all its options, also those nobody depends on (`task_ids: []`); the tasks are among `nodes`, the one the decision is on
+  only if it takes part itself. `question` and `title` are null when the caller cannot see that task. A decision
+  stays, open or decided, as long as a task that is not done depends on it; done tasks are left out as above.
 - `GET /graph?include_done=false` → the same for all of the caller's projects that are not archived.
 
 ### Timeline (Gantt)
@@ -425,7 +472,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   `GET /timeline` is the same for all of the caller's projects that are not archived, project by project (by name).
   All tasks and subtasks of the project (top-level tasks in board order: status, then position; subtasks follow their
   parent, ordered by position) and the dependencies among them. `include_done=false` leaves out done tasks, except a
-  done parent that still has open subtasks.
+  done parent that still has open subtasks, and subtasks of a done task that are not needed.
   The UI draws a bar from the start to `due_date`; for a done task to `completed_at`. The start is `started_at` once the
   task is started, and `planned_start_date` before that (drawn as planned, not yet running). A started task also shows
   its planned start as a faint marker, so a late or early start is visible. A started task without a due date is
@@ -463,7 +510,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   A parent task whose subtasks stand in for it in the todo view keeps a group for its own items, at the place the todo
   order gives it (see *Todo view*), and counts as `next` when its own state is `next`.
   `state` filters the listed items (groups left without items are dropped); `totals` and a group's `open_cents` always
-  cover all items. Items without a price count as 0 in the sums.
+  cover all items, except that open items of a task that is not needed are not in `totals`. Items without a price count as 0 in the sums.
 - Member role to change, viewer to read. Every change emits `task.detail_changed` and `task.updated` (the counts).
 
 ### Decisions
@@ -480,9 +527,11 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
 - `POST /decisions/{id}/reopen` → `Decision` (state `open`, keeps the rationale as text, clears the choice)
 - `GET /projects/{id}/decisions?state=open|decided|all` (default `open`) → `[{"decision": Decision, "task": TaskSummary, "effective_priority": "high"}]`,
   open ones in the todo order of their tasks (the decision that holds up the most important work first), decided ones newest first.
+  Those that tasks of the todo view wait for come before the others, in the order of `decisions` there, with that priority if it is higher.
   With `all` the open ones come first. Open decisions of done tasks are listed last.
 - Member role to change, viewer to read. Every change emits `task.detail_changed` and `task.updated` (the count).
-- An open decision does not block a task technically; the todo view and the cards show "decision open" so it is made first.
+- An open decision does not block the task it is on; it holds up those that depend on one of its options (*Tasks*).
+  For the former the todo view and the cards show "decision open" so it is made first.
 
 ### Contractors and commissions
 - `GET /contractors?q=` → `[Contractor]` by name; `q` finds those in which every word occurs somewhere, in any case.
@@ -536,7 +585,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   `planned` → find, `requested` → wait_for_quote, `quoted` → decide, `commissioned` with a missing, future or still
   running appointment → wait_for_appointment, `commissioned` with one that is over → confirm_done (is it done?), `done`
   and not paid (something is still open) → pay. Whose turn each of them is: *Todo view*, rule 9. So every commission that `commission_open_count` counts has exactly one action.
-  Nobody is hired for finished work: on a task that is done, `requested` and `quoted` → turn_down (tell them), `planned` → drop
+  Nobody is hired for finished work: on a task that is done or not needed, `requested` and `quoted` → turn_down (tell them), `planned` → drop
   (it was not needed; remove it). The web interface offers to turn the quotes down when somebody ticks the task off.
   `appointments` are those of commissions that are neither `done` nor `rejected` (tentative ones before the order too,
   see the commission's `state`) and that are not over yet, by start. "Today" is the server's local date.
@@ -548,14 +597,14 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
     the price is not known).
   - `quoted_cents`: commissions of a task with the same title (trimmed, in any case), or without one, are offers for the same job. Per job
     the lowest `quote_cents` among those in state `requested` or `quoted`, less what was already paid for that one; nothing
-    for a job with a `commissioned` or `done` one, as its offer is taken. So an electrician and a painter on one task both count.
+    for a job with a `commissioned` or `done` one, as its offer is taken, and nothing for a task that is not needed. So an electrician and a painter on one task both count.
   - `planned` and `rejected` add nothing but their payments.
 
   Example: a barn booked for 1900 with a deposit of 500, photos done for 1350 with 300 paid, a florist called off with 50 paid,
   a buffet offered for 4160 and for 3890: paid 850, commissioned 1400, done unpaid 1050, quoted 3890.
 - `GET /projects/{id}/costs` → the project's money at a glance, from shopping lists and commissions:
   `{"currency", "materials": {"open_cents", "ordered_cents", "bought_cents"}, "contractors": {"quoted_cents", "commissioned_cents", "done_unpaid_cents", "paid_cents"}, "spent_cents", "committed_cents", "planned_cents"}`
-  (spent = bought + paid; committed = ordered + commissioned + done unpaid; planned = open + quoted).
+  (spent = bought + paid; committed = ordered + commissioned + done unpaid; planned = open + quoted; without the open items and quotes of tasks that are not needed).
 - Member role to change, viewer to read. Every change emits `task.detail_changed` and `task.updated` (the count).
 
 ### Wiki
@@ -647,7 +696,7 @@ can differ from the one sent; the client goes on with the one from the response.
 ### Notifications
 - `GET /notifications?unread=false&limit=50` → `{"items": [Notification], "unread_count": 3}` (newest first, `limit` up to 200; `unread_count` counts all unread ones. Projects the user has left are not included.)
 - `POST /notifications/{id}/read` → 204; `POST /notifications/read-all` → 204. What this changes goes to all open sessions of the user as `notification.read`.
-- Created for: assignment to someone else (`assigned`, for everybody new on the task); a comment on a task the user is assigned to, created or has commented on (`commented`); `@name` mention in a comment or description (`mentioned`); a task assigned to the user was blocked and is now free (`unblocked`): its last open blocker got done or was deleted (also as a subtask of a deleted task), or the dependency on it was removed. Never for the actor's own actions.
+- Created for: assignment to someone else (`assigned`, for everybody new on the task); a comment on a task the user is assigned to, created or has commented on (`commented`); `@name` mention in a comment or description (`mentioned`); a task assigned to the user was blocked and is now free (`unblocked`): its last open blocker got done or was deleted (also as a subtask of a deleted task), the dependency on it was removed, or the decision it waited for was taken in its favour. Never for the actor's own actions.
   One comment notifies a person once: `mentioned` wins over `commented`. An edit notifies only those it newly mentions.
 - A mention is `@` plus a project member's full name (`@Olga Meier`) or its first word if that is unambiguous in the project (`@Olga`); case does not matter, markdown code does not count.
 
@@ -975,7 +1024,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
  "error": "…"}                                               // why the last apply or undo failed, or what an undo left (English)
 
 // Item – one operation, as it will be written
-{"op": "create_task" | "update_task" | "add_dependency" | "remove_dependency" | "add_shopping_item" | "add_decision"
+{"op": "create_task" | "update_task" | "add_dependency" | "remove_dependency" | "add_option_dependency" | "remove_option_dependency" | "add_shopping_item" | "add_decision"
      | "add_booking" | "add_comment" | "create_provider" | "update_provider" | "create_wiki_page" | "update_wiki_page",
  "project": "BAD",                                           // absent for the wiki and the address book
  "target": {"kind": "task", "ref": "BAD-2", "title": "Bad renovieren: Fliesen legen"}     // the existing thing: the task changed,
@@ -985,7 +1034,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
  "title": "Abdichten",                                       // names the new thing: task title, item name, question, page title
  "fields": [{"field": "status", "from": "Bereit", "to": "Erledigt"}],   // readable values; "from" only for changes. Fields: title,
                                                              // status, priority, assignee, planned_start_date, due_date, labels (lists of names),
-                                                             // blocked_by ("BAD-2 Fliesen legen"), quantity, unit_price_cents, url, provider,
+                                                             // blocked_by ("BAD-2 Fliesen legen"), question and option (of a decision the task depends on), quantity, unit_price_cents, url, provider,
                                                              // state, quote_cents, appointment_start, appointment_end, option, option_price_cents;
                                                              // of a service provider: name (a rename), trade, contact_person, phone, email,
                                                              // website, address, each with where it comes from ("source", absent for name and
@@ -1039,7 +1088,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
   `auto: true` (offer Undo); it still waits as a card (`ask` says why) when it has more than 10 operations (`large`),
   touches a wiki page (`wiki`), or the conversation has used the web (`web`).
 - **What a proposal can do**: create tasks and subtasks; change a task's title, description, status (also "done"),
-  priority, assignee, dates and labels; add or remove a dependency; add a shopping item, a decision with options, a
+  priority, assignee, dates and labels; add or remove a dependency on a task or on an option of a decision; add a shopping item, a decision with options, a
   booking (states planned to commissioned, with a service provider that exists or that the same batch creates), a
   comment; create or change a service provider; create or change a wiki page (wiki access on). Never: delete anything, project settings, statuses, labels, members, payments, files. At most 30
   operations a proposal, 100 proposals a conversation. A batch is checked before it becomes a card, with the validators of
@@ -1090,7 +1139,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 |---|---|
 | `task.created`, `task.updated` | `task: TaskSummary` |
 | `task.deleted` | `task_id`, `parent_id` |
-| `task.detail_changed` | `task_id` (description, comments, attachments, dependencies or subtasks changed: refetch if open) |
+| `task.detail_changed` | `task_id` (description, comments, attachments, dependencies or subtasks changed, or a decision the task depends on: refetch if open) |
 | `project.updated` | `project_id` (settings, statuses, labels, members: refetch project) |
 | `project.deleted` | `project_id` |
 | `notification.created` | `notification: Notification` (only to its recipient) |
@@ -1100,7 +1149,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 | `user.updated` | `user: User` (no `project_id`; to every signed-in user: the user changed their picture, so show the new one wherever this user appears; `actor_id` is the user) |
 | `assistant.status` | the new `AssistantStatus` as the data itself (no `project_id`, no `actor_id`; to every signed-in user: an admin changed whether the assistant is there or what it may do) |
 
-Whenever a change alters derived fields of other tasks (`blocked`, counts on a parent or on blocked tasks), the server also emits `task.updated` for those tasks.
+Whenever a change alters derived fields of other tasks (`blocked`, `not_needed`, counts on a parent or on blocked tasks), the server also emits `task.updated` for those tasks.
 The client applies events idempotently and may ignore events caused by itself.
 
 ## Frontend routes

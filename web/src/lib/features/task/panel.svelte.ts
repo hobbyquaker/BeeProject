@@ -6,7 +6,7 @@ import { isAllProjects, viewFromPath } from '$lib/components/shell';
 import { afterStatus, settleStatus } from '$lib/features/contractors/taskdone';
 import { t as core } from '$lib/i18n/index.svelte';
 import { currentProject } from '$lib/stores/projects.svelte';
-import { taskPanel } from '$lib/stores/taskPanel.svelte';
+import { taskPanel, type TaskSection } from '$lib/stores/taskPanel.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import { parseTaskRef } from '$lib/utils/project';
@@ -22,12 +22,13 @@ export type SectionId =
 	'decisions' | 'subtasks' | 'shopping' | 'commissions' | 'dependencies' | 'files';
 
 /** Where a ref leads from here. A task of another project takes its project along, except where all are shown. */
-export function taskLink(ref: string, mode: PanelMode): string {
-	if (mode === 'page') return `/t/${ref}`;
+export function taskLink(ref: string, mode: PanelMode, section?: TaskSection): string {
+	const hash = section ? `#${section}` : '';
+	if (mode === 'page') return `/t/${ref}${hash}`;
 	const key = parseTaskRef(ref)?.key;
 	if (!key || key === currentProject.key || isAllProjects(page.url.pathname))
-		return taskPanel.href(ref);
-	return `/p/${key}/${viewFromPath(page.url.pathname) ?? 'board'}?task=${encodeURIComponent(ref)}`;
+		return taskPanel.href(ref, section);
+	return `/p/${key}/${viewFromPath(page.url.pathname) ?? 'board'}?task=${encodeURIComponent(ref)}${hash}`;
 }
 
 /** Folded sections stay folded until the page is reloaded. */
@@ -61,7 +62,7 @@ export class Panel {
 	get canEdit(): boolean {
 		return currentProject.canEdit;
 	}
-	href = (ref: string): string => taskLink(ref, this.mode);
+	href = (ref: string, section?: TaskSection): string => taskLink(ref, this.mode, section);
 
 	isFolded(id: SectionId): boolean {
 		return folded.has(`${this.detail.ref}/${id}`);

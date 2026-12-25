@@ -69,7 +69,7 @@ type Proposal struct {
 // Item is one operation of a proposal, as it will be written.
 type Item struct {
 	// Op: create_task, update_task, add_dependency, remove_dependency, add_shopping_item,
-	// add_decision, add_booking, add_comment, create_provider, update_provider,
+	// add_decision, add_option_dependency, remove_option_dependency, add_booking, add_comment, create_provider, update_provider,
 	// create_wiki_page, update_wiki_page.
 	Op string `json:"op"`
 	// Project is the key of the project it happens in ("" for the wiki and the address book).
@@ -439,7 +439,7 @@ func (t *turn) propose(ctx context.Context, in map[string]any) (string, error) {
 // opSchema is the shape of one operation. One flat object for every kind of operation: models
 // fill a flat schema more reliably than a union, and the check says exactly what is missing.
 func opSchema(wiki bool) map[string]any {
-	ops := []string{"create_task", "update_task", "add_dependency", "remove_dependency", "add_shopping_item", "add_decision", "add_booking", "add_comment", "create_provider", "update_provider"}
+	ops := []string{"create_task", "update_task", "add_dependency", "remove_dependency", "add_shopping_item", "add_decision", "add_option_dependency", "remove_option_dependency", "add_booking", "add_comment", "create_provider", "update_provider"}
 	if wiki {
 		ops = append(ops, "create_wiki_page", "update_wiki_page")
 	}
@@ -448,7 +448,7 @@ func opSchema(wiki bool) map[string]any {
 		"op":                 enum("what to do", ops...),
 		"project":            str("create_task: the key of the project the task goes to"),
 		"task":               str("the ref of the task to change, or that the item, decision, booking, comment or dependency belongs to (BAD-12); or the as-name of a task created earlier in this batch"),
-		"as":                 str("create_task: a name for the new task (t1, t2 …) so later operations of this batch can refer to it as task, parent or blocked_by"),
+		"as":                 str("create_task: a name for the new task (t1, t2 …) so later operations of this batch can refer to it as task, parent or blocked_by; add_decision: a name for the new decision (d1, d2 …) for add_option_dependency"),
 		"parent":             str("create_task: the ref (or as-name) of the parent, to create a subtask; subtasks are one level deep"),
 		"title":              str("a task's title; a booking's title (optional)"),
 		"description":        str("a task's description, markdown: the whole text as it should be"),
@@ -465,7 +465,9 @@ func opSchema(wiki bool) map[string]any {
 		"unit_price":         map[string]any{"type": "number", "description": "add_shopping_item: price of one, in the project's currency (7.99)"},
 		"url":                str("add_shopping_item: a link to the product (https://…), only one the person gave or a search found"),
 		"note":               str("add_shopping_item, add_booking, create_provider: a note, markdown; update_provider: the whole note as it should be. Sources need no note: the app writes the web pages into a provider's note by itself"),
-		"question":           str("add_decision: the question to decide"),
+		"question":           str("add_decision: the question to decide; add_option_dependency, remove_option_dependency: only when the task has several decisions with such an option"),
+		"decision":           str("add_option_dependency: the as-name of a decision added earlier in this batch, or the ref of the task an existing decision is on"),
+		"option":             str("add_option_dependency, remove_option_dependency: the title of the option the task is only needed for"),
 		"context":            str("add_decision: background, markdown"),
 		"options": map[string]any{"type": "array", "description": "add_decision: the options to choose from", "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"title"},
 			"properties": map[string]any{"title": str("the option"), "description": str("what speaks for and against it"), "price": map[string]any{"type": "number", "description": "what it costs, in the project's currency"}}}},
@@ -497,7 +499,7 @@ func opSchema(wiki bool) map[string]any {
 
 func proposalTools(acc Access) map[string]*tool {
 	desc := "Propose changes: a small batch of operations that belong together, shown to the person as ONE card. " +
-		"Operations: create_task (also subtasks, with parent), update_task (title, description, status or done, priority, assignees, dates, labels), add_dependency and remove_dependency (task waits for blocked_by), add_shopping_item, add_decision (a question with options), add_booking (planning to hire or book a service provider), create_provider and update_provider (the address book of service providers, shared by everybody here; each detail with its source; look the name up with list_providers first), add_comment"
+		"Operations: create_task (also subtasks, with parent), update_task (title, description, status or done, priority, assignees, dates, labels), add_dependency and remove_dependency (task waits for blocked_by), add_shopping_item, add_decision (a question with options), add_option_dependency and remove_option_dependency (the task is only needed if that option of a decision is chosen), add_booking (planning to hire or book a service provider), create_provider and update_provider (the address book of service providers, shared by everybody here; each detail with its source; look the name up with list_providers first), add_comment"
 	if acc.Wiki {
 		desc += ", create_wiki_page, update_wiki_page"
 	}

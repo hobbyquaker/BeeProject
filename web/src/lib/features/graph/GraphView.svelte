@@ -8,18 +8,28 @@
 	 *
 	 * With `all` it shows all projects, each in a frame; the focus on one task is its project's graph.
 	 */
-	import { Focus, Maximize, Minus, PanelRightOpen, Plus, Waypoints, X } from '@lucide/svelte';
+	import { Focus, Info, Maximize, Minus, PanelRightOpen, Plus, Waypoints, X } from '@lucide/svelte';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { isRestricted, STATUS_CATEGORIES, type Id, type TaskLink } from '$lib/api';
+	import {
+		api,
+		isRestricted,
+		STATUS_CATEGORIES,
+		type GraphDecision,
+		type GraphOption,
+		type Id,
+		type TaskLink
+	} from '$lib/api';
 	import { ALL, projectHref } from '$lib/components/shell';
 	import {
 		Button,
+		confirm,
 		EmptyState,
 		ErrorState,
 		IconButton,
 		PageHeader,
+		Popover,
 		ProjectMark,
 		Spinner,
 		StatusDot,
@@ -30,7 +40,7 @@
 	import NoProject from '$lib/features/all/NoProject.svelte';
 	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
 	import { projectColor } from '$lib/utils/projectColor';
-	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
+	import { inPhoneFrame, phone } from '$lib/features/mobile/phone.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -68,6 +78,10 @@
 	} from './layout';
 	import { graphHref } from './links';
 	import { titleOf } from '$lib/features/task/title';
+	import { decisionsFor, forksOf, isTask, lineState, sizeOf } from './decisions';
+	import ForkNode from './ForkNode.svelte';
+	import { canEditIn } from '$lib/stores/allProjects.svelte';
+	import { toast } from '$lib/stores/toasts.svelte';
 	import { t } from './messages';
 	import {
 		COMPACT_ZOOM,
@@ -75,7 +89,9 @@
 		fit,
 		keepInSight,
 		pullAlong,
+		PAD_LYING,
 		READABLE_ZOOM,
+		READABLE_ZOOM_LYING,
 		READABLE_ZOOM_PHONE,
 		reveal,
 		startAt,
@@ -116,7 +132,9 @@
 	const loaded = $derived(graph.loaded && (everywhere || tasks.isLoaded(projectId)));
 	/** The cards in the picture; not those of other projects at its edge. */
 	const count = $derived.by(() => {
-		const n = loaded ? layout.nodes.filter((x) => !x.outside && isShown(x.id)).length : 0;
+		const n = loaded
+			? layout.nodes.filter((x) => isTask(x.id) && !x.outside && isShown(x.id)).length
+			: 0;
 		return n > 0 ? t('graph.count', { count: n }) : null;
 	});
 	const parent = $derived.by(() => {
@@ -127,16 +145,38 @@
 	const parentId = $derived(parent?.id ?? null);
 	const own = $derived(parentId === null ? [] : tasks.subtasksOf(parentId));
 	const shown = $derived(own.filter((x) => includeDone || x.status_category !== 'done'));
-	const focus = $derived(
-		parentId === null || shown.length === 0
-			? null
-			: focusOn(
-					parentId,
-					shown.map((x) => x.id),
-					own.map((x) => x.id),
-					graph.edges
+	/**
+	 * The decisions in the picture, as nodes and lines. In focus those on the task or its subtasks, and
+	 * those its subtasks depend on: of the latter only the branches that lead here.
+	 */
+	const forks = $derived.by(() => {
+		if (parentId === null)
+			return forksOf(
+				graph.decisions.filter(
+					(d) =>
+						!everywhere ||
+						isShown(d.task.id, d.task) ||
+						d.options.some((o) => o.task_ids.some((id) => isShown(id)))
 				)
-	);
+			);
+		const here = new Set(shown.map((x) => x.id));
+		const mine = decisionsFor(parentId, here, graph.decisions);
+		const hidden = new Set(own.filter((x) => !here.has(x.id)).map((x) => x.id));
+		return forksOf(
+			mine.decisions,
+			(id, d) => !hidden.has(id) && (mine.held.has(d.id) || here.has(id))
+		);
+	});
+	const focus = $derived.by(() => {
+		if (parentId === null || shown.length === 0) return null;
+		const extra = [...forks.nodes.keys()];
+		return focusOn(
+			parentId,
+			[...shown.map((x) => x.id), ...extra],
+			[...own.map((x) => x.id), ...extra],
+			[...graph.edges, ...forks.lines]
+		);
+	});
 	const inside = $derived(new Set(focus ? shown.map((x) => x.id) : []));
 	/** What can be focused on. */
 	const options = $derived(tasks.inProject(projectId).filter((x) => x.subtask_count > 0));
@@ -163,30 +203,32 @@
 	// ── layout ──
 	let frame = $state({ width: 0, height: 0 });
 	let frameEl = $state<HTMLElement>();
-	const portrait = $derived(viewport.isMobile);
+	const lying = $derived(onPhone && phone.lying);
+	const portrait = $derived(viewport.isMobile && !lying);
 	/** Of all projects those that are switched on; a card of another one only where an arrow leads to it. */
-	const isShown = (id: Id) => {
-		const task = everywhere ? graph.nodes.get(id) : undefined;
-		return !everywhere || (!!task && !isRestricted(task) && projectFilter.has(task.project_id));
-	};
-	const lines = $derived(
-		everywhere ? graph.edges.filter((e) => isShown(e.from) || isShown(e.to)) : graph.edges
-	);
+	const isShown = (id: Id, task = graph.nodes.get(id)) =>
+		!everywhere || (!!task && !isRestricted(task) && projectFilter.has(task.project_id));
+	const lines = $derived([
+		...(everywhere ? graph.edges.filter((e) => isShown(e.from) || isShown(e.to)) : graph.edges),
+		...forks.lines
+	]);
 	const ids = $derived(
 		everywhere
 			? [...new Set(lines.flatMap((e) => [e.from, e.to]))].sort((a, b) => a - b)
-			: [...graph.nodes.keys()]
+			: [...graph.nodes.keys(), ...forks.nodes.keys()]
 	);
+	/** The project a node stands in: a decision in that of its task. */
+	const projectIdOf = (id: Id): Id | null => {
+		const task = isTask(id) ? graph.nodes.get(id) : forks.nodes.get(id)?.decision.task;
+		return task && !isRestricted(task) ? task.project_id : null;
+	};
 	const frames = $derived(everywhere ? projectFrames() : []);
 	function projectFrames(): { key: string; ids: Id[] }[] {
-		const inProject = (projectId: Id) =>
-			ids.filter((id) => {
-				const task = graph.nodes.get(id);
-				return !!task && !isRestricted(task) && task.project_id === projectId;
-			});
+		const inProject = (projectId: Id) => ids.filter((id) => projectIdOf(id) === projectId);
+		const shownIds = new Set(projectFilter.shown.map((p) => p.id));
 		return [
 			...projectFilter.shown.map((p) => ({ key: `${p.id}`, ids: inProject(p.id) })),
-			{ key: OTHERS, ids: ids.filter((id) => !isShown(id)) }
+			{ key: OTHERS, ids: ids.filter((id) => !shownIds.has(projectIdOf(id) ?? 0)) }
 		];
 	}
 	const projectOfFrame = (key: string) => projectFilter.shown.find((p) => `${p.id}` === key);
@@ -195,7 +237,8 @@
 	const shape = $derived(
 		(focus
 			? `${focus.parent}:${focus.linked}|${focus.loose}|${focus.before}|${focus.after}|${edgeList(focus.edges)}`
-			: `${ids}|${edgeList(lines)}|${frames.map((f) => `${f.key}:${f.ids}`)}`) + portrait
+			: `${ids}|${edgeList(lines)}|${frames.map((f) => `${f.key}:${f.ids}`)}`) +
+			`${portrait}${lying}`
 	);
 	const focusLayout = $derived.by(() => {
 		void shape;
@@ -205,20 +248,21 @@
 		void shape;
 		if (focusLayout) return focusLayout;
 		return untrack(() => {
-			const aspect = portrait ? 0.6 : 1.7;
+			const aspect = portrait ? 0.6 : lying ? 2.6 : 1.7;
 			return everywhere ? layoutProjects(frames, lines, aspect) : layoutGraph(ids, lines, aspect);
 		});
 	});
 	const framed = $derived(everywhere ? (layout as FramedLayout).frames : []);
 	const cardW = $derived(focus ? FOCUS_W : NODE_W);
 	const cardH = $derived(focus ? FOCUS_H : NODE_H);
+	const boxOf = (n: Placed) => ({ ...n, ...sizeOf(n.id, { width: cardW, height: cardH }) });
 	const keyOf = (n: Placed) => n.key ?? `${n.id}`;
 
 	// ── view ──
 	let view = $state.raw<View>({ x: 0, y: 0, k: 1 });
 	/** Animate the next change (buttons, keys), not the finger or the wheel. */
 	let glide = $state(false);
-	const compact = $derived(view.k < (focus ? COMPACT_ZOOM_FOCUS : COMPACT_ZOOM));
+	const compact = $derived(view.k < (focus || lying ? COMPACT_ZOOM_FOCUS : COMPACT_ZOOM));
 
 	/** Moved by hand: leave the picture where it is when an arrow is added. */
 	let handled = false;
@@ -233,7 +277,9 @@
 	}
 	/** In focus the picture is small enough to keep clear of the buttons at the bottom. */
 	const room = $derived(
-		focus ? { ...frame, height: Math.max(frame.height - (portrait ? 72 : 52), 80) } : frame
+		focus
+			? { ...frame, height: Math.max(frame.height - (portrait ? 72 : lying ? 0 : 52), 80) }
+			: frame
 	);
 	/** The card to begin with where a phone cannot show all of them. */
 	const first = $derived.by(() => {
@@ -244,13 +290,20 @@
 		)[0];
 	});
 	function firstLook(): View {
+		if (lying) {
+			// Of all projects from the first one's name on, of one from its first card on.
+			const [min, pad] = [READABLE_ZOOM_LYING, PAD_LYING];
+			return everywhere || !first
+				? fit(layout, room, min, pad)
+				: startAt(boxOf(first), layout, room, min, pad);
+		}
 		return portrait && first
-			? startAt({ ...first, width: cardW, height: cardH }, layout, room, READABLE_ZOOM_PHONE)
+			? startAt(boxOf(first), layout, room, READABLE_ZOOM_PHONE)
 			: fit(layout, room, READABLE_ZOOM);
 	}
 	function fitAll() {
 		handled = false;
-		set(fit(layout, room), true);
+		set(fit(layout, room, undefined, lying ? PAD_LYING : undefined), true);
 	}
 
 	// The first look, and again for another project, another task or another set of tasks. In focus
@@ -259,7 +312,7 @@
 	let shownLayout: GraphLayout | null = null;
 	let shownRoom: { width: number; height: number } | null = null;
 	$effect(() => {
-		const key = `${everywhere ? projectFilter.shown.map((p) => p.id) : projectId}|${includeDone}|${parentId}|${portrait}`;
+		const key = `${everywhere ? projectFilter.shown.map((p) => p.id) : projectId}|${includeDone}|${parentId}|${portrait}|${lying}`;
 		if (!loaded || !frameEl || layout.nodes.length === 0) return;
 		if (focusRef && !focus) return;
 		// What stands above the picture came or went with this very change, and the bound size only
@@ -285,12 +338,14 @@
 
 	function focusCard(id: Id) {
 		void tick().then(() =>
-			frameEl?.querySelector<HTMLElement>(`a[data-node="${id}"]`)?.focus({ preventScroll: true })
+			frameEl
+				?.querySelector<HTMLElement>(`:is(a, button)[data-node="${id}"]`)
+				?.focus({ preventScroll: true })
 		);
 	}
 	function show(id: Id, coveredRight = 0) {
 		const n = layout.nodes.find((x) => x.id === id);
-		if (n) set(reveal(view, { ...n, width: cardW, height: cardH }, frame, coveredRight), true);
+		if (n) set(reveal(view, boxOf(n), frame, coveredRight), true);
 	}
 
 	// The open task stays visible next to the panel.
@@ -324,9 +379,9 @@
 	const inChain = (id: Id) => id === centre || !!chain?.before.has(id) || !!chain?.after.has(id);
 	/** An arrow from one project to another stands out: nobody sees it in either project's own list. */
 	const crosses = (from: Id, to: Id) => {
-		const [a, b] = [graph.nodes.get(from), graph.nodes.get(to)];
-		if (!everywhere || !a || !b) return false;
-		return isRestricted(a) || isRestricted(b) || a.project_id !== b.project_id;
+		if (!everywhere) return false;
+		const [a, b] = [projectIdOf(from), projectIdOf(to)];
+		return a === null || b === null || a !== b;
 	};
 	function edgeKind(from: Id, to: Id): 'plain' | 'cross' | 'before' | 'after' | 'dim' {
 		if (!chain) return crosses(from, to) ? 'cross' : 'plain';
@@ -339,14 +394,22 @@
 		return 'dim';
 	}
 	const centreTask = $derived(centre === null ? undefined : nodeOf(centre));
+	/** The same for a decision or one of its options. */
+	const centreFork = $derived(centre === null ? undefined : forks.nodes.get(centre)?.decision);
+	const tasksIn = (ids: ReadonlySet<Id>) => [...ids].filter(isTask).length;
 	const settled = (id: Id) => {
 		const n = nodeOf(id);
-		return !!n && !isRestricted(n) && n.status_category === 'done';
+		return !!n && !isRestricted(n) && (n.status_category === 'done' || n.not_needed !== null);
 	};
 	/** Dimmed first, so that highlighted arrows lie on top. */
 	const edges = $derived(
 		layout.edges
-			.map((e) => ({ ...e, kind: edgeKind(e.from, e.to), done: settled(e.from) }))
+			.map((e) => ({
+				...e,
+				kind: edgeKind(e.from, e.to),
+				done: settled(e.from),
+				branch: lineState(forks.nodes, e)
+			}))
 			.sort((a, b) => Number(a.kind !== 'dim') - Number(b.kind !== 'dim'))
 	);
 	const strokes = {
@@ -356,6 +419,9 @@
 		before: 'var(--warning)',
 		after: 'var(--info)'
 	};
+
+	/** Arrow heads of the branches of a decision. */
+	const heads = { open: 'var(--accent)', chosen: 'var(--success)', lost: 'var(--edge)' };
 
 	/** "Only this task" at the card one points at, in the graph of the whole project. */
 	const offer = $derived.by(() => {
@@ -457,11 +523,61 @@
 	const removable = $derived(
 		canConnect && focusLayout
 			? focusLayout.edges.filter((e) => {
-					const waiting = nodeOf(e.to);
+					const waiting = isTask(e.from) ? nodeOf(e.to) : undefined;
 					return waiting && !isRestricted(waiting) && waiting.project_id === projectId;
 				})
 			: []
 	);
+
+	// ── deciding right here ──
+	const mayDecide = (d: GraphDecision) =>
+		!isRestricted(d.task) &&
+		(everywhere ? canEditIn(d.task.project_id) : currentProject.canEdit) &&
+		(everywhere || d.task.project_id === projectId);
+
+	async function choose(d: GraphDecision, option: GraphOption) {
+		const title = option.title ?? '';
+		const question = d.question ?? '';
+		try {
+			if (option.chosen) {
+				const sure = await confirm({
+					title: t('graph.choose.again', { question }),
+					body: t('graph.choose.againText'),
+					confirmLabel: t('graph.choose.againYes')
+				});
+				if (sure) await api.decisions.reopen(d.id);
+			} else {
+				const lost = new Set(d.options.flatMap((o) => (o === option ? [] : o.task_ids)));
+				for (const id of option.task_ids) lost.delete(id);
+				const facts = [
+					option.task_ids.length
+						? t('graph.choose.possible', { count: option.task_ids.length })
+						: t('graph.choose.none'),
+					lost.size ? t('graph.choose.lost', { count: lost.size }) : ''
+				];
+				const sure = await confirm({
+					title: t('graph.choose.title', { title }),
+					body: `${question} ${facts.filter(Boolean).join(' ')}`,
+					confirmLabel: t('graph.choose.yes')
+				});
+				if (!sure) return;
+				const before = d.options.find((o) => o.chosen);
+				await api.decisions.decide(d.id, option.id);
+				toast.success(t('graph.choose.done', { title }), {
+					action: {
+						label: core('common.undo'),
+						run: async () => {
+							await (before ? api.decisions.decide(d.id, before.id) : api.decisions.reopen(d.id));
+							await graph.reload();
+						}
+					}
+				});
+			}
+			await graph.reload();
+		} catch (e) {
+			toast.error(e);
+		}
+	}
 
 	// ── pointer: drag to pan, two fingers to zoom ──
 	const pointers = new Map<number, { x: number; y: number }>();
@@ -595,12 +711,61 @@
 
 <svelte:window onkeydowncapture={onescape} />
 
+{#snippet openParent(task: { ref: string; title: string })}
+	<IconButton
+		icon={PanelRightOpen}
+		size="sm"
+		class="lying:h-9"
+		label={t('graph.focus.open', { title: task.title })}
+		href={taskPanel.href(task.ref)}
+	/>
+{/snippet}
+
+{#snippet zoomButtons()}
+	<IconButton
+		icon={Minus}
+		size="sm"
+		tooltipSide="top"
+		label={t('graph.zoomOut')}
+		shortcut="-"
+		onclick={() => zoomBy(1 / 1.3)}
+	/>
+	<span class="w-10 text-center text-xs text-muted tabular lying:hidden">
+		{Math.round(view.k * 100)}%
+	</span>
+	<IconButton
+		icon={Plus}
+		size="sm"
+		tooltipSide="top"
+		label={t('graph.zoomIn')}
+		shortcut="+"
+		onclick={() => zoomBy(1.3)}
+	/>
+	<span class="mx-0.5 h-5 w-px bg-line lying:mx-0" aria-hidden="true"></span>
+	<IconButton
+		icon={Maximize}
+		size="sm"
+		tooltipSide="top"
+		label={t('graph.fit')}
+		shortcut="0"
+		onclick={fitAll}
+	/>
+{/snippet}
+
+{#snippet legend()}
+	{#each STATUS_CATEGORIES.filter((c) => c !== 'done' || includeDone) as c (c)}
+		<span class="inline-flex items-center gap-1.5">
+			<StatusDot category={c} size={12} />{core(`category.${c}`)}
+		</span>
+	{/each}
+{/snippet}
+
 <div class="flex h-full flex-col">
 	<PageHeader
 		title={parent?.title ?? core('nav.graph')}
-		named={onPhone && !parent}
+		named={onPhone && (!parent || lying)}
 		{count}
-		description={viewport.isMobile
+		description={viewport.isMobile || lying
 			? undefined
 			: !focusRef
 				? t('graph.hint')
@@ -611,16 +776,12 @@
 		{#snippet aside()}
 			{#if parent}
 				<TaskRef ref={parent.ref} />
-				<IconButton
-					icon={PanelRightOpen}
-					size="sm"
-					label={t('graph.focus.open', { title: parent.title })}
-					href={taskPanel.href(parent.ref)}
-				/>
+				{@render openParent(parent)}
 			{/if}
 		{/snippet}
 		{#snippet actions()}
 			<Switch checked={includeDone} label={t('graph.showDone')} onchange={showDone} />
+			{#if parent && lying}{@render openParent(parent)}{/if}
 			{#if options.length || focusRef}
 				<div class="flex items-center gap-1 sm:ml-2">
 					<FocusPicker
@@ -628,7 +789,7 @@
 						current={parent}
 						onpick={(task) => focusOnTask(task?.ref ?? null)}
 					/>
-					{#if parent && viewport.isMobile}
+					{#if parent && (viewport.isMobile || lying)}
 						<IconButton icon={X} label={t('graph.focus.all')} onclick={() => focusOnTask(null)} />
 					{:else if parent}
 						<Button variant="ghost" icon={X} onclick={() => focusOnTask(null)}>
@@ -636,6 +797,16 @@
 						</Button>
 					{/if}
 				</div>
+			{/if}
+			{#if lying}
+				<!-- Nothing lies over the picture where it is so low. -->
+				<div class="flex items-center">{@render zoomButtons()}</div>
+				<Popover align="end" label={t('graph.legend')} class="p-3.5">
+					{#snippet trigger(props)}
+						<IconButton {...props} icon={Info} size="sm" label={t('graph.legend')} />
+					{/snippet}
+					<div class="flex flex-col gap-2.5 text-xs text-muted">{@render legend()}</div>
+				</Popover>
 			{/if}
 		{/snippet}
 		{#if everywhere}<ProjectFilter class="phone:-mx-4 phone:px-4" />{/if}
@@ -788,7 +959,7 @@
 							aria-hidden="true"
 						>
 							<defs>
-								{#each Object.entries(strokes) as [kind, color] (kind)}
+								{#each Object.entries({ ...strokes, ...heads }) as [kind, color] (kind)}
 									<marker
 										id="graph-arrow-{kind}"
 										viewBox="0 0 10 10"
@@ -805,7 +976,47 @@
 							</defs>
 							{#each edges as e (`${e.from}>${e.to}`)}
 								{const key = $derived(`${e.from}>${e.to}`)}
-								{#if canConnect}
+								{#if e.branch}
+									{const toTask = $derived(isTask(e.to))}
+									{const faint = $derived(e.kind === 'dim' ? 0.18 : e.branch === 'lost' ? 0.55 : 1)}
+									<!-- Possible: dashed. Chosen: a solid line draws itself over it. -->
+									<g
+										opacity={faint}
+										class="transition-opacity duration-500 motion-reduce:transition-none"
+										data-branch={e.branch}
+									>
+										<path
+											d={e.path}
+											fill="none"
+											stroke={e.branch === 'open' ? 'var(--accent)' : 'var(--edge)'}
+											stroke-width={(e.kind === 'plain' || e.kind === 'dim' ? 1.75 : 2.75) *
+												(compact ? 1.5 : 1)}
+											stroke-dasharray="3 6"
+											stroke-linecap="round"
+											marker-end={toTask && e.branch !== 'chosen'
+												? `url(#graph-arrow-${e.branch})`
+												: undefined}
+											class="transition-[stroke] duration-500 motion-reduce:transition-none"
+										/>
+										<path
+											d={e.path}
+											fill="none"
+											stroke="var(--success)"
+											stroke-width={(e.kind === 'plain' || e.kind === 'dim' ? 2.5 : 3.25) *
+												(compact ? 1.4 : 1)}
+											pathLength="1"
+											stroke-dasharray="1 1"
+											stroke-dashoffset={e.branch === 'chosen' ? 0 : 1}
+											opacity={e.branch === 'chosen' ? 1 : 0}
+											marker-end={toTask && e.branch === 'chosen'
+												? 'url(#graph-arrow-chosen)'
+												: undefined}
+											class="transition-[stroke-dashoffset,opacity] duration-700 ease-out motion-reduce:transition-none"
+											style={toTask ? 'transition-delay:350ms' : undefined}
+										/>
+									</g>
+								{/if}
+								{#if canConnect && !e.branch}
 									<path
 										d={e.path}
 										data-edge={key}
@@ -816,24 +1027,37 @@
 										style="pointer-events:stroke"
 									/>
 								{/if}
-								<path
-									d={e.path}
-									fill="none"
-									stroke={strokes[e.kind]}
-									stroke-width={((e.kind === 'plain' || e.kind === 'dim') && hotEdge !== key
-										? 1.5
-										: 2.5) * (compact ? 1.5 : 1)}
-									stroke-dasharray={e.done ? '5 5' : undefined}
-									opacity={e.kind === 'dim' ? 0.18 : 1}
-									marker-end="url(#graph-arrow-{e.kind})"
-									class="transition-opacity duration-200"
-								/>
+								{#if !e.branch}<path
+										d={e.path}
+										fill="none"
+										stroke={strokes[e.kind]}
+										stroke-width={((e.kind === 'plain' || e.kind === 'dim') && hotEdge !== key
+											? 1.5
+											: 2.5) * (compact ? 1.5 : 1)}
+										stroke-dasharray={e.done ? '5 5' : undefined}
+										opacity={e.kind === 'dim' ? 0.18 : 1}
+										marker-end="url(#graph-arrow-{e.kind})"
+										class="transition-opacity duration-200"
+									/>{/if}
 							{/each}
 						</svg>
 					{/key}
 					{#each layout.nodes as n (keyOf(n))}
 						{const task = $derived(nodeOf(n.id))}
-						{#if task}
+						{const fork = $derived(forks.nodes.get(n.id))}
+						{#if fork}
+							<ForkNode
+								id={n.id}
+								node={fork}
+								x={n.x}
+								y={n.y}
+								{compact}
+								{nameOf}
+								mark={!chain ? 'none' : n.id === centre ? 'focus' : inChain(n.id) ? 'chain' : 'dim'}
+								canEdit={mayDecide(fork.decision)}
+								onchoose={() => fork.kind === 'option' && void choose(fork.decision, fork.option)}
+							/>
+						{:else if task}
 							<GraphCard
 								{task}
 								x={n.x}
@@ -961,45 +1185,21 @@
 					{/if}
 				</div>
 
-				<div
-					data-overlay
-					class="absolute right-3 bottom-3 flex cursor-auto items-center gap-0.5 rounded-lg border border-line bg-raised p-1 shadow-md"
-				>
-					<IconButton
-						icon={Minus}
-						size="sm"
-						tooltipSide="top"
-						label={t('graph.zoomOut')}
-						shortcut="-"
-						onclick={() => zoomBy(1 / 1.3)}
-					/>
-					<span class="w-10 text-center text-xs text-muted tabular">
-						{Math.round(view.k * 100)}%
-					</span>
-					<IconButton
-						icon={Plus}
-						size="sm"
-						tooltipSide="top"
-						label={t('graph.zoomIn')}
-						shortcut="+"
-						onclick={() => zoomBy(1.3)}
-					/>
-					<span class="mx-0.5 h-5 w-px bg-line" aria-hidden="true"></span>
-					<IconButton
-						icon={Maximize}
-						size="sm"
-						tooltipSide="top"
-						label={t('graph.fit')}
-						shortcut="0"
-						onclick={fitAll}
-					/>
-				</div>
+				{#if !lying}
+					<div
+						data-overlay
+						class="absolute right-3 bottom-3 flex cursor-auto items-center gap-0.5 rounded-lg border border-line bg-raised p-1 shadow-md"
+					>
+						{@render zoomButtons()}
+					</div>
+				{/if}
 
 				<div
-					class="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-12rem)] items-center gap-3 rounded-lg border border-line bg-raised px-3 py-2 text-xs text-muted shadow-sm {centreTask ||
+					class="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-12rem)] items-center gap-3 rounded-lg border border-line bg-raised px-3 py-2 text-xs text-muted shadow-sm lying:bottom-[calc(0.5rem+var(--safe-bottom))] lying:gap-2.5 lying:px-2.5 lying:py-1 lying:shadow-xs {centreTask ||
+					centreFork ||
 					drawing
 						? ''
-						: 'max-md:hidden'}"
+						: 'max-md:hidden lying:hidden'}"
 					aria-live={drawing ? 'polite' : undefined}
 				>
 					{#if drawing}
@@ -1017,19 +1217,24 @@
 						</span>
 						<span class="inline-flex shrink-0 items-center gap-1.5">
 							<span class="h-0.5 w-3.5 rounded-full bg-warning" aria-hidden="true"></span>
-							{t('graph.waitsFor', { count: chain.before.size })}
+							{t('graph.waitsFor', { count: tasksIn(chain.before) })}
 						</span>
 						<span class="inline-flex shrink-0 items-center gap-1.5">
 							<span class="h-0.5 w-3.5 rounded-full bg-info" aria-hidden="true"></span>
-							{t('graph.unblocks', { count: chain.after.size })}
+							{t('graph.unblocks', { count: tasksIn(chain.after) })}
+						</span>
+					{:else if centreFork && chain}
+						<span class="truncate font-medium text-fg">
+							{centreFork.question ?? t('graph.decision.elsewhere', { ref: centreFork.task.ref })}
+						</span>
+						<span class="shrink-0">
+							{t('graph.decision.facts', {
+								count: new Set(centreFork.options.flatMap((o) => o.task_ids)).size
+							})}
 						</span>
 					{:else}
 						<span class="sr-only">{t('graph.legend')}</span>
-						{#each STATUS_CATEGORIES.filter((c) => c !== 'done' || includeDone) as c (c)}
-							<span class="inline-flex items-center gap-1.5">
-								<StatusDot category={c} size={12} />{core(`category.${c}`)}
-							</span>
-						{/each}
+						{@render legend()}
 					{/if}
 				</div>
 			{/if}

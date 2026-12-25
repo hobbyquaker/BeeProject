@@ -53,6 +53,9 @@ type Commission struct {
 
 	// AddedPaymentID is the payment that this very change added for "paid": true.
 	AddedPaymentID *int64 `json:"added_payment_id,omitempty"`
+
+	// TaskNotNeeded: its task is not needed (needs.go).
+	TaskNotNeeded bool `json:"-"`
 }
 
 // Payment is money that was paid for a commission: a deposit, a part or all of it.
@@ -158,7 +161,8 @@ func (s *Store) commissions(ctx context.Context, q Queryer, tail string, args ..
 		       k.id, coalesce(k.name, ''), k.trade, k.contact_person, k.phone, k.email, k.website, k.address, k.note, k.created_at,
 		       (SELECT json_group_array(json_object('id', p.id, 'amount_cents', p.amount_cents, 'date', p.date, 'note', p.note,
 		                                            'created_at', p.created_at) ORDER BY p.date, p.id)
-		        FROM commission_payments p WHERE p.commission_id = c.id)
+		        FROM commission_payments p WHERE p.commission_id = c.id),
+		       t.id IN `+notNeededSQL+` AND (SELECT category FROM statuses WHERE id = t.status_id) <> 'done'
 		FROM commissions c
 		JOIN tasks t ON t.id = c.task_id
 		JOIN users u ON u.id = c.created_by
@@ -182,7 +186,7 @@ func (s *Store) commissions(ctx context.Context, q Queryer, tail string, args ..
 			&c.AppointmentStart, &c.AppointmentEnd, &c.Note, &c.Position, &c.CreatedAt, &c.UpdatedAt,
 			&u.ID, &u.Name, &u.Email, &u.AvatarURL,
 			&contractorID, &k.Name, &k.Trade, &k.ContactPerson, &k.Phone, &k.Email, &k.Website, &k.Address, &k.Note,
-			&contractorCreated, &payments); err != nil {
+			&contractorCreated, &payments, &c.TaskNotNeeded); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(payments), &c.Payments); err != nil {

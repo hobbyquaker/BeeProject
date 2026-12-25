@@ -2,7 +2,7 @@
  * The board as data: which card stands in which column, and what a move means for the server
  * (`POST /tasks/{id}/move` with the card it goes in front of).
  */
-import type { Id, Status, TaskSummary } from '$lib/api';
+import type { DecisionRef, Id, Status, TaskSummary } from '$lib/api';
 import { colorForId } from '$lib/utils/color';
 
 /** Where a card is shown while its move is still on the way to the server. */
@@ -142,7 +142,11 @@ export function withSubtasks(
 	for (const [id, tops] of columns)
 		out.set(
 			id,
-			tops.filter((t) => !subtasksOf.has(t.id))
+			// With none left that is needed, the task stands for itself again.
+			tops.filter((t) => {
+				const subtasks = subtasksOf.get(t.id);
+				return !subtasks || (!t.not_needed && subtasks.every((s) => s.not_needed));
+			})
 		);
 	const first = out.values().next().value;
 	const known = new Set<Id>();
@@ -168,25 +172,30 @@ export interface Waiting {
 	task: TaskSummary;
 	/** What it waits for, as far as it holds up this card. */
 	blockers: readonly Id[];
+	/** The open decisions it waits for, the same way. */
+	decisions: readonly DecisionRef[];
 }
 
 /**
  * Why a card waits: for its own blockers, or for those of the task it belongs to, which hold up its
  * subtasks too. Not for a blocker that is a subtask of the same task or itself waits for this
- * one: that would be waiting forever (rule 2 of the todo view, docs/api.md). Nothing that is done waits.
+ * one: that would be waiting forever (rule 2 of the todo view, docs/api.md). The same goes for the
+ * decisions a task depends on, by the task they are on. Nothing that is done or not needed waits.
  */
 export function waitingFor(
 	task: TaskSummary,
 	parent: TaskSummary | undefined,
 	known: KnownTasks
 ): Waiting | null {
-	if (task.status_category === 'done') return null;
-	if (task.blocked) return { task, blockers: task.open_blocker_ids };
+	if (task.status_category === 'done' || task.not_needed) return null;
+	if (task.blocked)
+		return { task, blockers: task.open_blocker_ids, decisions: task.waiting_decisions };
 	if (!parent?.blocked || parent.status_category === 'done') return null;
-	const blockers = parent.open_blocker_ids.filter(
-		(id) => known.get(id)?.parent_id !== parent.id && !waitsFor(id, task.id, known)
-	);
-	return blockers.length ? { task: parent, blockers } : null;
+	const holdsUp = (id: Id) =>
+		known.get(id)?.parent_id !== parent.id && !waitsFor(id, task.id, known);
+	const blockers = parent.open_blocker_ids.filter(holdsUp);
+	const decisions = parent.waiting_decisions.filter((d) => holdsUp(d.task_id));
+	return blockers.length + decisions.length ? { task: parent, blockers, decisions } : null;
 }
 
 /** Does `from` wait for `target`, itself or one of its subtasks, directly or through other tasks? */

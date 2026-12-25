@@ -26,6 +26,28 @@ migrated automatically when a newer binary starts.
 - For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
   as short for one person. The history's `assignee_changed` carries lists of names.
 
+### Tasks that depend on a decision
+- A task can depend on an option of a decision: "Hire the tiler" is only needed if "Tiles" is chosen. It is set in the
+  task's dependencies (*Only needed if*) or on the decision itself, where every option lists the tasks that hang on it and takes
+  new ones. Several options of one decision mean "one of these".
+- While the decision is open, the task waits for it, and says so on its card, in "Up next", in the timeline and in the summary. "Up
+  next" begins with the decisions that hold something up.
+- When its option is chosen, the task can go ahead, and who has it is notified. When another one is chosen, it is **not
+  needed**: struck out, out of "Up next", no longer counted in the planned costs or for its task's status, and it holds nothing up.
+  It is never deleted or moved by itself; the task offers to delete it or to keep it as needed anyway. Changing or
+  reopening the decision brings it back.
+- In the dependencies a decision is a fork with a branch for each option: dashed while it is open, then the chosen branch solid and
+  the others faded. Pointing at it shows everything that hangs on it, and an option can be chosen right there. It works for a
+  project, for one task, and for all projects, and changes by others show at once.
+- The shopping overview lists the things for such a task under "Not needed"; the list for the shop leaves them out.
+- Quotes and planned bookings of a task that is not needed show up as "still to turn down" and "not needed after all?".
+- The assistant plans alternatives this way: the question as a decision, and what follows on the option it belongs to. It
+  does not count a task that is not needed as open work.
+- Deleting an option or a decision says how many tasks depend on it; they stay and are ordinary tasks again.
+- For users of the API: `POST` and `DELETE /tasks/{id}/option-dependencies`; tasks carry `waiting_decisions`, `not_needed` and
+  `subtask_not_needed_count`, and `blocked` is also true while a task waits for a decision; `subtask_count` leaves out subtasks that are
+  not needed; `GET …/todo` and `…/graph` have `decisions`.
+
 ### All projects at once
 - *All projects* in the list of projects (on the phone in the project switcher) shows the tasks of all your projects
   together: on the board, under "Up next", in the timeline and in the dependencies. The number of a task stands on its project's colour, cards have a small tab in
@@ -47,6 +69,13 @@ migrated automatically when a newer binary starts.
 - Dialogs, the search and the choice of a date use the whole height, and the timeline's controls fit into one line.
 - In Firefox the areas and the "+" come back when a sheet is closed with Escape while typing.
 - A tablet no longer changes to the phone layout when a task is opened from the search while the keyboard is on the screen.
+- Everything around the view is smaller there: a lower top line, a narrower menu, and the view's own controls in one line, with
+  the projects of *All projects* and the legend behind a button. A view gets more than three quarters of the height, and it
+  goes down to the edge of the screen; before, phones with a gesture bar kept an empty strip there.
+- The timeline shows about twice as many rows there: its scale takes two low rows, "today" and the target date stand inside
+  it, and the rows are lower.
+- The dependencies start at a size one can read, laid out for a wide and low screen, and nothing lies over them any more.
+- A decision has its buttons at the top on its side, and the assistant's field begins with one line.
 
 ### The board
 - Subtasks are cards of their own from the start, on the desktop and on the phone, and a task with subtasks is no

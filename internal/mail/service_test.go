@@ -177,7 +177,9 @@ func TestBundleWords(t *testing.T) {
 	lines := func(locale, reader string) string {
 		var b strings.Builder
 		followed := item(31, "changed", "Jonas", "status_changed", map[string]any{"from": "Bereit", "to": "In Arbeit", "automatic": true})
-		for _, it := range append(slices.Clone(items), followed) {
+		for _, it := range append(slices.Clone(items), followed,
+			item(32, "changed", "Jonas", "option_dependency_added", map[string]any{"decision_of": "BEE-4", "question": "Fliesen oder Vinyl?", "option": "Fliesen"}),
+			item(33, "changed", "Jonas", "option_dependency_removed", map[string]any{"decision_of": "XYZ-9", "question": nil, "option": nil})) {
 			if v := buildBundle(langOf(locale), links{"http://bee.test"}, reader, []store.MailItem{it}, tasks, name); v != nil {
 				b.WriteString(all(v) + "\n")
 			}
@@ -193,6 +195,8 @@ func TestBundleWords(t *testing.T) {
 		"Jonas hat die Aufgabe zur Teilaufgabe von „Gästezimmer“ gemacht.",
 		"Jonas hat festgelegt: Die Aufgabe wartet auf „Gästezimmer“.",
 		"Jonas hat festgelegt: XYZ-9 wartet nicht mehr auf diese Aufgabe.",
+		"Jonas hat festgelegt: Die Aufgabe ist nur nötig, wenn bei „Fliesen oder Vinyl?“ die Wahl auf „Fliesen“ fällt.",
+		"Jonas hat festgelegt: Die Aufgabe hängt nicht mehr von einer Entscheidung in XYZ-9 ab.",
 		"Jonas hat die Teilaufgabe „Schleifen“ hinzugefügt.",
 		"Jonas hat „plan.pdf“ angehängt.",
 		"Jonas hat „Dübel“ auf die Einkaufsliste gesetzt.",

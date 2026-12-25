@@ -21,6 +21,10 @@ const (
 	ActDependencyAdded     = "dependency_added"
 	ActDependencyRemoved   = "dependency_removed"
 	ActSubtaskAdded        = "subtask_added"
+
+	ActOptionDependencyAdded   = "option_dependency_added"
+	ActOptionDependencyRemoved = "option_dependency_removed"
+
 	ActAttachmentAdded     = "attachment_added"
 	ActAttachmentRemoved   = "attachment_removed"
 	ActCommentAdded        = "comment_added"

@@ -5,7 +5,7 @@
  *   const list = new TodoList();
  *   $effect(() => list.open(projectId, filter));   // loads, and again when one of them changes; 'all': every project
  *   $effect(() => list.connect());                 // live updates while the component lives
- *   list.next / list.waiting / list.blocked                   // ranked entries, tasks fresh from the cache
+ *   list.decisions / list.next / list.waiting / list.blocked                   // ranked entries, tasks fresh from the cache
  *   list.start(task) / list.finish(task) / list.take(task)
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -18,6 +18,7 @@ import {
 	type TaskUpdate,
 	type Todo,
 	type TodoBlocked,
+	type TodoDecision,
 	type TodoNext,
 	type TodoWaiting
 } from '$lib/api';
@@ -60,6 +61,14 @@ export class TodoList {
 	#abort: AbortController | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
+	/** Open decisions that tasks of the list wait for. */
+	readonly decisions: TodoDecision[] = $derived(
+		(this.#raw?.decisions ?? []).map((e) => ({
+			...e,
+			task: newest(e.task),
+			parent: e.parent && newest(e.parent)
+		}))
+	);
 	/** Actionable tasks, the most important one first. */
 	readonly next: TodoNext[] = $derived(
 		(this.#raw?.next ?? []).map((e) => ({
@@ -150,6 +159,7 @@ export class TodoList {
 		const put = (link: TaskLink | null) => {
 			if (link && !isRestricted(link) && !this.#busy.has(link.id)) tasks.set(link);
 		};
+		for (const e of todo.decisions) [e.task, e.parent].forEach(put);
 		for (const e of todo.next) [e.task, e.parent, e.boosted_by].forEach(put);
 		for (const e of todo.waiting_for_provider) [e.task, e.parent].forEach(put);
 		for (const e of todo.blocked) [e.task, e.parent, ...e.waiting_for].forEach(put);
@@ -168,6 +178,9 @@ export class TodoList {
 		const off = [
 			live.on('task.created', soon),
 			live.on('task.updated', soon),
+			live.on('task.detail_changed', (e) => {
+				if (this.#raw?.decisions.some((d) => d.task.id === e.task_id)) soon();
+			}),
 			live.on('task.deleted', soon),
 			live.on('project.updated', soon),
 			live.onReconnect(soon)

@@ -41,6 +41,7 @@ function summary(t: TaskSummary): TaskSummary {
 		subtasks: _s,
 		blocked_by: _b,
 		blocks: _k,
+		depends_on_options: _o,
 		attachments: _a,
 		watching: _w,
 		watch_reason: _r,

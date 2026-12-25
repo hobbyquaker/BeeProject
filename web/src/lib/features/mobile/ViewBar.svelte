@@ -94,7 +94,7 @@
 						href="/m/{projectKey}/{id}"
 						aria-current={on ? 'page' : undefined}
 						onclick={(e) => onclick(e, id)}
-						class="relative flex h-11 items-center px-(--pad) text-[0.9375rem] select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 {on
+						class="relative flex h-11 items-center px-(--pad) text-[0.9375rem] select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 lying:h-10 lying:text-sm {on
 							? 'font-semibold text-fg after:absolute after:inset-x-(--pad) after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-accent'
 							: 'font-medium text-muted active:text-fg'}"
 					>

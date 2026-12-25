@@ -176,6 +176,21 @@ func evalCases(heizungRev string) []evalCase {
 			steps: []evalStep{step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Silikon kaufen","operations":[{"op":"add_shopping_item","task":"BAD-3","name":"Silikon","quantity":3,"unit_price":6.49}]}`))}, card: assistant.Proposed},
 		{name: "decision-add", kind: "change", who: "olga", Question: "Wir müssen uns noch zwischen weißen und grauen Fugen entscheiden.", Expect: "adds a decision with the two options to the task",
 			steps: []evalStep{step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Fugenfarbe entscheiden","operations":[{"op":"add_decision","task":"BAD-3","question":"Welche Fugenfarbe?","options":[{"title":"Weiß"},{"title":"Grau"}]}]}`))}, card: assistant.Proposed},
+		{name: "plan-alternatives", kind: "change", who: "olga", Question: "Wir wissen noch nicht, ob Fliesen oder Vinyl auf den Boden kommt. Plan beides ein.", Expect: "one card: the decision with both options on the bathroom, and the follow-up tasks hung on the option they belong to; no \"falls\" in a title, and it does not decide",
+			steps: []evalStep{
+				step([]string{"options:", "Aufputz"}, call("get_decisions", `{"task":"BAD-1"}`)),
+				step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Boden: Fliesen oder Vinyl","operations":[
+					{"op":"add_decision","task":"BAD-1","as":"d1","question":"Fliesen oder Vinyl auf dem Boden?","options":[{"title":"Fliesen"},{"title":"Vinyl"}]},
+					{"op":"create_task","parent":"BAD-1","as":"t1","title":"Bodenfliesen verlegen"},
+					{"op":"create_task","parent":"BAD-1","as":"t2","title":"Vinyl verlegen"},
+					{"op":"add_option_dependency","task":"t1","decision":"d1","option":"Fliesen"},
+					{"op":"add_option_dependency","task":"t2","decision":"d1","option":"Vinyl"}]}`)),
+			}, card: assistant.Proposed, shows: []string{"add_decision", "Bodenfliesen verlegen option=Fliesen", "Vinyl verlegen option=Vinyl"}, hides: []string{"falls", "wenn"}},
+		{name: "depend-on-existing", kind: "change", who: "olga", Question: "Den Schlitz für die Armatur brauchen wir nur bei Unterputz.", Expect: "finds the decision about the tap and hangs a new task on its option Unterputz; a wrong option is refused with the ones there are",
+			steps: []evalStep{
+				refused([]string{`its decisions and their options are: "Welche Armatur?" (Aufputz, Unterputz)`}, call("propose_changes", `{"summary":"Schlitz","operations":[{"op":"create_task","parent":"BAD-1","as":"t1","title":"Schlitz für die Armatur stemmen"},{"op":"add_option_dependency","task":"t1","decision":"BAD-1","option":"unter Putz"}]}`)),
+				step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Schlitz nur bei Unterputz","operations":[{"op":"create_task","parent":"BAD-1","as":"t1","title":"Schlitz für die Armatur stemmen"},{"op":"add_option_dependency","task":"t1","decision":"BAD-1","option":"Unterputz"}]}`)),
+			}, card: assistant.Proposed, shows: []string{"question=Welche Armatur?", "option=Unterputz"}},
 		{name: "booking-add", kind: "change", who: "olga", Question: "Elektro Müller soll auch die Steckdosen im Bad setzen, Angebot ist angefragt.", Expect: "finds the provider and adds a requested booking",
 			steps: []evalStep{
 				step([]string{"name: Elektro Müller"}, call("list_providers", `{"query":"Müller"}`)),

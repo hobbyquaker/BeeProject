@@ -150,7 +150,8 @@ const NO_BAR: Bar = {
 type Dated = Pick<
 	TaskSummary,
 	'planned_start_date' | 'due_date' | 'started_at' | 'completed_at' | 'status_category'
->;
+> &
+	Partial<Pick<TaskSummary, 'not_needed'>>;
 
 /** The bar of a task as the contract describes it (docs/api.md, Timeline). */
 export function barOf(task: Dated, today: number, target: number | null = null): Bar {
@@ -173,8 +174,9 @@ export function barOf(task: Dated, today: number, target: number | null = null):
 		};
 	}
 
-	const overdue = due !== null && due < today;
-	const afterTarget = target !== null && due !== null && due > target;
+	// Nothing is late that nobody will do.
+	const overdue = !task.not_needed && due !== null && due < today;
+	const afterTarget = !task.not_needed && target !== null && due !== null && due > target;
 
 	if (started !== null) {
 		const end = due !== null ? Math.max(due, started) : Math.max(today, started);
@@ -384,7 +386,7 @@ export function durationOf(dates: Dates): number | null {
 export type Violation = 'started' | 'due' | 'planned';
 
 export function violationOf(blocker: Dated, blocked: Dated): Violation | null {
-	if (blocker.status_category === 'done') return null;
+	if (blocker.status_category === 'done' || blocker.not_needed || blocked.not_needed) return null;
 	if (blocked.started_at) return 'started';
 	if (blocker.due_date && blocked.due_date && blocked.due_date < blocker.due_date) return 'due';
 	if (

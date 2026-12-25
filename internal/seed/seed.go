@@ -280,6 +280,13 @@ func (a *actor) blockedBy(task, blocker int64) {
 	a.post(fmt.Sprintf("/tasks/%d/dependencies", task), obj{"blocked_by_id": blocker})
 }
 
+// onlyIf makes a task depend on one of the given options of a decision.
+func (a *actor) onlyIf(task int64, options ...int64) {
+	for _, o := range options {
+		a.post(fmt.Sprintf("/tasks/%d/option-dependencies", task), obj{"option_id": o})
+	}
+}
+
 func (a *actor) comment(task int64, body string) {
 	a.post(fmt.Sprintf("/tasks/%d/comments", task), obj{"body": body})
 }
@@ -474,7 +481,16 @@ func (s *seeder) bathroom(olga, jonas, pia *actor) {
 	d, opts := olga.decision(plumbing, "Dusche bodengleich oder mit flacher Wanne?", "",
 		option{"Bodengleich gefliest", "Braucht Gefälle im Estrich und sorgfältige Abdichtung.", 68000},
 		option{"Flache Duschwanne 3 cm", "Schneller und sicher dicht.", 42000})
+	// A decision that is taken: one way goes on, the other is not needed any more.
+	screed := p.task(olga, "Gefälleestrich in der Dusche anlegen", "ready", obj{"priority": "high", "assignee_id": olga.ID,
+		"labels": []string{"Sanitär"}, "planned_start_date": s.day(5), "due_date": s.day(8)})
+	tray := p.task(olga, "Duschwanne und Wannenträger bestellen", "ready", obj{"priority": "medium", "labels": []string{"Sanitär"},
+		"due_date": s.day(5)})
 	if len(opts) > 0 {
+		olga.onlyIf(screed, opts[0])
+		olga.onlyIf(tray, opts[1])
+		olga.blockedBy(plaster, screed)
+		olga.buy(tray, "Duschwanne 90×90, 3 cm flach", 1, 28900, "open", "")
 		olga.post(fmt.Sprintf("/decisions/%d/decide", d), obj{"option_id": opts[0], "rationale": "Barrierefrei ist uns die Mehrarbeit wert, und Huber macht das Gefälle gleich mit."})
 	}
 	olga.decision(fixtures, "Waschtisch: ein großes Becken oder zwei kleine?", "",
@@ -523,10 +539,20 @@ func (s *seeder) garden(olga, jonas *actor) {
 	olga.buy(fill, "Tomaten- und Salatpflanzen", 1, nil, "open", "")
 	olga.buy(shed, "Holzlasur schwedenrot 2,5 l", 2, 3495, "open", "")
 
-	jonas.decision(water, "Welche Bewässerung?", "Das Hochbeet und die Beete am Zaun sollen im Urlaub versorgt sein.",
+	_, ways := jonas.decision(water, "Welche Bewässerung?", "Das Hochbeet und die Beete am Zaun sollen im Urlaub versorgt sein.",
 		option{"Tropfschlauch mit Zeitschaltuhr", "Einfach, sparsam, reicht für die Beete.", 8900},
 		option{"Versenkregner mit Steuergerät", "Deckt auch den Rasen ab, aber Gräben ziehen.", 42000},
 		option{"Weiter mit der Gießkanne", "Kostet nichts außer den Nachbarn im Urlaub.", 0})
+	// An open decision: what comes next depends on it.
+	drip := p.task(jonas, "Tropfschlauch in die Beete legen", "ready", obj{"priority": "medium", "assignee_id": jonas.ID, "labels": []string{"Gemüse"}, "due_date": s.day(30)})
+	trench := p.task(jonas, "Gräben für die Regner ziehen", "ready", obj{"priority": "medium", "labels": []string{"Bauen"}, "due_date": s.day(28)})
+	control := p.task(jonas, "Steuergerät montieren", "ready", obj{"priority": "low", "labels": []string{"Bauen"}, "due_date": s.day(34)})
+	if len(ways) > 0 {
+		jonas.onlyIf(drip, ways[0])
+		jonas.onlyIf(trench, ways[1])
+		jonas.onlyIf(control, ways[1])
+		jonas.blockedBy(control, trench)
+	}
 	olga.comment(bed, "Die Lärche riecht großartig. Reichen die zwölf Bretter, oder brauchen wir für die Stirnseiten noch welche?")
 	jonas.comment(bed, "Reicht genau, wenn ich mich nicht versäge.")
 }
@@ -581,10 +607,16 @@ func (s *seeder) wedding(olga, jonas, pia *actor) {
 	pia.decision(catering, "Welcher Caterer?", "Beide haben Zeit. Das Probeessen bei Tafelfreuden war sehr gut, der Löwen ist günstiger und kennt die Scheune.",
 		option{"Tafelfreuden: Menü in drei Gängen", "Am Platz serviert, festlicher, dauert länger.", 416000},
 		option{"Gasthaus Löwen: Buffet", "Lockerer, jeder findet etwas, Getränke kommen dazu.", 389000})
-	jonas.decision(music, "Band oder DJ?", "",
+	_, acts := jonas.decision(music, "Band oder DJ?", "",
 		option{"Die Band von Toms Cousin", "Fünf Leute, spielen bis Mitternacht, danach Playlist.", 180000},
 		option{"DJ mit Lichtanlage", "Bis zum Schluss, kann alles spielen.", 95000},
 		option{"Beides: Band zum Essen, DJ zum Tanzen", "", 240000})
+	stage := p.task(jonas, "Bühne und Strom für die Band klären", "ready", obj{"priority": "medium", "assignee_id": jonas.ID, "labels": []string{"Musik"}, "due_date": s.day(60)})
+	wishes := p.task(pia, "Musikwünsche für den DJ sammeln", "ready", obj{"priority": "low", "assignee_id": pia.ID, "labels": []string{"Musik"}, "due_date": s.day(120)})
+	if len(acts) > 0 {
+		jonas.onlyIf(stage, acts[0], acts[2])
+		pia.onlyIf(wishes, acts[1], acts[2])
+	}
 	olga.buy(deco, "Lichterketten warmweiß, 20 m", 4, 1899, "open", "https://www.amazon.de/dp/B00EXAMPLE5")
 	olga.buy(deco, "Tischläufer Leinen, 5 m", 8, 1299, "open", "")
 	olga.buy(deco, "Kerzengläser, 24er-Set", 3, 2199, "ordered", "https://www.amazon.de/dp/B00EXAMPLE6")

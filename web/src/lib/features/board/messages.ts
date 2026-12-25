@@ -70,6 +70,8 @@ export const m = defineMessages({
 		'board.card.subtaskOf': 'Subtask of {task}',
 		'board.card.done': 'done',
 		'board.card.blocked': 'Waiting',
+		'board.card.waitsDecision': 'Waiting for a decision',
+		'board.card.taskWaits': 'Holds for the task “{title}”',
 		'board.card.blockedBy': { one: 'Waits for {count} task', other: 'Waits for {count} tasks' },
 		'board.card.waitsFor': 'Waits for',
 		'board.card.taskWaitsFor': '“{title}” waits for',
@@ -188,6 +190,8 @@ export const m = defineMessages({
 		'board.card.subtaskOf': 'Teilaufgabe von {task}',
 		'board.card.done': 'erledigt',
 		'board.card.blocked': 'Wartet',
+		'board.card.waitsDecision': 'Wartet auf Entscheidung',
+		'board.card.taskWaits': 'Gilt für die Aufgabe „{title}“',
 		'board.card.blockedBy': {
 			one: 'Wartet auf {count} Aufgabe',
 			other: 'Wartet auf {count} Aufgaben'

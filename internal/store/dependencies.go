@@ -68,7 +68,7 @@ func (s *Store) RemoveTaskDependency(ctx context.Context, actorID, taskID, block
 		if err != nil {
 			return err
 		}
-		wasBlocked, err := s.blockedAmong(ctx, tx, []int64{taskID})
+		wasBlocked, err := s.idleAmong(ctx, tx, []int64{taskID})
 		if err != nil {
 			return err
 		}
@@ -105,21 +105,4 @@ func (s *Store) dependencyChanged(ctx context.Context, tx *Tx, actorID int64, ki
 		s.PublishTaskDetailChanged(blocker.ProjectID, actorID, blocker.ID)
 	})
 	return nil
-}
-
-// blockedAmong returns those of the tasks that are blocked right now (an open blocker), in the
-// given order. Taken before a blocker or a dependency goes away, it is what notifyNowUnblocked
-// needs afterwards.
-func (s *Store) blockedAmong(ctx context.Context, q Queryer, tasks []int64) ([]int64, error) {
-	summaries, err := s.TaskSummariesByID(ctx, q, tasks)
-	if err != nil {
-		return nil, err
-	}
-	var blocked []int64
-	for _, id := range tasks {
-		if t := summaries[id]; t != nil && t.Blocked {
-			blocked = append(blocked, id)
-		}
-	}
-	return blocked, nil
 }

@@ -14,6 +14,7 @@
 	import NoProject from '$lib/features/all/NoProject.svelte';
 	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
 	import BlockedItem from '$lib/features/todo/BlockedItem.svelte';
+	import DecisionItem from '$lib/features/todo/DecisionItem.svelte';
 	import { parseFilter, type TodoFilter } from '$lib/features/todo/logic';
 	import { t as todo } from '$lib/features/todo/messages';
 	import { TodoList } from '$lib/features/todo/todo.svelte';
@@ -39,6 +40,9 @@
 	const kept = <E extends { task: TaskSummary }>(entries: E[]) =>
 		all ? entries.filter((e) => projectFilter.has(e.task.project_id)) : entries;
 	const list = {
+		get decisions() {
+			return kept(ranked.decisions);
+		},
 		get next() {
 			return kept(ranked.next);
 		},
@@ -87,21 +91,25 @@
 
 <svelte:head><title>{t('tab.todo')} · BeeProject</title></svelte:head>
 
-<div class="flex flex-col gap-3 px-3 pt-3 pb-28">
-	{#if all}<ProjectFilter class="-mx-3 px-3" />{/if}
-	{#if shared}
-		<SegmentedControl
-			class="grid! w-full grid-cols-3 [&>*]:justify-center"
-			value={typeof filter === 'number' ? '' : filter}
-			options={[
-				{ value: 'me', label: t('who.me') },
-				{ value: 'unassigned', label: t('who.unassigned') },
-				{ value: 'all', label: t('who.all') }
-			]}
-			label={t('who.label')}
-			onchange={(v) => v && setFilter(v)}
-		/>
-		{#if person}
+<div class="flex flex-col gap-3 px-3 pt-3 pb-28 lying:gap-2 lying:pt-1 lying:pb-16">
+	{#if all || shared}
+		<div class="bee-bar contents lying:flex lying:items-center lying:gap-2">
+			{#if all}<ProjectFilter class="-mx-3 px-3" />{/if}
+			{#if shared}
+				<SegmentedControl
+					class="grid! w-full grid-cols-3 lying:w-auto lying:flex-1 [&>*]:justify-center"
+					value={typeof filter === 'number' ? '' : filter}
+					options={[
+						{ value: 'me', label: t('who.me') },
+						{ value: 'unassigned', label: t('who.unassigned') },
+						{ value: 'all', label: t('who.all') }
+					]}
+					label={t('who.label')}
+					onchange={(v) => v && setFilter(v)}
+				/>
+			{/if}
+		</div>
+		{#if shared && person}
 			<Button class="self-start" iconRight={X} onclick={() => setFilter('me')}>
 				{t('who.person', { name: person.name })}
 			</Button>
@@ -118,11 +126,30 @@
 			{#each [1, 2, 3] as n (n)}<Skeleton class="h-24 w-full rounded-2xl" />{/each}
 		</div>
 	{:else}
+		{#if list.decisions.length > 0}
+			<section aria-labelledby="todo-decide">
+				<h2 id="todo-decide" class="mb-2 px-1 text-sm font-semibold text-muted">
+					{todo('decide.title')}
+				</h2>
+				<ul class="flex flex-col gap-2">
+					{#each list.decisions as entry (entry.decision.id)}
+						<li
+							animate:flip={{ duration: ms(380), easing: cubicOut }}
+							in:fade={{ duration: ms(220) }}
+							out:fade={{ duration: ms(180) }}
+						>
+							<DecisionItem {entry} />
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		{#if list.next.length === 0}
 			<TodoEmpty
 				{filter}
 				projects={shownProjects}
 				waiting={list.blocked.length > 0}
+				deciding={list.decisions.length > 0}
 				provider={list.waiting.length > 0}
 				onshowall={() => setFilter('all')}
 			/>

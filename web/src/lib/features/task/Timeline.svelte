@@ -73,6 +73,8 @@
 		parent_changed: ArrowRightLeft,
 		dependency_added: GitFork,
 		dependency_removed: GitFork,
+		option_dependency_added: GitFork,
+		option_dependency_removed: GitFork,
 		subtask_added: ListTree,
 		attachment_added: Paperclip,
 		attachment_removed: Paperclip,

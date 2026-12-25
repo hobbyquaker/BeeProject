@@ -103,9 +103,21 @@ export interface Headline {
 	bought: Sum;
 }
 
+/**
+ * The groups without what nobody has to buy any more: open items of a task that is not needed. For
+ * sums and for the trip to the shops; the overview by task still lists them, under their own heading.
+ */
+export function wanted(groups: readonly ShoppingGroup[]): ShoppingGroup[] {
+	return groups
+		.map((g) =>
+			g.task.not_needed ? { ...g, items: g.items.filter((i) => i.state !== 'open') } : g
+		)
+		.filter((g) => g.items.length > 0);
+}
+
 /** The headline figures; the same numbers as `totals` of the API, but they follow a tick at once. */
 export function headline(groups: readonly ShoppingGroup[]): Headline {
-	const all = groups.flatMap((g) => g.items);
+	const all = wanted(groups).flatMap((g) => g.items);
 	const nextGroups = groups.filter((g) => g.next && g.items.some((i) => i.state === 'open'));
 	return {
 		next: {
@@ -158,17 +170,23 @@ export function filterGroups(groups: readonly ShoppingGroup[], f: Filter): Shopp
 		.filter((g) => g.items.length > 0);
 }
 
-export type SectionId = 'next' | 'later' | 'done';
+export type SectionId = 'next' | 'later' | 'notNeeded' | 'done';
 export interface Section {
 	id: SectionId;
 	groups: ShoppingGroup[];
 }
 
-/** The groups in the API's order, cut into "next", "later" (blocked, backlog) and done tasks. */
+/** The groups in the API's order, cut into "next", "later" (blocked, backlog), not needed and done tasks. */
 export function sections(groups: readonly ShoppingGroup[]): Section[] {
 	const id = (g: ShoppingGroup): SectionId =>
-		g.next ? 'next' : g.task.status_category === 'done' ? 'done' : 'later';
-	return (['next', 'later', 'done'] as const)
+		g.next
+			? 'next'
+			: g.task.status_category === 'done'
+				? 'done'
+				: g.task.not_needed
+					? 'notNeeded'
+					: 'later';
+	return (['next', 'later', 'notNeeded', 'done'] as const)
 		.map((s) => ({ id: s, groups: groups.filter((g) => id(g) === s) }))
 		.filter((s) => s.groups.length > 0);
 }
@@ -192,7 +210,7 @@ export interface VendorGroup {
  */
 export function groupByVendor(groups: readonly ShoppingGroup[]): VendorGroup[] {
 	const by = new Map<string | null, VendorEntry[]>();
-	for (const g of groups)
+	for (const g of wanted(groups))
 		for (const item of g.items) {
 			const list = by.get(item.vendor);
 			const entry = { item, task: g.task, next: g.next };

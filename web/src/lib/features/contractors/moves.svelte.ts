@@ -13,6 +13,7 @@ import {
 	type Task,
 	type TaskSummary
 } from '$lib/api';
+import { isOver } from '$lib/features/decisions/need';
 import { t as core } from '$lib/i18n/index.svelte';
 import { currentProject } from '$lib/stores/projects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
@@ -148,7 +149,7 @@ export async function finishTask(task: TaskSummary): Promise<boolean> {
 		return false;
 	}
 	const freed = saved.blocks.filter(
-		(x): x is TaskSummary => !isRestricted(x) && !x.blocked && x.status_category !== 'done'
+		(x): x is TaskSummary => !isRestricted(x) && !x.blocked && !isOver(x)
 	);
 	tell(
 		t('did.taskDone', { ref }),

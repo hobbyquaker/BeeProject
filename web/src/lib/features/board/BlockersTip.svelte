@@ -1,6 +1,7 @@
 <script lang="ts">
-	/** The content of the tooltip on a card's "waiting" marker: the tasks it waits for. */
+	/** The content of the tooltip on a card's "waiting" marker: the decisions and tasks it waits for. */
 	import { isRestricted, type TaskLink } from '$lib/api';
+	import { waitText } from '$lib/features/decisions/need';
 	import { t } from '$lib/i18n/index.svelte';
 	import { openBlockers } from './blockers';
 	import { m } from './messages';
@@ -34,7 +35,14 @@
 </script>
 
 <div class="flex max-w-64 flex-col gap-1 py-0.5 text-left">
-	{#if list && list.length > 0}
+	{#each waiting.decisions as d (d.id)}
+		<span class="font-normal">{waitText(d)}</span>
+	{/each}
+	{#if waiting.blockers.length === 0}
+		{#if inherited}
+			<span class="font-normal opacity-70">{m('board.card.taskWaits', { title: task.title })}</span>
+		{/if}
+	{:else if list && list.length > 0}
 		<span class="text-[0.6875rem] font-semibold tracking-wide uppercase opacity-70">
 			{inherited ? m('board.card.taskWaitsFor', { title: task.title }) : m('board.card.waitsFor')}
 		</span>

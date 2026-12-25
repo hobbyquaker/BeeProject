@@ -120,6 +120,11 @@ type opTaskState struct {
 	BlockedBy []struct {
 		ID int64 `json:"id"`
 	} `json:"blocked_by"`
+	Options []struct {
+		OptionID int64   `json:"option_id"`
+		Option   *string `json:"option"` // nil where the person cannot see the decision, like the question
+		Question *string `json:"question"`
+	} `json:"depends_on_options"`
 }
 
 func (s *opTaskState) assigneeNames() []string {
@@ -191,8 +196,12 @@ func (s *opTaskState) field(name string) any {
 
 // fingerprint says whether anything on a task the batch created changed since.
 func (s *opTaskState) fingerprint() string {
-	return fmt.Sprint(s.UpdatedAt, s.StatusID, s.SubtaskCount, s.SubtaskDoneCount, s.CommentCount, s.AttachmentCount,
+	print := fmt.Sprint(s.UpdatedAt, s.StatusID, s.SubtaskCount, s.SubtaskDoneCount, s.CommentCount, s.AttachmentCount,
 		s.DecisionCount, s.CommissionCount, s.ShoppingCount, s.BlockedByCount, s.BlocksCount)
+	if len(s.Options) > 0 { // not for the others: fingerprints from before there were such dependencies stay good
+		print += fmt.Sprint(" options ", len(s.Options))
+	}
+	return print
 }
 
 func ptrValue(p *string) any {
@@ -270,6 +279,7 @@ type opCheck struct {
 	projects map[int64]*opProject
 	keys     map[string]int64
 	pending  map[string]*opTask
+	asked    map[string]*newDecision
 	edges    [][2]string       // dependencies the batch adds: waiting → blocker, by idText
 	refs     map[string]string // the existing tasks the operation being checked names
 	wiki     bool
@@ -280,6 +290,13 @@ type opCheck struct {
 	gained           map[int64]bool     // existing tasks that get a subtask in this batch
 	newProviders     []newProvider
 	changedProviders []int64
+}
+
+// newDecision is a decision the batch creates, by its as-name.
+type newDecision struct {
+	on       *opTask
+	question string
+	options  []string
 }
 
 // newProvider is a service provider the batch creates.
@@ -484,6 +501,8 @@ func (c *opCheck) one(args opArgs) (*assistant.Item, *plannedOp, error) {
 		return c.updateTask(args)
 	case "add_dependency", "remove_dependency":
 		return c.dependency(op, args)
+	case "add_option_dependency", "remove_option_dependency":
+		return c.optionDependency(op, args)
 	case "add_shopping_item":
 		return c.shoppingItem(args)
 	case "add_decision":
@@ -766,19 +785,27 @@ func (c *opCheck) createTask(args opArgs) (*assistant.Item, *plannedOp, error) {
 		item.Target = parent.target()
 	}
 	if as := args.str("as"); as != "" {
-		if c.pending[as] != nil {
-			return nil, nil, refusal("as: %q names an earlier task of this batch already", as)
-		}
-		if _, _, isRef := store.ParseTaskRef(strings.ToUpper(as)); isRef {
-			return nil, nil, refusal("as: %q looks like a task ref; use a name like t1", as)
-		}
-		if strings.ContainsAny(as, "{}#") {
-			return nil, nil, refusal("as: use a plain name like t1")
+		if err := c.newName(as); err != nil {
+			return nil, nil, err
 		}
 		c.pending[as] = &opTask{pending: as, project: p, title: title, parent: parent != nil}
 		op.As = as
 	}
 	return item, op, nil
+}
+
+// newName checks the as-name of something the batch creates.
+func (c *opCheck) newName(as string) error {
+	if c.pending[as] != nil || c.asked[as] != nil {
+		return refusal("as: %q names an earlier task or decision of this batch already", as)
+	}
+	if _, _, isRef := store.ParseTaskRef(strings.ToUpper(as)); isRef {
+		return refusal("as: %q looks like a task ref; use a name like t1", as)
+	}
+	if strings.ContainsAny(as, "{}#") {
+		return refusal("as: use a plain name like t1")
+	}
+	return nil
 }
 
 // parentValue is a task's id for a body: a number, or the placeholder of a task of the batch.
@@ -975,7 +1002,125 @@ func (c *opCheck) decision(args opArgs) (*assistant.Item, *plannedOp, error) {
 	if err := validate(body, func(in *decisionInput) error { return in.apply(&store.DecisionFields{}) }); err != nil {
 		return nil, nil, err
 	}
-	return item, &plannedOp{Op: item.Op, Method: http.MethodPost, Path: "/tasks/" + t.idText() + "/decisions", Body: body, Task: t.idText()}, nil
+	op := &plannedOp{Op: item.Op, Method: http.MethodPost, Path: "/tasks/" + t.idText() + "/decisions", Body: body, Task: t.idText()}
+	if as := args.str("as"); as != "" {
+		if err := c.newName(as); err != nil {
+			return nil, nil, err
+		}
+		d := &newDecision{on: t, question: args.str("question")}
+		for _, o := range options {
+			d.options = append(d.options, o["title"].(string))
+		}
+		if c.asked == nil {
+			c.asked = map[string]*newDecision{}
+		}
+		c.asked[as], op.As = d, as
+	}
+	return item, op, nil
+}
+
+// optionPlaceholder stands for the id of an option of a decision the batch creates.
+func optionPlaceholder(as string, index int) string { return fmt.Sprintf("%s#%d", as, index) }
+
+// optionDependency is "the task is only needed if this option of a decision is chosen". The
+// decision is one of this batch, by its as-name, or one there is, by the task it is on.
+func (c *opCheck) optionDependency(op string, args opArgs) (*assistant.Item, *plannedOp, error) {
+	t, err := c.onTask(args)
+	if err != nil {
+		return nil, nil, err
+	}
+	want := args.str("option")
+	if want == "" {
+		return nil, nil, refusal("option is missing: name the option of the decision by its title")
+	}
+	item := &assistant.Item{Op: op, Project: t.project.Key, Target: t.target()}
+	card := func(question, option string) {
+		item.Fields = []assistant.FieldChange{{Field: "question", To: question}, {Field: "option", To: option}}
+	}
+	if op == "remove_option_dependency" {
+		if t.pending != "" {
+			return nil, nil, refusal("a task created in this batch has no dependency to remove")
+		}
+		var has []string
+		for _, o := range t.state.Options {
+			if o.Option == nil || o.Question == nil {
+				continue
+			}
+			if q := args.str("question"); strings.EqualFold(*o.Option, want) && (q == "" || strings.EqualFold(*o.Question, q)) {
+				card(*o.Question, *o.Option)
+				return item, &plannedOp{Op: op, Method: http.MethodDelete, Path: fmt.Sprintf("/tasks/%d/option-dependencies/%d", t.state.ID, o.OptionID),
+					Task: t.idText(), ID: o.OptionID, TaskID: t.state.ID}, nil
+			}
+			has = append(has, fmt.Sprintf("%q of %q", *o.Option, *o.Question))
+		}
+		return nil, nil, refusal("%s does not depend on an option %q; it depends on: %s", t.state.Ref, want, cmp.Or(strings.Join(has, ", "), "no option"))
+	}
+
+	name := args.str("decision")
+	if name == "" {
+		return nil, nil, refusal("decision is missing: the as-name of a decision added earlier in this batch, or the ref of the task the decision is on")
+	}
+	plan := &plannedOp{Op: op, Method: http.MethodPost, Path: "/tasks/" + t.idText() + "/option-dependencies", Task: t.idText()}
+	if d := c.asked[name]; d != nil {
+		if d.on.idText() == t.idText() {
+			return nil, nil, refusal("the decision %q is on that very task: a task cannot wait for its own decision. Put the decision on the task it is about and hang the follow-up tasks on its options", d.question)
+		}
+		i := slices.IndexFunc(d.options, func(o string) bool { return strings.EqualFold(o, want) })
+		if i < 0 {
+			return nil, nil, refusal("the decision %q has no option %q; its options are: %s", d.question, want, strings.Join(d.options, ", "))
+		}
+		plan.Body = map[string]any{"option_id": "{" + optionPlaceholder(name, i) + "}"}
+		card(d.question, d.options[i])
+		return item, plan, nil
+	}
+	on, err := c.task(name, "decision")
+	if err != nil {
+		return nil, nil, err
+	}
+	if on.pending != "" {
+		return nil, nil, refusal("decision: %q is a task of this batch; give the add_decision an as-name and use that", name)
+	}
+	if on.idText() == t.idText() {
+		return nil, nil, refusal("the decision is on that very task: a task cannot wait for its own decision")
+	}
+	var list []store.Decision
+	if err := c.get(fmt.Sprintf("/tasks/%d/decisions", on.state.ID), &list); err != nil {
+		return nil, nil, err
+	}
+	type hit struct {
+		id               int64
+		question, option string
+	}
+	var hits []hit
+	var all []string
+	for _, d := range list {
+		var titles []string
+		for _, o := range d.Options {
+			titles = append(titles, o.Title)
+			if q := args.str("question"); strings.EqualFold(o.Title, want) && (q == "" || strings.EqualFold(d.Question, q)) {
+				hits = append(hits, hit{o.ID, d.Question, o.Title})
+			}
+		}
+		all = append(all, fmt.Sprintf("%q (%s)", d.Question, strings.Join(titles, ", ")))
+	}
+	switch {
+	case len(list) == 0:
+		return nil, nil, refusal("%s has no decision; add one with add_decision", on.state.Ref)
+	case len(hits) == 0:
+		return nil, nil, refusal("%s has no decision with the option %q; its decisions and their options are: %s", on.state.Ref, want, strings.Join(all, "; "))
+	case len(hits) > 1:
+		return nil, nil, refusal("several decisions of %s have the option %q: name the question too. They are: %s", on.state.Ref, want, strings.Join(all, "; "))
+	}
+	if t.state != nil {
+		for _, o := range t.state.Options {
+			if o.OptionID == hits[0].id {
+				return nil, nil, refusal("%s depends on %q already", t.state.Ref, hits[0].option)
+			}
+		}
+	}
+	plan.Body = map[string]any{"option_id": hits[0].id}
+	card(hits[0].question, hits[0].option)
+	return item, plan, nil
 }
 
 func (c *opCheck) booking(args opArgs) (*assistant.Item, *plannedOp, error) {
@@ -1333,15 +1478,42 @@ func (r *opRun) apply(op *plannedOp, item *assistant.Item) error {
 			return err
 		}
 		op.Done = true
+	case "add_option_dependency":
+		id := r.taskID(op)
+		before, err := r.taskState(id)
+		if err != nil {
+			return err
+		}
+		option := asInt64(body["option_id"])
+		for _, o := range before.Options {
+			op.Existed = op.Existed || o.OptionID == option
+		}
+		if err := r.do(op.Method, path, body, nil); err != nil {
+			return err
+		}
+		op.Done, op.TaskID, op.ID = true, id, option
+	case "remove_option_dependency":
+		if err := r.do(op.Method, path, nil, nil); err != nil {
+			return err
+		}
+		op.Done = true
 	case "add_shopping_item", "add_decision", "add_booking", "add_comment":
 		var made struct {
 			ID        int64  `json:"id"`
 			UpdatedAt string `json:"updated_at"`
+			Options   []struct {
+				ID int64 `json:"id"`
+			} `json:"options"`
 		}
 		if err := r.do(op.Method, path, body, &made); err != nil {
 			return err
 		}
 		op.Done, op.ID, op.TaskID, op.Stamp = true, made.ID, r.taskID(op), made.UpdatedAt
+		if op.As != "" {
+			for i, o := range made.Options {
+				r.ids[optionPlaceholder(op.As, i)] = o.ID
+			}
+		}
 	case "create_wiki_page":
 		var page opWikiPage
 		if err := r.do(op.Method, path, body, &page); err != nil {
@@ -1527,6 +1699,19 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			return "", err
 		}
 		return "", nil
+	case "add_option_dependency":
+		if op.Existed || onDeleted {
+			return "", nil
+		}
+		if err := r.do(http.MethodDelete, fmt.Sprintf("/tasks/%d/option-dependencies/%d", op.TaskID, op.ID), nil, nil); err != nil && !gone(err) {
+			return "", err
+		}
+		return "", nil
+	case "remove_option_dependency":
+		if err := r.do(http.MethodPost, fmt.Sprintf("/tasks/%d/option-dependencies", op.TaskID), map[string]any{"option_id": op.ID}, nil); err != nil {
+			return "", err
+		}
+		return "", nil
 	case "add_shopping_item", "add_decision", "add_booking", "add_comment":
 		if onDeleted {
 			return "", nil
@@ -1542,6 +1727,11 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			State     string            `json:"state"`
 			Edited    bool              `json:"edited"`
 			Payments  []json.RawMessage `json:"payments"`
+			Options   []struct {
+				Tasks []struct {
+					ID int64 `json:"id"`
+				} `json:"tasks"`
+			} `json:"options"`
 		}
 		if err := r.do(http.MethodGet, fmt.Sprintf("/tasks/%d/%s", op.TaskID, list), nil, &rows); err != nil {
 			if gone(err) {
@@ -1555,6 +1745,14 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			}
 			if !fresh && (row.UpdatedAt != op.Stamp || row.Edited || len(row.Payments) > 0 || (op.Op == "add_decision" && row.State != "open")) {
 				return "it was changed since", nil
+			}
+			// The batch's own dependencies on it are gone by now, or go with their task.
+			for _, o := range row.Options {
+				for _, t := range o.Tasks {
+					if !fresh && !deleting[t.ID] {
+						return "it was changed since", nil
+					}
+				}
 			}
 			if err := r.do(http.MethodDelete, fmt.Sprintf(del, op.ID), nil, nil); err != nil && !gone(err) {
 				return "", err

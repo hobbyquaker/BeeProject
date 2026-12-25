@@ -21,10 +21,10 @@ func (a *API) getGraph(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	nodes, edges, err := a.store.DependencyGraph(r.Context(), a.store.DB(), projectIDs, currentUser(r).ID, includeDone)
+	graph, err := a.store.DependencyGraph(r.Context(), a.store.DB(), projectIDs, currentUser(r).ID, includeDone)
 	if err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"nodes": nodes, "edges": edges})
+	httpx.WriteJSON(w, http.StatusOK, graph)
 	return nil
 }

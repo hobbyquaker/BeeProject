@@ -342,8 +342,10 @@ func (s *Store) NotifiedSince(ctx context.Context, q Queryer, userID int64, sinc
 // decisions are open.
 func (s *Store) OpenCounts(ctx context.Context, q Queryer, projectID int64) (shopping, decisions int, err error) {
 	err = q.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM shopping_items i JOIN tasks t ON t.id = i.task_id WHERE t.project_id = ?1 AND i.state = 'open'),
-		(SELECT count(*) FROM decisions d JOIN tasks t ON t.id = d.task_id WHERE t.project_id = ?1 AND d.state = 'open')`,
+		(SELECT count(*) FROM shopping_items i JOIN tasks t ON t.id = i.task_id WHERE t.project_id = ?1 AND i.state = 'open'
+			AND t.id NOT IN `+notNeededSQL+`),
+		(SELECT count(*) FROM decisions d JOIN tasks t ON t.id = d.task_id WHERE t.project_id = ?1 AND d.state = 'open'
+			AND t.id NOT IN `+notNeededSQL+`)`,
 		projectID).Scan(&shopping, &decisions)
 	return shopping, decisions, err
 }

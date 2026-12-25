@@ -22,14 +22,14 @@
 </script>
 
 <div
-	class="flex min-h-9 flex-wrap items-center gap-2 {className}"
+	class="flex min-h-9 flex-wrap items-center gap-2 lying:min-w-0 lying:flex-1 lying:flex-nowrap lying:gap-1.5 {className}"
 	role={label ? 'search' : undefined}
 	aria-label={label}
 >
 	{@render children()}
 	{#if end}
 		<div
-			class="ml-auto flex max-w-full min-w-0 items-center gap-2 phone:w-full phone:justify-between lying:w-auto"
+			class="ml-auto flex max-w-full min-w-0 items-center gap-2 phone:w-full phone:justify-between lying:w-auto lying:gap-1.5"
 		>
 			{@render end()}
 		</div>

@@ -255,8 +255,8 @@ export function nextSteps(o: Pick<CommissionOverview, 'groups' | 'next_actions'>
 			const key = `${kind}-${commissions[0].id}`;
 			steps.push({ key, kind, task: g.task, priority, commissions, waiting });
 		};
-		// Nobody is hired for finished work any more, whoever ticked it off.
-		const finished = g.task.status_category === 'done';
+		// Nobody is hired for work that is finished, whoever ticked it off, or that is not needed.
+		const finished = g.task.status_category === 'done' || !!g.task.not_needed;
 		for (const lot of lots(g.commissions.filter((c) => c.state !== 'rejected'))) {
 			const offers = lot.filter(isOffer);
 			if (offers.length > 0 && (finished || lot.some(isBooked))) add('turn_down', offers);

@@ -6,9 +6,11 @@
  */
 import { Graph, layout as dagre } from '@dagrejs/dagre';
 import type { DependencyEdge, Id } from '$lib/api';
+import { sizeOf } from './decisions';
 
 export const NODE_W = 232;
 export const NODE_H = 74;
+const CARD = { width: NODE_W, height: NODE_H };
 const RANK_GAP = 72;
 const NODE_GAP = 18;
 const GROUP_GAP = 56;
@@ -196,8 +198,8 @@ export function layoutProjects(
 			from: e.from,
 			to: e.to,
 			path: curve([
-				{ x: a.x + NODE_W, y: a.y + NODE_H / 2 },
-				{ x: b.x, y: b.y + NODE_H / 2 }
+				{ x: a.x + sizeOf(a.id, CARD).width, y: a.y + sizeOf(a.id, CARD).height / 2 },
+				{ x: b.x, y: b.y + sizeOf(b.id, CARD).height / 2 }
 			])
 		});
 	}
@@ -222,7 +224,7 @@ interface Group {
 function layoutGroup(group: readonly Id[], edges: readonly DependencyEdge[]): Group {
 	const inside = new Set(group);
 	const a = arrange(
-		group.map((id) => ({ key: String(id), width: NODE_W, height: NODE_H })),
+		group.map((id) => ({ key: String(id), ...sizeOf(id, CARD) })),
 		edges
 			.filter((e) => inside.has(e.from))
 			.map((e) => ({ from: String(e.from), to: String(e.to) })),
@@ -367,7 +369,9 @@ export function neighbour(
 			.map((e) => at.get(direction === 'left' ? e.from : e.to)!);
 	} else {
 		const beyond = layout.nodes.filter((n) => (direction === 'up' ? n.y < me.y : n.y > me.y));
-		options = beyond.filter((n) => n.x === me.x);
+		// Decisions and their options are not as wide as cards: a column is where the middles meet.
+		const middle = (n: Placed) => n.x + sizeOf(n.id, CARD).width / 2;
+		options = beyond.filter((n) => Math.abs(middle(n) - middle(me)) < 1);
 		if (options.length === 0 && anywhere) options = beyond;
 	}
 	const distance = (n: Placed) => Math.abs(n.y - me.y) + Math.abs(n.x - me.x) / 4;

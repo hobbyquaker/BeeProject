@@ -1,10 +1,11 @@
 <script lang="ts">
-	/** A task that cannot go ahead yet, with the tasks it waits for as links. */
-	import { Handshake, Hourglass, Lock } from '@lucide/svelte';
+	/** A task that cannot go ahead yet, with the decisions and tasks it waits for as links. */
+	import { CircleHelp, Handshake, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TodoBlocked } from '$lib/api';
 	import { Assignees, PriorityIcon, StatusDot, Tooltip } from '$lib/components/ui';
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { providerShort } from '$lib/features/contractors/provider';
+	import { questionOf } from '$lib/features/decisions/need';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import DueLabel from './DueLabel.svelte';
@@ -47,6 +48,22 @@
 		</div>
 		<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
 			<span class="mr-0.5 text-xs text-muted">{t('blocked.waitsFor')}</span>
+			{#each entry.waiting_decisions as d (d.id)}
+				{#if d.question === null}
+					<span class="{chip} relative z-10 text-muted">
+						<Lock size={12} aria-hidden="true" />{questionOf(d)}
+					</span>
+				{:else}
+					<a
+						href={taskPanel.href(d.ref, 'decisions')}
+						class="{chip} relative z-10 border-dashed border-accent/60! transition-colors hover:bg-raised hover:shadow-xs"
+						data-waits-decision
+					>
+						<CircleHelp size={13} class="shrink-0 text-accent-text" aria-hidden="true" />
+						<span class="truncate">{t('blocked.decision', { question: d.question })}</span>
+					</a>
+				{/if}
+			{/each}
 			{#each entry.waiting_for as w (w.id)}
 				{#if isRestricted(w)}
 					<Tooltip text={core('task.restricted')}>

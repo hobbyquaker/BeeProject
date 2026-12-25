@@ -9,6 +9,7 @@
 import type * as T from '$lib/api/types';
 import { mockAssistant } from './mock-assistant';
 import { mockCommissions } from './mock-commissions';
+import { mockDecisions } from './mock-decisions';
 
 type Json = Record<string, unknown>;
 interface Reply {
@@ -54,6 +55,20 @@ export function createMock(
 	const details = new Map<number, { description: string; blocked_by: number[] }>();
 	const comments: T.Comment[] = [];
 	const shopping: T.ShoppingItem[] = [];
+	const choices = mockDecisions({
+		tasks,
+		user: () => me ?? users[0],
+		id: () => nextId++,
+		changed: (list) => {
+			for (const p of projects) recount(p);
+			for (const t of list) follow(t.parent_id);
+			for (const t of list) {
+				emit('task.detail_changed', { project_id: t.project_id, task_id: t.id });
+				emit('task.updated', { project_id: t.project_id, task: { ...t } });
+			}
+		},
+		detail: (t) => detail(t)
+	});
 
 	function addProject(key: string, name: string, target: string | null, role: T.Role = 'owner') {
 		const id = nextId++;
@@ -124,10 +139,13 @@ export function createMock(
 			position: number * 1024,
 			subtask_count: 0,
 			subtask_done_count: 0,
+			subtask_not_needed_count: 0,
 			checklist_count: 0,
 			checklist_done_count: 0,
 			blocked: false,
 			open_blocker_ids: [],
+			waiting_decisions: [],
+			not_needed: null,
 			blocked_by_count: 0,
 			blocks_count: 0,
 			comment_count: 0,
@@ -158,16 +176,23 @@ export function createMock(
 			assignee_ids: 'the project allows one person per task'
 		});
 
+	const over = (t: T.TaskSummary) => t.status_category === 'done' || t.not_needed !== null;
+	/** The subtasks a task follows: not those that are not needed, unless it is not needed itself. */
+	const counted = (t: T.TaskSummary) =>
+		tasks.filter((s) => s.parent_id === t.id && (!s.not_needed || t.not_needed));
+
 	function recount(p: T.ProjectDetail) {
+		choices.recount();
 		p.shared_task_count = tasks.filter(
 			(t) => t.project_id === p.id && t.status_category !== 'done' && t.assignees.length > 1
 		).length;
 		p.open_task_count = tasks.filter(
-			(t) => t.project_id === p.id && t.parent_id === null && t.status_category !== 'done'
+			(t) => t.project_id === p.id && t.parent_id === null && !over(t)
 		).length;
 		for (const t of tasks) {
-			const subs = tasks.filter((s) => s.parent_id === t.id);
+			const subs = counted(t);
 			t.subtask_count = subs.length;
+			t.subtask_not_needed_count = tasks.filter((s) => s.parent_id === t.id).length - subs.length;
 			t.subtask_done_count = subs.filter((s) => s.status_category === 'done').length;
 			// Good enough for sample texts: the server also leaves out code and quoted text.
 			const boxes = details.get(t.id)?.description.match(/^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/gm);
@@ -177,8 +202,8 @@ export function createMock(
 				tasks.find((x) => x.id === id)
 			);
 			t.blocked_by_count = blockers.length;
-			t.open_blocker_ids = blockers.flatMap((b) => (b && b.status_category !== 'done' ? b.id : []));
-			t.blocked = t.open_blocker_ids.length > 0;
+			t.open_blocker_ids = blockers.flatMap((b) => (b && !over(b) && !t.not_needed ? b.id : []));
+			t.blocked = t.open_blocker_ids.length + t.waiting_decisions.length > 0;
 			t.blocks_count = tasks.filter((x) => details.get(x.id)?.blocked_by.includes(t.id)).length;
 			const items = shopping.filter((s) => s.task_id === t.id && s.state === 'open');
 			t.shopping_open_count = items.length;
@@ -208,9 +233,10 @@ export function createMock(
 		label_ids: [bad.labels[1].id]
 	});
 	addTask(bad, 'Alte Fliesen abschlagen', 4, { assignees: [users[0]] });
-	addTask(bad, 'Spiegelschrank: mit oder ohne Licht?', 1, {
-		priority: 'low',
-		open_decision_count: 1
+	const spiegel = addTask(bad, 'Spiegelschrank: mit oder ohne Licht?', 1, { priority: 'low' });
+	choices.add(spiegel, {
+		question: 'Mit oder ohne Licht?',
+		options: [{ title: 'Mit Licht', price_cents: 24900 }, { title: 'Ohne Licht' }]
 	});
 	addTask(bad, 'Handtuchheizkörper', 0, { priority: 'low' });
 	addTask(bad, 'Wände verputzen', 2, {
@@ -233,6 +259,15 @@ export function createMock(
 		commission_open_count: 2
 	});
 	addTask(wed, 'Einladungen verschicken', 2, { priority: 'urgent', due_date: day(8) });
+	const musik = choices.add(addTask(wed, 'Musik aussuchen', 1), {
+		question: 'Band oder DJ?',
+		options: [
+			{ title: 'Band', price_cents: 180000 },
+			{ title: 'DJ', price_cents: 95000 }
+		]
+	});
+	choices.link(addTask(wed, 'Bühne für die Band aufbauen', 2), musik, 0);
+	choices.link(addTask(wed, 'Musikwünsche für den DJ sammeln', 2), musik, 1);
 	function addItem(t: T.TaskSummary, data: Partial<T.ShoppingItem> & { name: string }) {
 		const item: T.ShoppingItem = {
 			id: nextId++,
@@ -345,6 +380,7 @@ export function createMock(
 			subtasks: tasks.filter((x) => x.parent_id === t.id).sort((a, b) => a.position - b.position),
 			blocked_by: d.blocked_by.map((id) => tasks.find((x) => x.id === id)!).filter(Boolean),
 			blocks: tasks.filter((x) => details.get(x.id)?.blocked_by.includes(t.id)),
+			depends_on_options: choices.dependencies(t),
 			attachments: [],
 			...watchState(t)
 		};
@@ -386,7 +422,7 @@ export function createMock(
 	/** A task with subtasks takes its status from them (docs/api.md, Tasks). */
 	function follow(id: number | null) {
 		const t = tasks.find((x) => x.id === id);
-		const subs = tasks.filter((x) => x.parent_id === id);
+		const subs = t ? counted(t) : [];
 		if (!t || subs.length === 0) return;
 		const { statuses } = project(t.project_id)!;
 		const first = (c: T.StatusCategory) => statuses.find((s) => s.category === c);
@@ -404,7 +440,7 @@ export function createMock(
 		[...tasks].filter((t) => t.project_id === p.id).forEach((t) => follow(t.id));
 	/** Somebody wants another status for a task whose subtasks say what it is. */
 	const notFree = (t: T.TaskSummary, statusId: unknown) =>
-		statusId !== undefined && statusId !== t.status_id && tasks.some((x) => x.parent_id === t.id);
+		statusId !== undefined && statusId !== t.status_id && counted(t).length > 0;
 	const statusFollows = () =>
 		err(422, 'status_from_subtasks', 'follows from the subtasks of the task', {
 			status_id: 'follows from the subtasks of the task'
@@ -418,7 +454,7 @@ export function createMock(
 	}
 	const prioRank: Record<T.Priority, number> = { urgent: 3, high: 2, medium: 1, low: 0 };
 	function todo(p: T.ProjectDetail): T.Todo {
-		const open = tasks.filter((t) => t.project_id === p.id && t.status_category !== 'done');
+		const open = tasks.filter((t) => t.project_id === p.id && !over(t));
 		const hasOpenSubs = (t: T.TaskSummary) => open.some((s) => s.parent_id === t.id);
 		const parent = (t: T.TaskSummary) => tasks.find((x) => x.id === t.parent_id) ?? null;
 		const cand = open.filter((t) => !hasOpenSubs(t));
@@ -441,12 +477,20 @@ export function createMock(
 			.map((t) => ({
 				task: t,
 				effective_priority: t.priority,
-				waiting_for: detail(t).blocked_by.filter(
-					(b) => 'status_category' in b && b.status_category !== 'done'
-				),
+				waiting_for: detail(t).blocked_by.filter((b) => 'status_category' in b && !over(b)),
+				waiting_decisions: t.waiting_decisions,
 				parent: parent(t)
 			}));
-		return { next, waiting_for_provider: [], blocked };
+		return { decisions: choices.todo(blocked), next, waiting_for_provider: [], blocked };
+	}
+
+	function graph(projectIds: number[], edges: T.DependencyEdge[], query: URLSearchParams): Reply {
+		const decisions = choices.graph(projectIds, query.get('include_done') === 'true');
+		const ids = new Set([
+			...edges.flatMap((e) => [e.from, e.to]),
+			...decisions.flatMap((d) => d.options.flatMap((o) => o.task_ids))
+		]);
+		return { status: 200, body: { nodes: tasks.filter((t) => ids.has(t.id)), edges, decisions } };
 	}
 
 	const settings: T.UserSettings = {
@@ -552,6 +596,8 @@ export function createMock(
 			const now = watchState(t);
 			return { status: 200, body: { watching: now.watching, reason: now.watch_reason } };
 		}
+		const chosen = choices.handle(method, path, body, query);
+		if (chosen) return chosen;
 		const booked = booking.handle(method, path, body, query);
 		if (booked) return booked;
 		if (path === '/instance')
@@ -631,6 +677,7 @@ export function createMock(
 				return {
 					status: 200,
 					body: {
+						decisions: lists.flatMap((l) => l.decisions),
 						next: lists.flatMap((l) => l.next),
 						waiting_for_provider: lists.flatMap((l) => l.waiting_for_provider),
 						blocked: lists.flatMap((l) => l.blocked)
@@ -638,13 +685,14 @@ export function createMock(
 				};
 			}
 			if (r[1] === 'timeline') return { status: 200, body: { tasks: mine, edges } };
-			const ids = new Set(edges.flatMap((e) => [e.from, e.to]));
-			return { status: 200, body: { nodes: tasks.filter((t) => ids.has(t.id)), edges } };
+			return graph(
+				active.map((p) => p.id),
+				edges,
+				query
+			);
 		}
 		if (
-			(r = m(
-				/^\/projects\/(\d+)\/(tasks|todo|graph|timeline|shopping|decisions|costs|labels|statuses)$/
-			))
+			(r = m(/^\/projects\/(\d+)\/(tasks|todo|graph|timeline|shopping|costs|labels|statuses)$/))
 		) {
 			const p = project(Number(r[1]));
 			if (!p) return err(404, 'not_found', 'no such project');
@@ -705,8 +753,7 @@ export function createMock(
 				case 'todo':
 					return { status: 200, body: todo(p) };
 				case 'graph': {
-					const ids = new Set(edges.flatMap((e) => [e.from, e.to]));
-					return { status: 200, body: { nodes: tasks.filter((t) => ids.has(t.id)), edges } };
+					return graph([p.id], edges, query);
 				}
 				case 'timeline':
 					return { status: 200, body: { tasks: mine, edges } };
@@ -745,8 +792,6 @@ export function createMock(
 						}
 					};
 				}
-				case 'decisions':
-					return { status: 200, body: [] };
 				case 'costs': {
 					const cents = (state: T.ShoppingState) =>
 						mine
@@ -869,11 +914,7 @@ export function createMock(
 			const t = tasks.find((x) => x.ref === decodeURIComponent(r![1]));
 			return t ? { status: 200, body: detail(t) } : err(404, 'not_found', 'no such task');
 		}
-		if (
-			(r = m(
-				/^\/tasks\/(\d+)(?:\/(move|comments|activity|shopping-items|decisions|dependencies))?$/
-			))
-		) {
+		if ((r = m(/^\/tasks\/(\d+)(?:\/(move|comments|activity|shopping-items|dependencies))?$/))) {
 			const t = tasks.find((x) => x.id === Number(r![1]));
 			if (!t) return err(404, 'not_found', 'no such task');
 			const sub = r[2];

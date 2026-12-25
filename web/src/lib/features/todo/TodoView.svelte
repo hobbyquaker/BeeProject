@@ -16,6 +16,7 @@
 	import { allProjects } from '$lib/stores/allProjects.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import BlockedItem from './BlockedItem.svelte';
+	import DecisionItem from './DecisionItem.svelte';
 	import { filterParam, parseFilter, type TodoFilter } from './logic';
 	import { t } from './messages';
 	import { TodoList } from './todo.svelte';
@@ -35,6 +36,9 @@
 	const kept = <E extends { task: TaskSummary }>(entries: E[]) =>
 		all ? entries.filter((e) => projectFilter.has(e.task.project_id)) : entries;
 	const list = {
+		get decisions() {
+			return kept(ranked.decisions);
+		},
 		get next() {
 			return kept(ranked.next);
 		},
@@ -114,11 +118,30 @@
 				{#each [1, 2, 3, 4] as n (n)}<Skeleton class="h-[4.75rem] w-full rounded-xl" />{/each}
 			</div>
 		{:else}
+			{#if list.decisions.length > 0}
+				<section class="mb-7" aria-labelledby="todo-decide">
+					<h2 id="todo-decide" class="mb-2 text-sm font-semibold text-muted">
+						{t('decide.title')}
+					</h2>
+					<ul class="flex flex-col gap-2">
+						{#each list.decisions as entry (entry.decision.id)}
+							<li
+								animate:flip={{ duration: ms(380), easing: cubicOut }}
+								in:fade={{ duration: ms(220) }}
+								out:fade={{ duration: ms(180) }}
+							>
+								<DecisionItem {entry} />
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 			{#if list.next.length === 0}
 				<TodoEmpty
 					{filter}
 					projects={shownProjects}
 					waiting={list.blocked.length > 0}
+					deciding={list.decisions.length > 0}
 					provider={list.waiting.length > 0}
 					onshowall={() => setFilter('all')}
 				/>

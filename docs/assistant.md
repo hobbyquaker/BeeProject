@@ -70,7 +70,7 @@ concurrently; a round limit per turn.
   docs shipped with the binary) so it can explain BeeProject itself.
 - **Propose (only when write access is not `off`):** one proposal is a small batch of typed operations: create
   task(s) and subtasks, change task fields (title, description, status incl. done, priority, assignees, dates, labels),
-  add or remove a dependency, add shopping items, add a decision with options, add a booking, create or complete a service provider (with public details from the web when web access
+  add or remove a dependency on a task or on an option of a decision, add shopping items, add a decision with options, add a booking, create or complete a service provider (with public details from the web when web access
   is on, each with its source), create or change a wiki
   page (when wiki access is on), add a comment. **Never delete** (tasks, pages, projects, members, files), never
   change project settings or members, never payments. Each operation is validated exactly like the API would; a
@@ -79,6 +79,20 @@ concurrently; a round limit per turn.
 - **Memory:** `remember(text, scope: personal | shared)`, `forget(id)`.
 - **Web research** when the instance switch "Web-Zugriff" is on (see *Web research* below). No other tool has an
   effect outside BeeProject.
+
+## Alternatives
+"We do not know yet whether it will be tiles or vinyl, plan both" is a decision with the follow-up tasks hung on its options, and not
+a list of tasks with "if" in their titles. So the prompt tells the model to use `add_decision` (with an as-name) and
+`add_option_dependency` in one card, to use a decision that is there already, and not to take the decision itself: that is
+the person's to do.
+- **An option is named by its title**, its decision by the as-name in the batch or by the ref of the task it is on (with the question
+  where that task has several with such an option). A name that does not fit is refused with the decisions and options there are.
+- **What a task's line says.** Every line that names a task, in whichever tool, carries `WAITS FOR DECISION "…" on BAD-1` or
+  `NOT NEEDED: decision "…" on BAD-1 went to "…"`. The prompt says what follows from it: a task that is not needed is no open work,
+  is not counted, not late and not blocked, and nobody proposes to do it. The todo view leaves it out anyway.
+- **Where to read it:** `get_todo` begins with the decisions that hold tasks up, `get_tasks` has `depends_on_options`, `get_decisions` the
+  tasks under each option, `get_dependencies` the decisions with their branches.
+- **Undo** takes a decision back unless it was taken, or somebody hung another task on it since.
 
 ## Web research
 The assistant can research on the web: compare products and prices for a shopping list, find a manual, look up how

@@ -7,6 +7,7 @@
 	import { Button, IconButton, Popover, Spinner, Textarea } from '$lib/components/ui';
 	import { session } from '$lib/stores/session.svelte';
 	import { i18n } from '$lib/i18n/index.svelte';
+	import { screenSize } from '$lib/stores/screen.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { assistant } from './assistant.svelte';
 	import { chat } from './chat.svelte';
@@ -26,6 +27,8 @@
 	import { t } from './messages';
 
 	const MAX = 8000;
+	/** A phone on its side: one line to begin with, or nothing is left of the conversation. */
+	const lying = $derived(viewport.isPhone && screenSize.lying);
 
 	let field = $state<HTMLTextAreaElement | null>(null);
 	export function focus() {
@@ -107,8 +110,8 @@
 		<Textarea
 			bind:ref={field}
 			bind:value={chat.text}
-			rows={2}
-			maxRows={9}
+			rows={lying ? 1 : 2}
+			maxRows={lying ? 4 : 9}
 			aria-label={t('input.label')}
 			placeholder={viewport.isTouch
 				? t('input.placeholder')
@@ -116,7 +119,7 @@
 			inputClass="pr-12"
 			{onkeydown}
 		/>
-		<div class="absolute right-1.5 bottom-1.5">
+		<div class="absolute right-1.5 bottom-1.5 lying:right-1 lying:bottom-1 lying:[&_button]:h-9">
 			{#if chat.running}
 				<IconButton
 					icon={Square}
@@ -140,7 +143,7 @@
 			{/if}
 		</div>
 	</div>
-	<div class="flex h-7 items-center gap-3 px-1 text-xs text-subtle">
+	<div class="flex h-7 items-center gap-3 px-1 text-xs text-subtle lying:h-6">
 		<span class="flex min-w-0 flex-1 items-center gap-1.5">
 			{#if sees}
 				{const what = $derived(sees.draft ? t('input.draft', { what: sees.what }) : sees.what)}

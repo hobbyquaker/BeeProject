@@ -85,6 +85,17 @@ export const t = defineMessages({
 		'commissions.add': 'Booking',
 		'commissions.open': '{count} in progress',
 
+		'deps.onlyIf': 'Only needed if',
+		'deps.addOnlyIf': 'Is only needed after a certain decision',
+		'deps.ownDecision': 'This decision is on the task itself, so the task cannot wait for it.',
+		'deps.or': 'or',
+		'deps.optionOpen': 'not decided yet',
+		'deps.optionChosen': 'chosen',
+		'deps.optionLost': '“{chosen}” was chosen',
+		'deps.optionLostElsewhere': 'another option was chosen',
+		'deps.removeOption': 'Does not depend on “{option}”',
+		'need.removeDependency': 'Needed anyway',
+		'need.deleteTask': 'Delete task',
 		'deps.title': 'Dependencies',
 		'deps.add': 'Dependency',
 		'deps.blockedBy': 'Waits for',
@@ -100,6 +111,7 @@ export const t = defineMessages({
 		'deps.forbidden': 'You can only read the project of {ref}, so you cannot make it wait.',
 		'picker.placeholder': 'Search by title or number',
 		'picker.recent': 'Recently changed',
+		'picker.create': 'New task “{title}”',
 		'picker.nothing': 'Nothing found',
 
 		'files.title': 'Files',
@@ -156,6 +168,10 @@ export const t = defineMessages({
 		'a.parent_set': '{who} made it a subtask of {to}',
 		'a.parent_changed': '{who} moved it from {from} to {to}',
 		'a.parent_cleared': '{who} made it a task of its own (was part of {from})',
+		'a.option_added': '{who} noted that it is only needed if “{option}” is chosen for “{question}”',
+		'a.option_removed': '{who} noted that it no longer depends on “{option}” for “{question}”',
+		'a.option_added_elsewhere': '{who} noted that it depends on a decision in {ref}',
+		'a.option_removed_elsewhere': '{who} noted that it no longer depends on a decision in {ref}',
 		'a.waits_added': '{who} noted that it waits for {ref}',
 		'a.waits_removed': '{who} noted that it no longer waits for {ref}',
 		'a.blocks_added': '{who} noted that it holds up {ref}',
@@ -303,6 +319,18 @@ export const t = defineMessages({
 		'commissions.add': 'Beauftragung',
 		'commissions.open': '{count} laufend',
 
+		'deps.onlyIf': 'Nur nötig, wenn',
+		'deps.addOnlyIf': 'Ist nur nach einer bestimmten Entscheidung nötig',
+		'deps.ownDecision':
+			'Diese Entscheidung gehört zu der Aufgabe selbst, darauf kann sie nicht warten.',
+		'deps.or': 'oder',
+		'deps.optionOpen': 'noch offen',
+		'deps.optionChosen': 'gewählt',
+		'deps.optionLost': 'gewählt wurde „{chosen}“',
+		'deps.optionLostElsewhere': 'etwas anderes wurde gewählt',
+		'deps.removeOption': 'Hängt nicht von „{option}“ ab',
+		'need.removeDependency': 'Trotzdem nötig',
+		'need.deleteTask': 'Aufgabe löschen',
 		'deps.title': 'Abhängigkeiten',
 		'deps.add': 'Abhängigkeit',
 		'deps.blockedBy': 'Wartet auf',
@@ -319,6 +347,7 @@ export const t = defineMessages({
 			'Das Projekt von {ref} kannst du nur lesen, deshalb kannst du die Aufgabe nicht warten lassen.',
 		'picker.placeholder': 'Nach Titel oder Nummer suchen',
 		'picker.recent': 'Zuletzt geändert',
+		'picker.create': 'Neue Aufgabe „{title}“',
 		'picker.nothing': 'Nichts gefunden',
 
 		'files.title': 'Dateien',
@@ -374,6 +403,14 @@ export const t = defineMessages({
 		'a.parent_set': '{who} hat sie zur Teilaufgabe von {to} gemacht',
 		'a.parent_changed': '{who} hat sie von {from} nach {to} verschoben',
 		'a.parent_cleared': '{who} hat sie zur eigenen Aufgabe gemacht (war Teil von {from})',
+		'a.option_added':
+			'{who} hat eingetragen, dass sie nur nötig ist, wenn bei „{question}“ die Wahl auf „{option}“ fällt',
+		'a.option_removed':
+			'{who} hat eingetragen, dass sie nicht mehr von „{option}“ bei „{question}“ abhängt',
+		'a.option_added_elsewhere':
+			'{who} hat eingetragen, dass sie von einer Entscheidung in {ref} abhängt',
+		'a.option_removed_elsewhere':
+			'{who} hat eingetragen, dass sie nicht mehr von einer Entscheidung in {ref} abhängt',
 		'a.waits_added': '{who} hat eingetragen, dass sie auf {ref} wartet',
 		'a.waits_removed': '{who} hat eingetragen, dass sie nicht mehr auf {ref} wartet',
 		'a.blocks_added': '{who} hat eingetragen, dass sie {ref} aufhält',

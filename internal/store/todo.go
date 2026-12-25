@@ -33,7 +33,7 @@ func (r *TodoRanking) State(taskID int64) todo.State {
 //	group.Next = rank.State(id) == todo.StateNext
 //	group.EffectivePriority = rank.EffectivePriority(id)
 //
-// The order is: next, blocked, backlog, done. It covers parents too, which the todo view itself
+// The order is: next, blocked, backlog, not needed, done. It covers parents too, which the todo view itself
 // replaces by their subtasks.
 func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectIDs ...int64) (*TodoRanking, error) {
 	// Priorities are inherited across projects, so load the projects and every project they are
@@ -68,7 +68,35 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectIDs ...int64)
 	for i, d := range deps {
 		ranked[i] = todo.Dependency{BlockerID: d.From, BlockedID: d.To}
 	}
-	return &TodoRanking{todo.RankProjects(projectIDs, tasks, ranked)}, nil
+	waits, err := todoDecisions(ctx, q, projects)
+	if err != nil {
+		return nil, err
+	}
+	return &TodoRanking{todo.RankProjects(projectIDs, tasks, ranked, waits...)}, nil
+}
+
+// todoDecisions returns which tasks of the projects depend on an option of an open decision.
+func todoDecisions(ctx context.Context, q Queryer, projectIDs []int64) ([]todo.DecisionWait, error) {
+	in, args := In(projectIDs)
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT od.task_id, d.id, h.id, coalesce(h.parent_id, 0)
+		FROM task_option_dependencies od JOIN tasks t ON t.id = od.task_id
+		JOIN decision_options o ON o.id = od.option_id JOIN decisions d ON d.id = o.decision_id
+		JOIN tasks h ON h.id = d.task_id
+		WHERE d.state = 'open' AND t.project_id IN (`+in+`) ORDER BY od.task_id, d.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var waits []todo.DecisionWait
+	for rows.Next() {
+		var w todo.DecisionWait
+		if err := rows.Scan(&w.TaskID, &w.DecisionID, &w.HolderID, &w.HolderParentID); err != nil {
+			return nil, err
+		}
+		waits = append(waits, w)
+	}
+	return waits, rows.Err()
 }
 
 func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([]todo.Task, error) {
@@ -76,7 +104,7 @@ func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([
 	rows, err := q.QueryContext(ctx, `
 		SELECT t.id, t.project_id, coalesce(t.parent_id, 0), s.category,
 		       (SELECT group_concat(user_id) FROM (SELECT user_id FROM task_assignees WHERE task_id = t.id ORDER BY position, user_id)),
-		       t.priority, coalesce(t.due_date, ''), t.created_at, t.completed_at
+		       t.priority, coalesce(t.due_date, ''), t.created_at, t.completed_at, t.id IN `+notNeededSQL+`
 		FROM tasks t JOIN statuses s ON s.id = t.status_id
 		WHERE t.project_id IN (`+in+`) ORDER BY t.id`, args...)
 	if err != nil {
@@ -92,7 +120,7 @@ func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([
 			assignees *string
 		)
 		if err := rows.Scan(&t.ID, &t.ProjectID, &t.ParentID, &t.Category, &assignees,
-			&t.Priority, &t.DueDate, &created, &completed); err != nil {
+			&t.Priority, &t.DueDate, &created, &completed, &t.NotNeeded); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = created.Time
@@ -152,48 +180,152 @@ func (s *Store) TaskSummariesFor(ctx context.Context, q Queryer, viewerID int64,
 	return out, nil
 }
 
+// Graph is what the dependency view shows.
+type Graph struct {
+	Nodes     []TaskSummary    `json:"nodes"`
+	Edges     []DependencyEdge `json:"edges"`
+	Decisions []GraphDecision  `json:"decisions"`
+}
+
+// GraphDecision is a decision that tasks depend on, with what hangs on each of its options.
+type GraphDecision struct {
+	ID       int64   `json:"id"`
+	Question *string `json:"question"` // nil where the viewer may not see its task
+	State    string  `json:"state"`
+	// Task is the one the decision is on; it is among the nodes only if it has dependencies itself.
+	Task    TaskSummary   `json:"task"`
+	Parent  *TaskSummary  `json:"parent"`
+	Options []GraphOption `json:"options"` // all of them, by position
+}
+
+// GraphOption is a branch of a GraphDecision.
+type GraphOption struct {
+	ID      int64   `json:"id"`
+	Title   *string `json:"title"` // nil like the question
+	Chosen  bool    `json:"chosen"`
+	TaskIDs []int64 `json:"task_ids"` // the nodes that depend on it, never nil
+}
+
 // DependencyGraph returns the dependencies the projects' tasks take part in, on either end,
-// and the tasks at their ends (by id; restricted where the viewer may not see them). Without
-// includeDone, dependencies with a done task on an end are left out.
-func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int64, viewerID int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
+// and the tasks at their ends (by id; restricted where the viewer may not see them), and the
+// decisions tasks depend on. Without includeDone, dependencies with a done task on an end are left
+// out; a decision stays, decided or not, as long as a task that is not done depends on it.
+func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int64, viewerID int64, includeDone bool) (*Graph, error) {
 	here, hereArgs := In(projectIDs)
 	found, err := queryDependencies(ctx, q, `
 		WHERE (t.project_id IN (`+here+`) OR b.project_id IN (`+here+`)) AND (? OR (ts.category <> 'done' AND bs.category <> 'done'))`,
 		append(slices.Concat(hereArgs, hereArgs), includeDone)...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ids := []int64{}
-	seen := map[int64]bool{}
+	onOptions, decisions, err := s.graphOptions(ctx, q, here, hereArgs, includeDone)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
 	for _, e := range found {
-		for _, id := range []int64{e.From, e.To} {
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
+		ids = append(ids, e.From, e.To)
+	}
+	for _, tasks := range onOptions {
+		ids = append(ids, tasks...)
+	}
+	in, args := In(uniqueIDs(ids))
+	out := &Graph{Decisions: []GraphDecision{}}
+	if out.Nodes, err = s.TaskSummaries(ctx, q, `WHERE t.id IN (`+in+`) ORDER BY t.id`, args...); err != nil {
+		return nil, err
+	}
+	if err := s.RestrictTaskSummaries(ctx, q, viewerID, out.Nodes); err != nil {
+		return nil, err
+	}
+	out.Edges = edgesAmong(out.Nodes, found)
+	if len(decisions) == 0 {
+		return out, nil
+	}
+
+	list, err := s.DecisionsByID(ctx, q, decisions)
+	if err != nil {
+		return nil, err
+	}
+	var holders, parents []int64
+	for _, d := range list {
+		holders = append(holders, d.TaskID)
+	}
+	tasks, err := s.TaskSummariesFor(ctx, q, viewerID, holders)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tasks {
+		if t.ParentID != nil {
+			parents = append(parents, *t.ParentID)
 		}
 	}
-	in, args := In(ids)
-	nodes, err := s.TaskSummaries(ctx, q, `WHERE t.id IN (`+in+`) ORDER BY t.id`, args...)
+	tops, err := s.TaskSummariesFor(ctx, q, viewerID, parents)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range decisions {
+		d := list[id]
+		if d == nil || tasks[d.TaskID] == nil {
+			continue
+		}
+		task := tasks[d.TaskID]
+		g := GraphDecision{ID: id, State: d.State, Task: *task, Options: []GraphOption{}}
+		if task.ParentID != nil && !task.Restricted {
+			g.Parent = tops[*task.ParentID]
+		}
+		if !task.Restricted {
+			g.Question = &d.Question
+		}
+		for i := range d.Options {
+			o := &d.Options[i]
+			branch := GraphOption{ID: o.ID, Chosen: d.ChosenOptionID != nil && *d.ChosenOptionID == o.ID, TaskIDs: []int64{}}
+			branch.TaskIDs = append(branch.TaskIDs, onOptions[o.ID]...)
+			if !task.Restricted {
+				branch.Title = &o.Title
+			}
+			g.Options = append(g.Options, branch)
+		}
+		out.Decisions = append(out.Decisions, g)
+	}
+	return out, nil
+}
+
+// graphOptions returns the tasks that depend on options, by option, where they or the decision
+// belong to one of the projects, and the ids of the decisions.
+func (s *Store) graphOptions(ctx context.Context, q Queryer, here string, hereArgs []any, includeDone bool) (map[int64][]int64, []int64, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT od.option_id, od.task_id, d.id FROM task_option_dependencies od
+		JOIN tasks t ON t.id = od.task_id JOIN statuses ts ON ts.id = t.status_id
+		JOIN decision_options o ON o.id = od.option_id JOIN decisions d ON d.id = o.decision_id JOIN tasks h ON h.id = d.task_id
+		WHERE (t.project_id IN (`+here+`) OR h.project_id IN (`+here+`)) AND (? OR ts.category <> 'done')
+		ORDER BY d.id, od.option_id, od.task_id`, append(slices.Concat(hereArgs, hereArgs), includeDone)...)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.RestrictTaskSummaries(ctx, q, viewerID, nodes); err != nil {
-		return nil, nil, err
+	defer rows.Close()
+	tasks, decisions := map[int64][]int64{}, []int64{}
+	for rows.Next() {
+		var option, task, decision int64
+		if err := rows.Scan(&option, &task, &decision); err != nil {
+			return nil, nil, err
+		}
+		tasks[option] = append(tasks[option], task)
+		decisions = append(decisions, decision)
 	}
-	return nodes, edgesAmong(nodes, found), nil
+	return tasks, uniqueIDs(decisions), rows.Err()
 }
 
 // Timeline returns all tasks of the projects, project by project (by name) in board order, each
 // followed by its subtasks, and the dependencies among them. Without includeDone, done tasks are left out, except a done
-// parent that still has open subtasks.
+// parent that still has open subtasks, and so are subtasks of a done one that are not needed.
 func (s *Store) Timeline(ctx context.Context, q Queryer, projectIDs []int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
 	in, args := In(projectIDs)
 	tasks, err := s.TaskSummaries(ctx, q, `
 		LEFT JOIN tasks top ON top.id = coalesce(t.parent_id, t.id)
 		LEFT JOIN statuses tops ON tops.id = top.status_id
-		WHERE t.project_id IN (`+in+`) AND (? OR s.category <> 'done' OR EXISTS (
-			SELECT 1 FROM tasks c JOIN statuses cs ON cs.id = c.status_id WHERE c.parent_id = t.id AND cs.category <> 'done'))
+		WHERE t.project_id IN (`+in+`) AND (? OR (s.category <> 'done' AND NOT (tops.category = 'done' AND t.id IN `+notNeededSQL+`)) OR EXISTS (
+			SELECT 1 FROM tasks c JOIN statuses cs ON cs.id = c.status_id
+			WHERE c.parent_id = t.id AND cs.category <> 'done' AND c.id NOT IN `+notNeededSQL+`))
 		ORDER BY p.name COLLATE NOCASE, p.id, tops.position, tops.id, top.position, top.id, t.parent_id IS NOT NULL, t.position, t.id`,
 		append(slices.Clone(args), includeDone)...)
 	if err != nil {

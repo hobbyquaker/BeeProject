@@ -1,11 +1,13 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/hobbyquaker/BeeProject/docs"
@@ -75,7 +77,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "list_tasks", Description: "List the tasks of a project, one line each: ref, title (a subtask as \"Parent: Subtask\"), status with its category, priority, assignees, dates, whether it is blocked, subtasks done, labels, open decisions, things to buy, bookings. Filters combine; 60 lines a page. Done tasks are left out unless include_done is true.",
+			def: llm.Tool{Name: "list_tasks", Description: "List the tasks of a project, one line each: ref, title (a subtask as \"Parent: Subtask\"), status with its category, priority, assignees, dates, whether it is blocked, waits for a decision or is not needed (another option was chosen), subtasks done, labels, open decisions, things to buy, bookings. Filters combine; 60 lines a page. Done tasks are left out unless include_done is true.",
 				Schema: obj(map[string]any{
 					"project":      str(projectArg),
 					"status":       str("only tasks in the status with this name"),
@@ -95,7 +97,7 @@ func readTools() map[string]*tool {
 			run: listTasks,
 		},
 		&tool{
-			def: llm.Tool{Name: "get_tasks", Description: "Read tasks in full by their refs (up to 8): description, status, dates, subtasks, what they wait for (blocked_by) and what waits for them (blocks), attachments by name, things to buy, decisions with options, bookings of service providers with their payments. With comments: the comments; with history: the activity log (who changed what when).",
+			def: llm.Tool{Name: "get_tasks", Description: "Read tasks in full by their refs (up to 8): description, status, dates, subtasks, what they wait for (blocked_by) and what waits for them (blocks), the options of decisions they are only needed for (depends_on_options), attachments by name, things to buy, decisions with options, bookings of service providers with their payments. With comments: the comments; with history: the activity log (who changed what when).",
 				Schema: obj(map[string]any{
 					"refs":     strs("task refs like BAD-12, at most 8"),
 					"comments": boolean("also the comments"),
@@ -106,7 +108,7 @@ func readTools() map[string]*tool {
 			run:      getTasks,
 		},
 		&tool{
-			def: llm.Tool{Name: "get_todo", Description: "The todo view of a project: what to do next, ranked (effective priority, started before ready, due date, how much waits for it), each with why it stands where it stands (boosted_by: the task whose priority it inherits; unblocks_count: open tasks waiting for it; commission_action: what to do about a booking); then what only waits for a service provider; then what is blocked and what it waits for. The answer to \"what next?\" and \"why is X blocked?\".",
+			def: llm.Tool{Name: "get_todo", Description: "The todo view of a project: first the open decisions that tasks wait for (taking one is a next step), then what to do next, ranked (effective priority, started before ready, due date, how much waits for it), each with why it stands where it stands (boosted_by: the task whose priority it inherits; unblocks_count: open tasks waiting for it; commission_action: what to do about a booking); then what only waits for a service provider; then what is blocked and what it waits for (tasks or decisions). Tasks that are not needed are not in it. The answer to \"what next?\" and \"why is X blocked?\".",
 				Schema: obj(map[string]any{
 					"project":  str(projectArg),
 					"assignee": str("\"me\" for the person's own tasks, a member's name, or \"none\" for unassigned ones; leave out for everybody's"),
@@ -139,7 +141,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_dependencies", Description: "The dependency graph of a project: the tasks that wait for others or are waited for, and every edge \"A must be done before B\" (also to tasks of other projects).",
+			def: llm.Tool{Name: "get_dependencies", Description: "The dependency graph of a project: the tasks that wait for others or are waited for, and every edge \"A must be done before B\" (also to tasks of other projects); then the decisions tasks depend on, each option with the tasks that are only needed if it is chosen.",
 				Schema: obj(map[string]any{"project": str(projectArg), "include_done": boolean("also dependencies with a done task (default false)")}, "project")},
 			words:    Words{"Liest die Abhängigkeiten", "Reads the dependencies"},
 			describe: func(in map[string]any) string { return sArg(in, "project") },
@@ -161,7 +163,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_decisions", Description: "Decisions (a question on a task with options, decided later): with project, the decisions of the project (state open, decided or all; default open), the one that holds up the most important work first; with task, the decisions of that task. Each with its options, prices, the choice and the rationale.",
+			def: llm.Tool{Name: "get_decisions", Description: "Decisions (a question on a task with options, decided later): with project, the decisions of the project (state open, decided or all; default open), the one that holds up the most important work first; with task, the decisions of that task. Each with its options, prices, the choice and the rationale; tasks under an option are those only needed if it is chosen.",
 				Schema: obj(map[string]any{
 					"project": str("the project's key"),
 					"task":    str("a task ref"),
@@ -174,7 +176,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_bookings", Description: "Bookings of service providers (a tradesperson, a caterer, a venue): with project, what to do next about them (find, wait for a quote, decide, wait for the appointment, confirm it is done, pay; on a task that is done: turn_down for quotes nobody needs any more, drop for a booking that was only planned), the upcoming appointments, the bookings per task and the totals; with task, the bookings of that task with quotes, appointments and payments. States: planned, requested, quoted, commissioned, done, rejected.",
+			def: llm.Tool{Name: "get_bookings", Description: "Bookings of service providers (a tradesperson, a caterer, a venue): with project, what to do next about them (find, wait for a quote, decide, wait for the appointment, confirm it is done, pay; on a task that is done or not needed: turn_down for quotes nobody needs any more, drop for a booking that was only planned), the upcoming appointments, the bookings per task and the totals; with task, the bookings of that task with quotes, appointments and payments. States: planned, requested, quoted, commissioned, done, rejected.",
 				Schema: obj(map[string]any{"project": str("the project's key"), "task": str("a task ref")})},
 			words:    Words{"Liest die Beauftragungen", "Reads the bookings"},
 			describe: func(in map[string]any) string { return sArg(in, "project") + sArg(in, "task") },
@@ -491,7 +493,46 @@ func (t *turn) taskGraph(ctx context.Context, in map[string]any, endpoint, listK
 			fmt.Fprintf(&b, "%s -> %s\n", refs[e.From], refs[e.To])
 		}
 	}
+	b.WriteString(decisionLines(raw["decisions"], refs))
 	return b.String(), nil
+}
+
+// decisionLines says what hangs on the options of the decisions in a graph; refs are its tasks.
+func decisionLines(raw json.RawMessage, refs map[int64]string) string {
+	var list []struct {
+		Question *string `json:"question"`
+		State    string  `json:"state"`
+		Task     struct {
+			Ref string `json:"ref"`
+		} `json:"task"`
+		Options []struct {
+			Title   *string `json:"title"`
+			Chosen  bool    `json:"chosen"`
+			TaskIDs []int64 `json:"task_ids"`
+		} `json:"options"`
+	}
+	if json.Unmarshal(raw, &list) != nil || len(list) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("decisions (the tasks after an option are only needed if it is chosen):\n")
+	for _, d := range list {
+		fmt.Fprintf(&b, "%s (%s)\n", decisionRef{Ref: d.Task.Ref, Question: d.Question}.name(), d.State)
+		for _, o := range d.Options {
+			title, names := "an option this person cannot see", []string{}
+			if o.Title != nil {
+				title = strconv.Quote(*o.Title)
+			}
+			if o.Chosen {
+				title += " (chosen)"
+			}
+			for _, id := range o.TaskIDs {
+				names = append(names, refs[id])
+			}
+			fmt.Fprintf(&b, "  %s -> %s\n", title, cmp.Or(strings.Join(names, ", "), "no task"))
+		}
+	}
+	return b.String()
 }
 
 func day(ts string) string {

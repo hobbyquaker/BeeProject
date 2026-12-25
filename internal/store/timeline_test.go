@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,7 +77,11 @@ func TestTimelineIsLinear(t *testing.T) {
 	}
 	for _, plan := range q.plans {
 		passes := 0
+		once := []string{"SCAN od", "SCAN u", "SCAN unneeded"} // notNeededSQL: worked out once per statement, from the dependencies on options
 		for _, step := range plan {
+			if slices.Contains(once, step) {
+				continue
+			}
 			if strings.HasPrefix(step, "SCAN ") && !strings.HasPrefix(step, "SCAN (") || strings.Contains(step, "(project_id=?)") {
 				passes++
 			}

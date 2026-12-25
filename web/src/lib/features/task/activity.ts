@@ -203,6 +203,14 @@ function describeText(a: Happened, currency: string): string {
 				? sentence(`a.waits_${change}`, { who, ref: waits })
 				: sentence(`a.blocks_${change}`, { who, ref: str(d.blocks) ?? '–' });
 		}
+		case 'option_dependency_added':
+		case 'option_dependency_removed': {
+			const change = a.kind === 'option_dependency_added' ? 'added' : 'removed';
+			const [question, option] = [str(d.question), str(d.option)];
+			return question && option
+				? sentence(`a.option_${change}`, { who, question, option })
+				: sentence(`a.option_${change}_elsewhere`, { who, ref: str(d.decision_of) ?? '–' });
+		}
 		case 'subtask_added':
 			return sentence('a.subtask_added', {
 				who,

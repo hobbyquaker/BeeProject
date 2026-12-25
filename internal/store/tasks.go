@@ -78,7 +78,9 @@ type Task struct {
 	Subtasks    []TaskSummary
 	BlockedBy   []TaskSummary
 	Blocks      []TaskSummary
-	Attachments []Attachment
+	// DependsOnOptions are the options of decisions the task is only needed for (needs.go).
+	DependsOnOptions []OptionDependency
+	Attachments      []Attachment
 	// Watching and WatchReason are the viewer's (watch.go); Watchers is everybody who watches.
 	Watching    bool
 	WatchReason *string
@@ -99,11 +101,14 @@ func (t Task) MarshalJSON() ([]byte, error) {
 		Subtasks    []TaskSummary `json:"subtasks"`
 		BlockedBy   []TaskSummary `json:"blocked_by"`
 		Blocks      []TaskSummary `json:"blocks"`
-		Attachments []Attachment  `json:"attachments"`
-		Watching    bool          `json:"watching"`
-		WatchReason *string       `json:"watch_reason"`
-		Watchers    []User        `json:"watchers"`
-	}{t.Description, t.CreatedBy, t.Parent, t.Subtasks, t.BlockedBy, t.Blocks, t.Attachments, t.Watching, t.WatchReason, t.Watchers})
+
+		DependsOnOptions []OptionDependency `json:"depends_on_options"`
+
+		Attachments []Attachment `json:"attachments"`
+		Watching    bool         `json:"watching"`
+		WatchReason *string      `json:"watch_reason"`
+		Watchers    []User       `json:"watchers"`
+	}{t.Description, t.CreatedBy, t.Parent, t.Subtasks, t.BlockedBy, t.Blocks, t.DependsOnOptions, t.Attachments, t.Watching, t.WatchReason, t.Watchers})
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +153,9 @@ func (s *Store) TaskDetail(ctx context.Context, q Queryer, taskID, viewerID int6
 		return nil, err
 	}
 	if err = s.RestrictTaskSummaries(ctx, q, viewerID, t.BlockedBy, t.Blocks); err != nil {
+		return nil, err
+	}
+	if t.DependsOnOptions, err = s.TaskOptionDependencies(ctx, q, taskID, viewerID); err != nil {
 		return nil, err
 	}
 	if t.Attachments, err = s.TaskAttachments(ctx, q, taskID); err != nil {
@@ -772,9 +780,20 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 			return nil
 		}
 		next.UpdatedAt = now
+		before := &needs{}
+		if parentChanged { // what the parent depends on holds for its subtasks
+			if before, err = s.needsBefore(ctx, tx, taskID); err != nil {
+				return err
+			}
+		}
 		if err := s.saveTaskRow(ctx, tx, &next); err != nil {
 			return err
 		}
+		more, err := s.needsAfter(ctx, tx, actorID, before)
+		if err != nil {
+			return err
+		}
+		touched = append(touched, more...)
 		for _, userID := range assigned {
 			if err := s.Notify(ctx, tx, userID, NotifyAssigned, taskID, actorID); err != nil {
 				return err
@@ -785,8 +804,7 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 				return err
 			}
 		}
-		more, err := s.statusApplied(ctx, tx, actorID, taskID, cur.Category, next.Category)
-		if err != nil {
+		if more, err = s.statusApplied(ctx, tx, actorID, taskID, cur.Category, next.Category); err != nil {
 			return err
 		}
 		touched = append(touched, more...)
@@ -964,7 +982,27 @@ func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
 		for i, n := range neighbours {
 			neighbourIDs[i] = n.id
 		}
-		wereBlocked, err := s.blockedAmong(ctx, tx, neighbourIDs)
+		wereBlocked, err := s.idleAmong(ctx, tx, neighbourIDs)
+		if err != nil {
+			return err
+		}
+		// The decisions of the deleted tasks go with them, and what depended on their options is free.
+		waited, err := queryIDs(ctx, tx, `
+			SELECT DISTINCT od.task_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
+			JOIN decisions d ON d.id = o.decision_id
+			WHERE d.task_id IN (`+ph+`) AND od.task_id NOT IN (`+ph+`) ORDER BY od.task_id`, append(slices.Clone(args), args...)...)
+		if err != nil {
+			return err
+		}
+		before, err := s.needsBefore(ctx, tx, waited...)
+		if err != nil {
+			return err
+		}
+		wereBlocked = slices.DeleteFunc(wereBlocked, func(id int64) bool { return slices.Contains(before.idle, id) }) // once is enough
+		holders, err := queryIDs(ctx, tx, `
+			SELECT DISTINCT d.task_id FROM task_option_dependencies od JOIN decision_options o ON o.id = od.option_id
+			JOIN decisions d ON d.id = o.decision_id
+			WHERE od.task_id IN (`+ph+`) AND d.task_id NOT IN (`+ph+`) ORDER BY d.task_id`, append(slices.Clone(args), args...)...)
 		if err != nil {
 			return err
 		}
@@ -974,12 +1012,18 @@ func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
 		if err := s.notifyNowUnblocked(ctx, tx, actorID, wereBlocked); err != nil {
 			return err
 		}
-		var updated []int64
+		updated, err := s.needsAfter(ctx, tx, actorID, before)
+		if err != nil {
+			return err
+		}
 		if cur.ParentID != nil {
-			if updated, err = s.followSubtasks(ctx, tx, actorID, *cur.ParentID); err != nil {
+			more, err := s.followSubtasks(ctx, tx, actorID, *cur.ParentID)
+			if err != nil {
 				return err
 			}
+			updated = append(updated, more...)
 		}
+		s.tasksChanged(ctx, tx, actorID, nil, append(waited, holders...))
 		tx.AfterCommit(func() {
 			for _, id := range subtasks {
 				s.PublishTaskDeleted(cur.ProjectID, actorID, id, &taskID)

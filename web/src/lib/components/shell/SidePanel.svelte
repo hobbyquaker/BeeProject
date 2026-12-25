@@ -163,7 +163,7 @@
 			onkeydown={onhandlekey}
 		></div>
 	{/if}
-	<div class="flex h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3">
+	<div class="flex h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3 lying:h-11">
 		{#if onback}
 			<IconButton
 				icon={ArrowLeft}

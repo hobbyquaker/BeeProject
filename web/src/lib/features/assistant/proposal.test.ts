@@ -50,6 +50,24 @@ describe('a proposal in sentences', () => {
 		);
 	});
 
+	it('says for which option a task is needed, and of which decision', () => {
+		const fields = [
+			{ field: 'question', to: 'Fliesen oder Vinyl?' },
+			{ field: 'option', to: 'Fliesen' }
+		];
+		const item: ProposalItem = {
+			op: 'add_option_dependency',
+			project: 'HAUS',
+			target: railing,
+			fields
+		};
+		expect(titles([item])[0]).toBe(
+			'„Gästezimmer: Vorhänge montieren“ ist nur nötig, wenn „Fliesen“ gewählt wird'
+		);
+		expect(details(item)).toEqual([fields[0]]);
+		expect(titles([{ ...item, op: 'remove_option_dependency' }])[0]).toContain('nicht mehr');
+	});
+
 	it('names every kind of change', () => {
 		const at = { project: 'HAUS', target: stairs };
 		const list: ProposalItem[] = [

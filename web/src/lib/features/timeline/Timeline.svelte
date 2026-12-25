@@ -49,6 +49,7 @@
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { errorMessage } from '$lib/utils/errors';
 	import { peopleText } from '$lib/utils/assignees';
+	import { notNeededText, waitText } from '$lib/features/decisions/need';
 	import { tt } from './messages';
 	import TimelineLegend from './TimelineLegend.svelte';
 	import TimelineRow from './TimelineRow.svelte';
@@ -98,11 +99,13 @@
 	let { all: everywhere = false }: { all?: boolean } = $props();
 
 	const onPhone = inPhoneFrame();
-	const ROW = 38;
-	const HEAD_TOP = 28;
-	const HEAD_BOTTOM = 34;
-	const HEAD_LANE = 24;
-	const HEADER = HEAD_TOP + HEAD_BOTTOM + HEAD_LANE;
+	const lying = $derived(onPhone && phone.lying);
+	const ROW = $derived(lying ? 32 : 38);
+	const HEAD_TOP = $derived(lying ? 20 : 28);
+	const HEAD_BOTTOM = $derived(lying ? 20 : 34);
+	/** Where today and the target date are named. Lying there is no height for it: they stand in the top row. */
+	const HEAD_LANE = $derived(lying ? 0 : 24);
+	const HEADER = $derived(HEAD_TOP + HEAD_BOTTOM + HEAD_LANE);
 	const OVERSCAN = 8;
 
 	const shownProjects = $derived(everywhere ? projectFilter.shown : [currentProject.project!]);
@@ -111,7 +114,7 @@
 		everywhere ? canEditIn(task.project_id) : currentProject.canEdit;
 	const canEdit = $derived(shownProjects.some((p) => p.role !== 'viewer'));
 	const users = $derived(everywhere ? allProjects.peopleOf(shownProjects) : currentProject.users);
-	const compact = $derived(viewport.isMobile || (onPhone && phone.lying));
+	const compact = $derived(viewport.isMobile || lying);
 	const groups = $derived(everywhere ? GROUPS_OF_ALL : GROUPS);
 
 	// ── view state, kept in the URL ─────────────────────────────────────────────
@@ -123,7 +126,15 @@
 	const urlView = $derived(parseView(page.url.searchParams, groups));
 	/** On a phone the project's key needs its room where no heading names the project. */
 	const leftWidth = $derived(
-		!compact ? 312 : everywhere && urlView.group !== 'project' ? 188 : 148
+		!compact
+			? 312
+			: everywhere && urlView.group !== 'project'
+				? lying
+					? 176
+					: 188
+				: lying
+					? 140
+					: 148
 	);
 	const view = $derived<ViewState>({ ...urlView, q });
 	$effect(() => {
@@ -778,7 +789,7 @@
 		class={everywhere && onPhone ? '!pt-3' : ''}
 		count={loaded && topLevelCount > 0 ? tt('tl.count', { count: topLevelCount }) : null}
 	>
-		{#if everywhere}<ProjectFilter class="phone:-mx-4 phone:px-4" />{/if}
+		{#if everywhere}<ProjectFilter small class="phone:-mx-4 phone:px-4" />{/if}
 		<TimelineToolbar
 			{view}
 			{zoom}
@@ -825,7 +836,7 @@
 				bind:this={scroller}
 				bind:clientHeight={viewHeight}
 				class={[
-					'tl-scroller absolute inset-0 overflow-auto overscroll-x-contain',
+					'tl-scroller absolute inset-0 overflow-auto overscroll-x-contain lying:pb-safe',
 					{ 'tl-scrolled': scrolledX }
 				]}
 				{onscroll}
@@ -835,7 +846,7 @@
 					<!-- The time axis -->
 					<div class="tl-head sticky top-0 z-30 flex bg-surface" style="height:{HEADER}px">
 						<div
-							class="tl-corner sticky left-0 z-40 flex shrink-0 items-end border-r border-b border-line bg-surface px-3 pb-1.5"
+							class="tl-corner sticky left-0 z-40 flex shrink-0 items-end border-r border-b border-line bg-surface px-3 pb-1.5 lying:items-center lying:pb-0"
 							style="width:{leftWidth}px"
 						>
 							<span class="text-xs font-medium text-subtle">{tt('tl.col.task')}</span>
@@ -848,7 +859,7 @@
 										style="width:{tick.days * dayWidth}px"
 									>
 										<span
-											class="sticky inline-block px-2.5 pt-1.5 text-xs leading-5 font-semibold whitespace-nowrap text-fg"
+											class="sticky inline-block px-2.5 pt-1.5 text-xs leading-5 font-semibold whitespace-nowrap text-fg lying:px-2 lying:pt-0"
 											style="left:{leftWidth}px"
 										>
 											{tick.label}
@@ -872,15 +883,15 @@
 										]}
 										style="width:{tick.days * dayWidth}px"
 									>
-										{#if tick.sub}<span class="tl-tick-sub">{tick.sub}</span>{/if}
+										{#if tick.sub && !lying}<span class="tl-tick-sub">{tick.sub}</span>{/if}
 										<span class="tl-tick-label">{tick.label}</span>
 									</div>
 								{/each}
 							</div>
 							<!-- Today and the target date, named above their lines -->
 							<div
-								class="absolute inset-x-0 border-t border-line"
-								style="top:{HEAD_TOP + HEAD_BOTTOM}px;height:{HEAD_LANE}px"
+								class="absolute inset-x-0 border-t border-line lying:border-t-0"
+								style="top:{lying ? -2 : HEAD_TOP + HEAD_BOTTOM}px;height:{HEAD_LANE}px"
 							>
 								{#if wholeTarget !== null}
 									<span
@@ -1043,6 +1054,7 @@
 									canEdit={canEditRow(row.task)}
 									underProject={view.group === 'project' && !row.unscheduled}
 									{compact}
+									{lying}
 									active={activeId === row.task.id}
 									violation={violations.get(row.task.id) ?? null}
 									onstart={(e, mode) => startDrag(e, row.task, mode)}
@@ -1161,6 +1173,13 @@
 										<dd>{task.subtask_done_count} / {task.subtask_count}</dd>
 									{/if}
 								</dl>
+								{#if task.not_needed || task.waiting_decisions.length}
+									<p class="mt-2 border-t border-line pt-2 text-xs text-pretty text-muted">
+										{task.not_needed
+											? notNeededText(task.not_needed)
+											: task.waiting_decisions.map(waitText).join(', ')}
+									</p>
+								{/if}
 								{#if bad || bar.afterTarget}
 									<ul
 										class="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-xs text-danger-text"

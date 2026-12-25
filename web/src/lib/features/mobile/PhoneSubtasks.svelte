@@ -4,6 +4,8 @@
 	 * room with eight of them would fill the screen, so it starts with what is under way or next and
 	 * unfolds in place. The desktop board's list is `board/SubtaskList.svelte`.
 	 */
+	import { isOver, notNeededText, waitText } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { ChevronDown, Handshake, Hourglass } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
@@ -47,7 +49,7 @@
 <div class="border-t border-line/70 py-0.5">
 	<ul aria-label={m('board.rows.label', { ref: task.ref })}>
 		{#each picked.rows as sub (sub.id)}
-			{const done = $derived(sub.status_category === 'done')}
+			{const done = $derived(isOver(sub))}
 			{const status = $derived(statusOf(sub.status_id)?.name ?? '')}
 			{const provider = $derived(done ? null : sub.commissioned)}
 			<li
@@ -58,7 +60,14 @@
 				<StatusTick task={sub} {canEdit} size={19} onclick={() => ontick(sub)} />
 				<a
 					href={taskPanel.href(sub.ref)}
-					aria-label={[sub.ref, sub.title, status, provider && providerText(provider)]
+					aria-label={[
+						sub.ref,
+						sub.title,
+						status,
+						sub.not_needed && notNeededText(sub.not_needed),
+						...sub.waiting_decisions.map(waitText),
+						provider && providerText(provider)
+					]
 						.filter(Boolean)
 						.join(', ')}
 					class="min-w-0 flex-1 py-2 text-[0.9375rem] leading-snug [overflow-wrap:anywhere] outline-none [-webkit-touch-callout:none] after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring {done
@@ -73,8 +82,15 @@
 						</span>
 					{/if}
 				</a>
-				{#if sub.blocked && !done}
-					<span class="shrink-0 text-danger-text" title={m('board.card.blocked')}>
+				{#if sub.not_needed}
+					<NotNeeded reason={sub.not_needed} class="relative z-1" />
+				{:else if sub.blocked && !done}
+					<span
+						class="shrink-0 text-danger-text"
+						title={sub.waiting_decisions.length
+							? sub.waiting_decisions.map(waitText).join(', ')
+							: m('board.card.blocked')}
+					>
 						<Hourglass size={13} strokeWidth={2.4} aria-hidden="true" />
 					</span>
 				{/if}

@@ -108,6 +108,7 @@ var dropped = map[string]bool{
 	"label_ids": true, "status_id": true, "parent_id": true, "number": true, "chosen_option_id": true,
 	"created_at": true, "updated_at": true, "is_image": true, "url_raw": true, "watchers": true,
 	"watching": true, "watch_reason": true, "html": true, "state_since": true,
+	"option_id": true, "decision_id": true, "open_blocker_ids": true,
 }
 
 type renderer struct {
@@ -218,10 +219,39 @@ func summaryLine(o object) string {
 	if d := o.str("due_date"); d != "" {
 		parts = append(parts, "due "+d)
 	}
-	if b, _ := o.get("blocked"); b == true {
+	var notNeeded *decisionRef
+	if v, ok := o.get("not_needed"); ok {
+		if d, ok := v.(object); ok {
+			ref := refOf(d)
+			notNeeded = &ref
+		}
+	}
+	var waiting []decisionRef
+	if v, ok := o.get("waiting_decisions"); ok {
+		list, _ := v.([]any)
+		for _, e := range list {
+			if d, ok := e.(object); ok {
+				waiting = append(waiting, refOf(d))
+			}
+		}
+	}
+	if need := needText(notNeeded, waiting); need != "" {
+		parts = append(parts, need)
+	} else if b, _ := o.get("blocked"); b == true {
 		parts = append(parts, "BLOCKED")
 	}
 	return strings.Join(parts, " | ")
+}
+
+func refOf(o object) decisionRef {
+	text := func(k string) *string {
+		if v, _ := o.get(k); v != nil {
+			s := o.str(k)
+			return &s
+		}
+		return nil
+	}
+	return decisionRef{Ref: o.str("ref"), Question: text("question"), Chosen: text("chosen")}
 }
 
 func scalar(v any) (string, bool) {

@@ -37,6 +37,7 @@ func TestRun(t *testing.T) {
 		`SELECT count(*) FROM tasks WHERE project_id = (SELECT id FROM projects WHERE key = 'GROSS')`: 40,
 		`SELECT count(*) FROM tasks WHERE parent_id IS NOT NULL`:                                      10,
 		`SELECT count(*) FROM task_dependencies`:                                                      15,
+		`SELECT count(*) FROM task_option_dependencies`:                                               9,
 		`SELECT count(*) FROM user_avatars`:                                                           3,
 		`SELECT count(*) FROM commission_payments WHERE note = 'Anzahlung'`:                           2,
 		`SELECT count(*) FROM commissions WHERE state = 'quoted'`:                                     3,

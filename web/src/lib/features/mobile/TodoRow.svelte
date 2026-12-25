@@ -16,6 +16,7 @@
 	import DueLabel from '$lib/features/todo/DueLabel.svelte';
 	import TaskHints from '$lib/features/todo/TaskHints.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { t as todo } from '$lib/features/todo/messages';
 	import type { TodoList } from '$lib/features/todo/todo.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
@@ -252,12 +253,14 @@
 						/>
 						<a
 							href={taskPanel.href(sub.ref)}
-							class="min-w-0 flex-1 py-3 text-[0.9375rem] leading-snug [overflow-wrap:anywhere] after:absolute after:inset-0 {done
+							class="min-w-0 flex-1 py-3 text-[0.9375rem] leading-snug [overflow-wrap:anywhere] after:absolute after:inset-0 {done ||
+							sub.not_needed
 								? 'text-subtle line-through'
 								: 'text-fg'}"
 						>
 							{sub.title}
 						</a>
+						{#if sub.not_needed}<NotNeeded reason={sub.not_needed} class="mr-2" />{/if}
 						<Assignees users={sub.assignees} size="sm" class="mr-1" />
 					</li>
 				{/each}

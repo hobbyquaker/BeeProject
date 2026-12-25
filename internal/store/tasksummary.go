@@ -34,12 +34,13 @@ type TaskSummary struct {
 	Position         float64  `json:"position"`
 
 	// Derived fields.
-	SubtaskCount        int     `json:"subtask_count"`
+	SubtaskCount        int     `json:"subtask_count"` // without those that are not needed
 	SubtaskDoneCount    int     `json:"subtask_done_count"`
-	ChecklistCount      int     `json:"checklist_count"`      // tick boxes in the description
-	ChecklistDoneCount  int     `json:"checklist_done_count"` // the ticked ones
-	Blocked             bool    `json:"blocked"`              // at least one blocker is not done
-	OpenBlockerIDs      []int64 `json:"open_blocker_ids"`     // the blockers that are not done, by id; never nil
+	SubtaskIdleCount    int     `json:"subtask_not_needed_count"` // those
+	ChecklistCount      int     `json:"checklist_count"`          // tick boxes in the description
+	ChecklistDoneCount  int     `json:"checklist_done_count"`     // the ticked ones
+	Blocked             bool    `json:"blocked"`                  // waits for a task or a decision of its own
+	OpenBlockerIDs      []int64 `json:"open_blocker_ids"`         // the blockers that are not done and needed, by id; never nil
 	BlockedByCount      int     `json:"blocked_by_count"`
 	BlocksCount         int     `json:"blocks_count"`
 	CommentCount        int     `json:"comment_count"`
@@ -48,6 +49,12 @@ type TaskSummary struct {
 	CommissionOpenCount int     `json:"commission_open_count"`
 	ShoppingOpenCount   int     `json:"shopping_open_count"`
 	ShoppingOpenCents   int64   `json:"shopping_open_cents"`
+
+	// WaitingDecisions are the open decisions the task depends on an option of; never nil.
+	WaitingDecisions []DecisionRef `json:"waiting_decisions"`
+	// NotNeeded says why the task is not needed: another option was chosen than the one it, or the
+	// task it belongs to, depends on. nil: it is needed, or done. It then waits for nothing.
+	NotNeeded *NotNeeded `json:"not_needed"`
 
 	// Commissioned is the commission somebody is on or will come for, nil if there is none.
 	Commissioned *CommissionedSummary `json:"commissioned"`
@@ -95,12 +102,17 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
           FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id),
        (SELECT group_concat(label_id) FROM (SELECT label_id FROM task_labels WHERE task_id = t.id ORDER BY label_id)),
        t.planned_start_date, t.due_date, t.started_at, t.position,
-       (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id),
+       (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
+         WHERE c.parent_id = t.id AND ` + countedSubtaskSQL + `),
        (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
          WHERE c.parent_id = t.id AND cs.category = 'done'),
+       (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
+         WHERE c.parent_id = t.id AND NOT ` + countedSubtaskSQL + `),
        CASE WHEN t.description LIKE '%[ ]%' OR t.description LIKE '%[x]%' THEN t.description END,
        (SELECT group_concat(id) FROM (SELECT b.id FROM task_dependencies d JOIN tasks b ON b.id = d.blocked_by_id
-          JOIN statuses bs ON bs.id = b.status_id WHERE d.task_id = t.id AND bs.category <> 'done' ORDER BY b.id)),
+          JOIN statuses bs ON bs.id = b.status_id WHERE d.task_id = t.id AND bs.category <> 'done'
+           AND b.id NOT IN ` + notNeededSQL + ` ORDER BY b.id)),
+       s.category <> 'done' AND t.id IN ` + notNeededSQL + `,` + waitingDecisionsSQL + `,
        (SELECT count(*) FROM task_dependencies d WHERE d.task_id = t.id),
        (SELECT count(*) FROM task_dependencies d WHERE d.blocked_by_id = t.id),
        (SELECT count(*) FROM comments c WHERE c.task_id = t.id),
@@ -146,11 +158,13 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			labels       *string
 			openBlockers *string
 			withBoxes    *string
+			notNeeded    bool
+			waiting      string
 			commissioned *string
 		)
 		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
 			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Position,
-			&t.SubtaskCount, &t.SubtaskDoneCount, &withBoxes, &openBlockers, &t.BlockedByCount, &t.BlocksCount,
+			&t.SubtaskCount, &t.SubtaskDoneCount, &t.SubtaskIdleCount, &withBoxes, &openBlockers, &notNeeded, &waiting, &t.BlockedByCount, &t.BlocksCount,
 			&t.CommentCount, &t.AttachmentCount, &t.OpenDecisionCount, &t.CommissionOpenCount,
 			&t.ShoppingOpenCount, &t.ShoppingOpenCents, &commissioned,
 			&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt}
@@ -164,8 +178,15 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		if withBoxes != nil {
 			t.ChecklistCount, t.ChecklistDoneCount = checklist.Count(*withBoxes)
 		}
-		t.OpenBlockerIDs = splitIDs(openBlockers)
-		t.Blocked = len(t.OpenBlockerIDs) > 0
+		if notNeeded {
+			t.OpenBlockerIDs, t.WaitingDecisions, t.NotNeeded = []int64{}, []DecisionRef{}, &NotNeeded{}
+		} else {
+			t.OpenBlockerIDs = splitIDs(openBlockers)
+			if err := json.Unmarshal([]byte(waiting), &t.WaitingDecisions); err != nil {
+				return nil, err
+			}
+		}
+		t.Blocked = len(t.OpenBlockerIDs)+len(t.WaitingDecisions) > 0
 		if commissioned != nil {
 			if err := json.Unmarshal([]byte(*commissioned), &t.Commissioned); err != nil {
 				return nil, err
@@ -174,7 +195,11 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		t.LabelIDs = splitIDs(labels)
 		list = append(list, t)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return list, s.fillNotNeeded(ctx, q, list)
 }
 
 // splitIDs reads what group_concat made of ids; NULL is an empty list, never nil.

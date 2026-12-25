@@ -21,9 +21,12 @@ export function watchKeyboard(): () => void {
 	};
 	view.addEventListener('resize', apply);
 	view.addEventListener('scroll', apply);
+	// Turning tells the two heights one after the other; what was read in between must not stay.
+	window.addEventListener('resize', apply);
 	return () => {
 		view.removeEventListener('resize', apply);
 		view.removeEventListener('scroll', apply);
+		window.removeEventListener('resize', apply);
 		root.style.removeProperty('--keyboard');
 		root.removeAttribute('data-keyboard');
 	};

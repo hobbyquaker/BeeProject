@@ -495,6 +495,79 @@ test('on its side: the areas at the left, two or three columns on the board', as
 	await context.close();
 });
 
+test('on its side: the view gets the height, down to the edge of the screen', async ({ browser, baseURL, browserName }) => {
+	const { context, page, api } = await phone(browser, baseURL!);
+	const errors = watchForErrors(page);
+	const project = await api.project('Low');
+	const chain = [];
+	for (const [i, title] of ['Clear', 'Pipes', 'Cables', 'Plaster', 'Tiles', 'Paint', 'Door', 'Lamp', 'Shelf', 'Mirror', 'Towels', 'Plants'].entries())
+		chain.push(await api.task(project, title, { planned_start_date: `2027-01-${String(i + 1).padStart(2, '0')}`, due_date: `2027-01-${String(i + 4).padStart(2, '0')}` }));
+	await api.post(`/tasks/${chain[1].id}/dependencies`, { blocked_by_id: chain[0].id });
+	const second = await api.project('Lower');
+	await api.task(second, 'Sweep', { due_date: '2027-01-20' });
+	// The home indicator must not cost a strip of the page.
+	if (browserName === 'chromium') {
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24 } });
+	}
+	const main = page.getByRole('main');
+	const content = {
+		board: main.locator('[id^="column-"] ul').last(),
+		todo: main.getByRole('list').first(),
+		timeline: main.locator('.tl-scroller'),
+		graph: main.getByRole('region', { name: /^Dependency graph/ })
+	};
+	/** The part of the height below everything that is not the view itself, in percent. */
+	const share = async (of: Locator, height: number) => ((height - (await of.boundingBox())!.y) / height) * 100;
+
+	await page.goto(`/m/${project.key}/board`); // Firefox does not resize an empty page
+	for (const [width, height] of [[844, 390], [1000, 460]]) {
+		await page.setViewportSize({ width, height });
+		for (const key of [project.key, 'all'])
+			for (const [view, what] of Object.entries(content))
+				await test.step(`${key === 'all' ? 'all projects' : 'one project'}, ${view}, ${width} × ${height}`, async () => {
+					await page.goto(`/m/${key}/${view}`);
+					await expect(what).toBeVisible();
+					await expect.poll(() => share(what, height)).toBeGreaterThan(75);
+					const box = (await main.boundingBox())!;
+					expect(box.y + box.height).toBe(height);
+					if (view === 'timeline' || view === 'graph') {
+						const fills = (await what.boundingBox())!;
+						expect(fills.y + fills.height).toBe(height);
+					}
+					if (view === 'timeline') {
+						const head = (await main.locator('.tl-head').boundingBox())!;
+						expect(head.height).toBeLessThanOrEqual(40);
+						// For all projects the first rows on the screen are other tests' projects, with headings between.
+						const rows = await main.locator('.tl-row, .tl-group').evaluateAll(
+							(all, [top, bottom]) => all.map((r) => r.getBoundingClientRect()).filter((r) => r.top >= top - 1 && r.bottom <= bottom + 1).length,
+							[head.y + head.height, height]
+						);
+						expect(rows).toBeGreaterThanOrEqual(key === 'all' ? 7 : 6);
+					}
+				});
+	}
+
+	await test.step('the projects are behind a button', async () => {
+		await page.goto('/m/all/board');
+		await main.getByRole('button', { name: 'Show projects' }).tap();
+		const chip = page.getByRole('button', { name: `Show ${project.name}`, exact: true });
+		await expect(chip).toHaveAttribute('aria-pressed', 'true');
+		await chip.tap();
+		await expect(chip).toHaveAttribute('aria-pressed', 'false');
+		await expect(main.getByText('Plants')).toHaveCount(0);
+		await chip.tap();
+	});
+
+	await test.step('turned there and back it still ends at the edge', async () => {
+		await page.goto(`/m/${project.key}/graph`);
+		for (const [width, height] of [[390, 844], [844, 390], [390, 844], [844, 390]]) await page.setViewportSize({ width, height });
+		await expect.poll(async () => { const b = (await content.graph.boundingBox())!; return b.y + b.height; }).toBe(390);
+	});
+	expect(errors).toEqual([]);
+	await context.close();
+});
+
 test('a tablet stays in its layout while the keyboard is open', async ({ browser, baseURL }) => {
 	const context = await browser.newContext({ baseURL, locale: 'en-US', viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true });
 	const api = await signIn(context, baseURL!);

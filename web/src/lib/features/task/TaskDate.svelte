@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** A date of the plan: shown in words, picked in a small month with a few shortcuts. */
+	import { isOver } from '$lib/features/decisions/need';
 	import type { Task } from '$lib/api';
 	import { DatePicker, toast } from '$lib/components/ui';
 	import { daysFromToday, formatCountdown, formatDate, formatDay } from '$lib/i18n/index.svelte';
@@ -21,7 +22,7 @@
 	const other = $derived(field === 'due_date' ? task.planned_start_date : task.due_date);
 	const days = $derived(value ? daysFromToday(value) : 0);
 	/** Only an open due date can press. */
-	const presses = $derived(field === 'due_date' && !!value && task.status_category !== 'done');
+	const presses = $derived(field === 'due_date' && !!value && !isOver(task));
 	const tone = $derived(
 		!presses ? '' : days < 0 ? 'text-danger-text' : days <= 2 ? 'text-warning-text' : ''
 	);

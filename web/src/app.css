@@ -524,6 +524,29 @@
 	}
 }
 
+/* The one line of controls above a view on a phone lying on its side: 36 px high to look at, 40 to hit. */
+[data-lying] .bee-bar :is(button:not([role='switch'], [role='radio']), input) {
+	height: 2.25rem;
+}
+[data-lying] .bee-bar button {
+	position: relative;
+}
+[data-lying] .bee-bar [role='radio'] {
+	height: 2rem;
+	padding-inline: 0.75rem;
+}
+[data-lying] .bee-bar button:not([role='switch'])::before {
+	content: '';
+	position: absolute;
+	inset: -0.125rem 0;
+}
+[data-lying] .bee-bar [role='radio']::before {
+	inset-block: -0.25rem;
+}
+[data-lying] .bee-bar [role='switch']::before {
+	inset-block: -0.625rem;
+}
+
 /* The on-screen keyboard covers the home indicator (set by features/mobile/device.svelte.ts). */
 :root[data-keyboard] {
 	--safe-bottom: 0px;

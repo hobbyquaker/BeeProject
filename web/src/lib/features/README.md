@@ -45,6 +45,10 @@ navigation to the one for the device, so keep writing links with `projectHref()`
   `$effect(() => frame.onFab({ label, run }))`, `$effect(() => frame.onRefresh(() => list.reload()))`.
 - `SwipeRow`, `swipeable()`, `Tick` (44 px and more), `ConnectionBar` can be reused. In a sheet or a full-height panel
   use `bottom: var(--keyboard, 0px)`: on iOS the keyboard covers the page (Dialog and Drawer do it already).
+- On its **side** (`phone.lying`, the variant `lying:`) a phone has about 360 px of height: a view gets one line for its controls
+  (`PageHeader` and `Toolbar` do that by themselves; a row of your own takes the class `bee-bar`), and the page reaches down to the
+  edge of the screen. What must stay clear of the home indicator keeps `--safe-bottom` itself: `lying:pb-safe` on what scrolls,
+  `bottom: calc(… + var(--safe-bottom))` on what floats.
 - The **wiki** belongs to no project and keeps its address on every device (`sameInBoth`); the app layout puts the phone frame
   (`PhoneFrame`) or the desktop shell around it. A view that must know asks `inPhoneFrame()`, a context, so while it is
   created. `onFab` takes an `icon` where the button is not a "+" (the pencil on a wiki page).
@@ -59,6 +63,19 @@ The view is the project's own component with the prop `all`, inside `AllProjects
 - `TaskMark` instead of `TaskRef`: in these views the ref stands on the project's colour. `inAllProjects()` tells a component where it is.
 - `projectFilter` is the choice of projects, the same in all these views; `newTaskProject` the project a new task goes to.
 - The board's part is in `board/merged.ts`.
+
+## Tasks that depend on a decision (`decisions/need.ts`)
+
+A task can be needed only if an option of a decision is chosen. The server says how things stand: `task.waiting_decisions`
+and `task.not_needed`.
+
+- Wherever a task is listed, strike it out with `isOver(task)` (done or not needed) instead of asking for the category `done`, and show
+  `<NotNeeded reason={task.not_needed} />` beside it. The sentences are `waitText()` and `notNeededText()`.
+- What is not needed is nobody's work: leave it out of lists of what to do, of sums and of what is late.
+- `task.blocked` is also true while a task waits for a decision; `open_blocker_ids` has only tasks. A subtask inherits both from its
+  task: `waitingFor()` in `board/model.ts`.
+- In the graph, decisions and options are nodes with negative ids (`graph/decisions.ts`): ask `isTask(id)` before taking an id for a task's,
+  and `sizeOf(id, card)` for its size.
 
 ## The person's own settings (`settings/`)
 

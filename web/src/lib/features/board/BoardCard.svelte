@@ -15,6 +15,7 @@
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { nameList } from '$lib/utils/assignees';
 	import { projectColor } from '$lib/utils/projectColor';
+	import { notNeededText, waitText } from '$lib/features/decisions/need';
 	import CardFace from './CardFace.svelte';
 	import CardMenu from './CardMenu.svelte';
 	import { getBoard } from './context';
@@ -48,7 +49,11 @@
 			parent ? m('board.card.subtaskOf', { task: `${parent.ref} ${parent.title}` }) : null,
 			t(`priority.${task.priority}`),
 			task.status_category === 'done' ? m('board.card.done') : null,
-			waiting ? m('board.card.blockedBy', { count: waiting.blockers.length }) : null,
+			task.not_needed ? notNeededText(task.not_needed) : null,
+			...(waiting?.decisions.map(waitText) ?? []),
+			waiting?.blockers.length
+				? m('board.card.blockedBy', { count: waiting.blockers.length })
+				: null,
 			task.due_date ? m('board.card.due', { date: formatDate(task.due_date, 'long') }) : null,
 			task.subtask_count
 				? m('board.card.subtasks', { done: task.subtask_done_count, count: task.subtask_count })
@@ -134,7 +139,7 @@
 					void board.drag.cancel();
 			}}
 		>
-			<CardFace {task} {parent} />
+			<div class={task.not_needed ? 'opacity-70' : ''}><CardFace {task} {parent} /></div>
 		</a>
 		{#if board.view !== 'own' && !isSubtask}
 			<SubtaskList {task} />

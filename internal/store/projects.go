@@ -17,7 +17,7 @@ type Project struct {
 	Currency      string   `json:"currency"`
 	TargetDate    *string  `json:"target_date"`
 	CreatedAt     Time     `json:"created_at"`
-	OpenTaskCount int      `json:"open_task_count"` // top-level tasks that are not done
+	OpenTaskCount int      `json:"open_task_count"` // top-level tasks that are not done and needed
 	Members       []Member `json:"members"`         // by name
 	Watching      bool     `json:"watching"`        // the user watches every task of it (watch.go)
 
@@ -44,7 +44,7 @@ func (s *Store) projects(ctx context.Context, q Queryer, userID int64, tail stri
 	rows, err := q.QueryContext(ctx, `
 		SELECT p.id, p.key, p.name, p.description, m.role, p.archived, p.currency, p.target_date, p.created_at,
 		       (SELECT count(*) FROM tasks t JOIN statuses st ON st.id = t.status_id
-		         WHERE t.project_id = p.id AND t.parent_id IS NULL AND st.category <> 'done'),
+		         WHERE t.project_id = p.id AND t.parent_id IS NULL AND st.category <> 'done' AND t.id NOT IN `+notNeededSQL+`),
 		       EXISTS (SELECT 1 FROM project_watches pw WHERE pw.project_id = p.id AND pw.user_id = m.user_id),
 		       p.multiple_assignees,
 		       (SELECT count(*) FROM tasks t JOIN statuses st ON st.id = t.status_id

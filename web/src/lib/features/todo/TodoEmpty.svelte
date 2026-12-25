@@ -2,6 +2,7 @@
 	/** Why there is nothing to do next, in a friendly way, and what to do about it. */
 	import { Button, EmptyState } from '$lib/components/ui';
 	import { AskButton, assistantMessages } from '$lib/features/assistant';
+	import { isOver } from '$lib/features/decisions/need';
 	import { ALL, projectHref } from '$lib/components/shell';
 	import { inAllProjects } from '$lib/features/all/context';
 	import { allProjects } from '$lib/stores/allProjects.svelte';
@@ -16,11 +17,13 @@
 		projects: readonly ProjectDetail[];
 		/** Tasks are listed as waiting below. */
 		waiting: boolean;
+		/** Open decisions they wait for are listed above. */
+		deciding?: boolean;
 		/** Tasks wait for somebody booked or for a quote, listed below too. */
 		provider: boolean;
 		onshowall: () => void;
 	}
-	let { filter, projects, waiting, provider, onshowall }: Props = $props();
+	let { filter, projects, waiting, deciding = false, provider, onshowall }: Props = $props();
 
 	const all = inAllProjects();
 	// The list does not say whether everything is done or only parked; the project's tasks do.
@@ -36,7 +39,7 @@
 	const tops = $derived(
 		projects.flatMap((p) => tasks.inProject(p.id).filter((x) => x.parent_id === null))
 	);
-	const parked = $derived(tops.filter((x) => x.status_category !== 'done').length);
+	const parked = $derived(tops.filter((x) => !isOver(x)).length);
 	const name = $derived(allProjects.peopleOf(projects).find((u) => u.id === filter)?.name ?? '');
 	const board = $derived(projectHref(all ? ALL : (projects[0]?.key ?? ''), 'board'));
 </script>
@@ -58,7 +61,8 @@
 		{@render toBoard()}
 	</EmptyState>
 {:else if waiting}
-	<EmptyState title={t('empty.waiting.title')} description={t('empty.waiting.text')}>
+	{const kind = $derived(deciding ? 'deciding' : 'waiting')}
+	<EmptyState title={t(`empty.${kind}.title`)} description={t(`empty.${kind}.text`)}>
 		{@render toBoard()}
 	</EmptyState>
 {:else if known}

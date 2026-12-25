@@ -33,14 +33,17 @@
 		return `/m/${key}/${stay ? view : phone.lastView(key)}`;
 	};
 	const openEverywhere = $derived(projects.list.reduce((n, p) => n + p.open_task_count, 0));
+	const tile = $derived(phone.lying ? 'sm' : 'md');
 	let open = $state(false);
 </script>
 
-<div class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 lying:h-12 lying:max-w-1/2 lying:pr-1">
+<div
+	class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 lying:h-10 lying:max-w-1/2 lying:gap-0 lying:pr-0 lying:pl-1"
+>
 	{#if shown || projects.list.length > 0}
 		<button
 			type="button"
-			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover lying:h-11"
+			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover lying:h-10 lying:gap-2"
 			aria-haspopup="dialog"
 			aria-label={t('project.switch', {
 				name: all ? core('nav.allProjects') : (shown?.name ?? '–')
@@ -48,21 +51,25 @@
 			onclick={() => (open = true)}
 		>
 			{#if all}
-				<AllProjectsTile projects={projects.list} />
-				<span class="truncate text-base leading-5 font-semibold tracking-tight text-fg">
+				<AllProjectsTile projects={projects.list} size={tile} />
+				<span
+					class="truncate text-base leading-5 font-semibold tracking-tight text-fg lying:text-sm"
+				>
 					{core('nav.allProjects')}
 				</span>
 			{:else if shown}
-				<ProjectTile project={shown} />
+				<ProjectTile project={shown} size={tile} />
 				<span class="min-w-0">
-					<span class="block truncate text-base leading-5 font-semibold tracking-tight text-fg">
+					<span
+						class="block truncate text-base leading-5 font-semibold tracking-tight text-fg lying:text-sm lying:leading-4"
+					>
 						{shown.name}
 					</span>
 					{#if shown.target_date}
 						<Countdown
 							date={shown.target_date}
 							variant="text"
-							class="block truncate text-xs leading-4 text-muted"
+							class="block truncate text-xs leading-4 text-muted lying:text-2xs lying:leading-3.5"
 						/>
 					{/if}
 				</span>
@@ -85,6 +92,7 @@
 		icon={Search}
 		label={core('common.search')}
 		tooltip={false}
+		class="lying:size-10"
 		onclick={() => (ui.paletteOpen = true)}
 	/>
 </div>

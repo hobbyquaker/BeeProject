@@ -3,12 +3,14 @@
 	 * A task in the graph: a small card in the colour of its status category. When the graph is
 	 * zoomed out (`compact`), only a large title is left, so the picture stays readable.
 	 */
-	import { ArrowUpRight, Hourglass, Lock } from '@lucide/svelte';
+	import { ArrowUpRight, CircleHelp, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TaskLink } from '$lib/api';
 	import { Assignees, PriorityIcon, ProjectMark, StatusDot, TaskRef } from '$lib/components/ui';
 	import { inAllProjects } from '$lib/features/all/context';
 	import { projectFilter } from '$lib/features/all/filter.svelte';
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
+	import { t as decisions } from '$lib/features/decisions/messages';
+	import { isOver, notNeededText, waitText } from '$lib/features/decisions/need';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
@@ -71,15 +73,20 @@
 		isRestricted(task) ? 'var(--subtle)' : `var(--cat-${task.status_category})`
 	);
 	/** The parent part of a subtask's name; a done task is muted as a whole. */
-	const faint = $derived(
-		!isRestricted(task) && task.status_category === 'done' ? '' : 'text-muted font-normal'
-	);
+	const faint = $derived(!isRestricted(task) && isOver(task) ? '' : 'text-muted font-normal');
+	/** It waits for a decision: it may be needed, or not. */
+	const waits = $derived(!isRestricted(task) && !isOver(task) && task.waiting_decisions.length > 0);
+	const lost = $derived(isRestricted(task) ? null : task.not_needed);
 	const status = $derived(isRestricted(task) ? undefined : statusOf(task.status_id));
 	const box = $derived(
 		'absolute top-0 left-0 flex overflow-hidden rounded-lg border text-left shadow-xs outline-none select-none ' +
-			'transition-[opacity,box-shadow,transform] duration-200 ease-out hover:shadow-md ' +
+			'transition-[opacity,box-shadow,transform,border-color,background-color] duration-300 ease-out motion-reduce:transition-none hover:shadow-md ' +
 			'focus-visible:ring-[3px] focus-visible:ring-ring ' +
-			(mark === 'dim' ? 'opacity-25 ' : '') +
+			(mark === 'dim'
+				? 'opacity-25 '
+				: lost
+					? 'opacity-65 hover:opacity-100 focus-visible:opacity-100 '
+					: '') +
 			(drop === 'ok'
 				? 'shadow-md ring-3 ring-accent '
 				: drop === 'bad'
@@ -87,7 +94,7 @@
 					: mark === 'focus' || selected
 						? 'shadow-md ring-2 ring-accent '
 						: '') +
-			(foreign || outside !== null || isRestricted(task) ? 'border-dashed ' : '') +
+			(foreign || outside !== null || lost || waits || isRestricted(task) ? 'border-dashed ' : '') +
 			(outside !== null && mark === 'none' ? 'opacity-70 hover:opacity-100 ' : '')
 	);
 	const style = $derived(
@@ -133,14 +140,19 @@
 						? 'line-clamp-2 text-[1.375rem] leading-[1.6rem]'
 						: outside === null
 							? 'line-clamp-3 text-[1.3125rem] leading-6'
-							: 'line-clamp-3 text-[1.1875rem] leading-[1.4rem]'} font-semibold tracking-tight [overflow-wrap:anywhere] hyphens-auto text-fg [hyphenate-limit-chars:14_5_5] {task.status_category ===
-					'done'
+							: 'line-clamp-3 text-[1.1875rem] leading-[1.4rem]'} font-semibold tracking-tight [overflow-wrap:anywhere] hyphens-auto text-fg [hyphenate-limit-chars:14_5_5] {isOver(
+						task
+					)
 						? 'text-muted line-through decoration-1'
 						: ''}"
 				>
 					<TaskTitle {task} {bare} wrap cap parentClass={faint} />
 				</span>
-				<span class="sr-only">{task.ref} {outside ?? ''}</span>
+				<span class="sr-only">
+					{task.ref}
+					{outside ?? ''}
+					{lost ? notNeededText(lost) : task.waiting_decisions.map(waitText).join(', ')}
+				</span>
 				{#if outside !== null && !foreign}
 					<ArrowUpRight
 						size={22}
@@ -178,7 +190,19 @@
 						<TaskRef ref={task.ref} done={task.status_category === 'done'} />
 					{/if}
 					<PriorityIcon priority={task.priority} size={13} />
-					{#if task.blocked && task.status_category !== 'done'}
+					{#if lost}
+						<span
+							class="rounded-full border border-dashed border-line-strong px-1.5 text-[0.6875rem] leading-4 font-semibold text-muted"
+							title={notNeededText(lost)}
+						>
+							{decisions('need.word')}
+						</span>
+					{:else if task.waiting_decisions.length && task.status_category !== 'done'}
+						{const text = $derived(task.waiting_decisions.map(waitText).join(', '))}
+						<span class="flex text-accent-text" role="img" aria-label={text} title={text}>
+							<CircleHelp size={13} strokeWidth={2.3} aria-hidden="true" />
+						</span>
+					{:else if task.blocked && task.status_category !== 'done'}
 						<span class="flex text-subtle" role="img" aria-label={t('graph.blocked')}>
 							<Hourglass size={12} aria-hidden="true" />
 						</span>
@@ -195,9 +219,11 @@
 				<span
 					class="mt-1 line-clamp-2 font-medium {large
 						? 'text-[0.9375rem] leading-[1.2rem]'
-						: 'text-[0.8125rem] leading-[1.05rem]'} {task.status_category === 'done'
-						? 'text-muted'
-						: 'text-fg'}"
+						: 'text-[0.8125rem] leading-[1.05rem]'} {lost
+						? 'text-muted line-through decoration-line-strong'
+						: task.status_category === 'done'
+							? 'text-muted'
+							: 'text-fg'}"
 				>
 					<TaskTitle {task} {bare} wrap cap parentClass={faint} />
 				</span>

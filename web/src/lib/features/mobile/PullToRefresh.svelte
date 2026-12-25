@@ -70,7 +70,7 @@
 	});
 </script>
 
-<div bind:this={root} class="relative {fill ? 'h-full' : 'min-h-full'}">
+<div bind:this={root} class="relative {fill ? 'h-full' : 'min-h-full lying:pb-safe'}">
 	{#if pulled > 0}
 		<div
 			class="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-center gap-2 overflow-hidden pb-3 text-xs font-medium text-muted"

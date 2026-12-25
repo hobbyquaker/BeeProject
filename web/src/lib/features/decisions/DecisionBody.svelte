@@ -28,6 +28,7 @@
 	import { t } from './messages';
 	import OptionCard from './OptionCard.svelte';
 	import OptionForm from './OptionForm.svelte';
+	import OptionTasks from './OptionTasks.svelte';
 
 	interface Props {
 		list: TaskDecisionList;
@@ -81,7 +82,13 @@
 	async function removeOption(option: DecisionOption) {
 		const sure = await confirm({
 			title: t('option.deleteTitle', { title: option.title }),
-			body: option.description ? t('option.deleteBody') : undefined,
+			body:
+				[
+					option.description && t('option.deleteBody'),
+					option.tasks.length && t('need.deleteOption', { count: option.tasks.length })
+				]
+					.filter(Boolean)
+					.join(' ') || undefined,
 			confirmLabel: core('common.delete'),
 			danger: true
 		});
@@ -208,8 +215,12 @@
 						disabled={saving}
 						onpick={canEdit ? () => (choice = option.id) : undefined}
 						actions={canEdit ? tools : undefined}
+						footer={option.tasks.length || canEdit ? dependents : undefined}
 					/>
 				{/if}
+				{#snippet dependents()}
+					<OptionTasks {decision} {option} {projectId} {canEdit} onchange={() => list.reload()} />
+				{/snippet}
 				{#snippet tools()}
 					{#if decision.options.length > 1}
 						<IconButton

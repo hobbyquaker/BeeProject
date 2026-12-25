@@ -61,6 +61,7 @@
 	import Attachments from './Attachments.svelte';
 	import Dependencies from './Dependencies.svelte';
 	import Description from './Description.svelte';
+	import NeedNote from './NeedNote.svelte';
 	import { sweepDrafts } from './drafts';
 	import { t } from './messages';
 	import { Panel, providePanel, type PanelMode, type SectionId } from './panel.svelte';
@@ -113,7 +114,7 @@
 		subtasks: detail.subtasks.length > 0,
 		shopping: detail.counts.shopping > 0,
 		commissions: detail.counts.commissions > 0,
-		dependencies: detail.blockedBy.length + detail.blocks.length > 0,
+		dependencies: detail.blockedBy.length + detail.blocks.length + detail.options.length > 0,
 		files: (task?.attachments.length ?? 0) + uploads.list.length > 0
 	});
 	const shows = (id: SectionId) => has[id] || (panel.wanted.has(id) && panel.canEdit);
@@ -248,7 +249,7 @@
 		e.preventDefault();
 		// Before the text's own handler, which would replace the entry: "back" leads to this task.
 		e.stopPropagation();
-		void goto(a.pathname + a.search, { reset: false });
+		void goto(a.pathname + a.search + a.hash, { reset: false });
 	}
 
 	// ── files dropped anywhere ──
@@ -461,7 +462,8 @@
 						</div>
 
 						<div class="mt-5 flex min-w-0 flex-col gap-6">
-							{#if detail.openBlockers.length && !done}
+							<NeedNote {task} onremove={() => void remove()} />
+							{#if detail.openBlockers.length && !done && !task.not_needed}
 								{const first = $derived(detail.openBlockers[0])}
 								<p
 									class="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-[0.8125rem] text-warning-text"

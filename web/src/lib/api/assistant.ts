@@ -240,6 +240,8 @@ export type ProposalOp =
 	| 'update_task'
 	| 'add_dependency'
 	| 'remove_dependency'
+	| 'add_option_dependency'
+	| 'remove_option_dependency'
 	| 'add_shopping_item'
 	| 'add_decision'
 	| 'add_booking'

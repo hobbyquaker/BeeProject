@@ -9,6 +9,7 @@
  */
 import type { DependencyEdge, Id, TaskLink, TaskSummary } from '$lib/api';
 import { isRestricted } from '$lib/api';
+import { isTask, sizeOf } from './decisions';
 import {
 	arrange,
 	chainOf,
@@ -137,8 +138,12 @@ export function layoutFocus(f: FocusGraph, vertical = false): FocusLayout {
 	const outside = f.before.length + f.after.length > 0;
 	const gaps = vertical ? { rank: 40, node: 20 } : { rank: 52, node: 20 };
 	// Everything is laid out from left to right; for a phone it is turned at the end.
-	const long = vertical ? FOCUS_H : FOCUS_W;
-	const across = vertical ? FOCUS_W : FOCUS_H;
+	const card = { width: FOCUS_W, height: FOCUS_H };
+	/** The size of a node along the way and across it. Keys are ids, with a mark behind those outside. */
+	const dims = (key: string) => {
+		const { width, height } = sizeOf(parseFloat(key), card);
+		return vertical ? { long: height, across: width } : { long: width, across: height };
+	};
 
 	/** The key of an end of an arrow; null: the frame. */
 	const start = (e: DependencyEdge) =>
@@ -196,7 +201,7 @@ export function layoutFocus(f: FocusGraph, vertical = false): FocusLayout {
 				...f.before.map((id) => `${id}<`),
 				...f.linked.map(String),
 				...f.after.map((id) => `${id}>`)
-			].map((key) => ({ key, width: long, height: across }))
+			].map((key) => ({ key, width: dims(key).long, height: dims(key).across }))
 		];
 		const g = grid(columns);
 		if (filled)
@@ -219,7 +224,10 @@ export function layoutFocus(f: FocusGraph, vertical = false): FocusLayout {
 			boxes.push({ key: END, width: 0, height: 0 });
 			order.push(...f.after.map((id) => ({ from: END, to: `${id}>` })));
 			const earlier = new Set(inner.map((e) => `${e.from}`));
-			order.push(...core.filter((k) => !earlier.has(k)).map((k) => ({ from: k, to: END })));
+			const last = core.filter((k) => !earlier.has(k));
+			// An option nobody depends on is a short stub: it stays beside the others.
+			const cards = last.filter((k) => k === LOOSE || isTask(parseFloat(k)));
+			order.push(...(cards.length ? cards : last).map((k) => ({ from: k, to: END })));
 		}
 		const links = f.edges.flatMap((e) => {
 			const from = start(e);
@@ -243,7 +251,7 @@ export function layoutFocus(f: FocusGraph, vertical = false): FocusLayout {
 		}
 		for (const n of a.nodes) {
 			if (n.key === START || n.key === END || n.key === LOOSE) continue;
-			const id = parseInt(n.key);
+			const id = parseFloat(n.key);
 			nodes.push({ ...turn(n), key: n.key, id, outside: !/\d$/.test(n.key) });
 		}
 		const lines = new Map(a.lines.map((l) => [`${l.from}|${l.to}`, l.points]));
@@ -254,6 +262,7 @@ export function layoutFocus(f: FocusGraph, vertical = false): FocusLayout {
 			if (from !== null && to !== null) points = lines.get(`${from}|${to}`)!;
 			else {
 				const card = at.get((from ?? to)!)!;
+				const { long, across } = dims((from ?? to)!);
 				const y = card.y + across / 2;
 				const border = Math.min(Math.max(y, frame!.y + 20), frame!.y + frame!.height - 20);
 				points =
@@ -352,6 +361,7 @@ export function cardAt(l: GraphLayout, p: Point, slack = 0): Placed | null {
 	return (
 		l.nodes.find(
 			(n) =>
+				isTask(n.id) &&
 				p.x >= n.x - slack &&
 				p.x <= n.x + FOCUS_W + slack &&
 				p.y >= n.y - slack &&

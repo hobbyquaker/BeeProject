@@ -19,7 +19,7 @@ import (
 // into the folder and, in the same change, rewrite deployedRows to the schema they leave behind
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
-// migrations that are not deployed yet. Currently deployed: 0001 to 0008 (build v1.2.0-dev.1).
+// migrations that are not deployed yet. Currently deployed: 0001 to 0009 (build v1.2.0-dev.9).
 // Waiting for the next deploy: none.
 const deployedDir = "testdata/deployed"
 
@@ -58,6 +58,9 @@ INSERT INTO decisions (id, task_id, question, created_by, created_at, updated_at
 INSERT INTO decision_options (id, decision_id, title, description, price_cents, position) VALUES
 	(1, 1, 'Fliesen', '45 €/m²', 180000, 1024), (2, 1, 'Vinyl', NULL, NULL, 2048);
 UPDATE decisions SET state = 'decided', chosen_option_id = 2, decided_by = 1, decided_at = '2026-12-22T12:00:00.000Z' WHERE id = 1;
+INSERT INTO task_option_dependencies (task_id, option_id, created_by, created_at) VALUES
+	(2, 1, 1, '2026-12-25T12:00:00.000Z'), -- not chosen
+	(2, 2, NULL, '2026-12-25T12:01:00.000Z'); -- who added it is gone
 INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (1, 2, 'member', '2026-12-22T12:00:00.000Z');
 INSERT INTO task_assignees (task_id, user_id, position) VALUES
 	(1, 3, 0), -- Max is not in the project
@@ -147,6 +150,7 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		`SELECT id, task_id, actor_id, kind, data, created_at FROM activity ORDER BY id`,
 		`SELECT o.id, o.title, o.description, o.price_cents, o.position, d.chosen_option_id
 			FROM decision_options o JOIN decisions d ON d.id = o.decision_id ORDER BY o.id`,
+		`SELECT task_id, option_id, created_by, created_at FROM task_option_dependencies ORDER BY task_id, option_id`,
 		`SELECT id, user_id, kind, task_id, actor_id, read_at, created_at, activity_id, comment_id, mail_at, mail_id FROM notifications ORDER BY id`,
 		`SELECT task_id, user_id, watching, reason, created_at, updated_at FROM task_watches ORDER BY task_id, user_id`,
 		`SELECT project_id, user_id, created_at FROM project_watches ORDER BY project_id, user_id`,

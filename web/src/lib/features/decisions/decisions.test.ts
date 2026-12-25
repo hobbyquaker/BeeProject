@@ -36,7 +36,8 @@ const decision = (id: Id, part: Partial<Decision> = {}): Decision => ({
 		title: `Option ${n}`,
 		description: null,
 		price_cents: null,
-		position: n
+		position: n,
+		tasks: []
 	})),
 	chosen_option_id: null,
 	rationale: null,

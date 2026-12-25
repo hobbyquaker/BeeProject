@@ -5,6 +5,7 @@ import {
 	filterGroups,
 	groupByVendor,
 	sum,
+	wanted,
 	type Sum,
 	type VendorEntry
 } from '$lib/features/shopping/logic';
@@ -41,7 +42,7 @@ const flat = (groups: readonly ShoppingGroup[]): VendorEntry[] =>
 const itemsOf = (entries: readonly VendorEntry[]): ShoppingItem[] => entries.map((e) => e.item);
 
 export function plan(all: readonly ShoppingGroup[], { by, vendor, keep }: TripOptions): Trip {
-	const list = filterGroups(all, { state: 'open', vendor, keep });
+	const list = filterGroups(wanted(all), { state: 'open', vendor, keep });
 	const groups: TripGroup[] =
 		by === 'shop'
 			? groupByVendor(list).map((g) => ({

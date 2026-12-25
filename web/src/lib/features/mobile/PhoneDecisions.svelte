@@ -29,7 +29,7 @@
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { errorMessage } from '$lib/utils/errors';
 	import { t } from './messages';
-	import { frame } from './phone.svelte';
+	import { frame, phone } from './phone.svelte';
 	import { swipeable, type Direction } from './swipe';
 
 	const project = $derived(currentProject.project!);
@@ -126,6 +126,59 @@
 
 <svelte:head><title>{t('tab.decisions')} · BeeProject</title></svelte:head>
 
+{#snippet progress()}
+	{#if review.phase === 'review' && review.total > 1}
+		<div class="flex shrink-0 items-center gap-3 px-4 py-1 lying:p-0">
+			<div class="flex h-1.5 min-w-0 flex-1 gap-1 lying:hidden" aria-hidden="true">
+				{#each review.steps as s, i (s.entry.decision.id)}
+					<span
+						class="h-full min-w-1 flex-1 rounded-full transition-colors duration-300 {s.state ===
+							'decided' || s.state === 'elsewhere'
+							? 'bg-success'
+							: i === review.index
+								? 'bg-accent'
+								: s.state === 'skipped'
+									? 'bg-subtle/60'
+									: 'bg-line-strong/70'}"
+					></span>
+				{/each}
+			</div>
+			<span class="shrink-0 text-[0.8125rem] font-medium text-muted tabular" aria-live="polite">
+				{decisions('review.progress', { n: review.index + 1, total: review.total })}
+			</span>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet buttons()}
+	<IconButton
+		icon={ArrowLeft}
+		size="lg"
+		label={t('decide.back')}
+		tooltip={false}
+		disabled={!review.canGoBack}
+		onclick={() => review.back()}
+	/>
+	<Button size="lg" class="flex-1" disabled={review.busy} onclick={() => review.skip()}>
+		{t('decide.skip')}
+	</Button>
+	<Button
+		variant="primary"
+		size="lg"
+		class="flex-[1.3]"
+		icon={review.confirmed ? Check : undefined}
+		loading={review.saving}
+		disabled={!review.canDecide && !review.confirmed}
+		onclick={decide}
+	>
+		{review.unchanged && !review.confirmed
+			? decisions('review.next')
+			: answered && !review.confirmed
+				? decisions('review.change')
+				: decisions('review.decide')}
+	</Button>
+{/snippet}
+
 {#if !canEdit}
 	<div class="h-full overflow-y-auto"><DecisionsView /></div>
 {:else if list.error}
@@ -143,9 +196,12 @@
 	</EmptyState>
 {:else}
 	<div class="flex h-full flex-col">
-		<div class="shrink-0 px-3 pt-3 pb-2">
+		<!-- A phone lying on its side has the buttons up here: no line at the bottom. -->
+		<div
+			class="bee-bar shrink-0 px-3 pt-3 pb-2 lying:flex lying:items-center lying:gap-3 lying:border-b lying:border-line lying:py-1"
+		>
 			<SegmentedControl
-				class="grid! w-full grid-cols-2 [&>*]:justify-center"
+				class="grid! w-full grid-cols-2 lying:w-auto lying:shrink [&>*]:justify-center"
 				value={tab}
 				options={[
 					{ value: 'open', label: `${decisions('view.open')} (${list.openOnes.length})` },
@@ -154,10 +210,18 @@
 				label={decisions('view.tabs')}
 				onchange={setTab}
 			/>
+			{#if phone.lying && tab === 'open'}
+				{@render progress()}
+				{#if review.phase === 'review'}
+					<div class="ml-auto flex items-center gap-1.5">{@render buttons()}</div>
+				{/if}
+			{/if}
 		</div>
 
 		{#if tab === 'decided'}
-			<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-6">
+			<div
+				class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-6 lying:pt-2 lying:pb-[calc(1.5rem+var(--safe-bottom))]"
+			>
 				{#if list.decidedOnes.length === 0}
 					<EmptyState
 						title={decisions('view.logEmptyTitle')}
@@ -177,27 +241,7 @@
 				{/if}
 			</div>
 		{:else}
-			{#if review.phase === 'review' && review.total > 1}
-				<div class="flex shrink-0 items-center gap-3 px-4 py-1">
-					<div class="flex h-1.5 min-w-0 flex-1 gap-1" aria-hidden="true">
-						{#each review.steps as s, i (s.entry.decision.id)}
-							<span
-								class="h-full min-w-1 flex-1 rounded-full transition-colors duration-300 {s.state ===
-									'decided' || s.state === 'elsewhere'
-									? 'bg-success'
-									: i === review.index
-										? 'bg-accent'
-										: s.state === 'skipped'
-											? 'bg-subtle/60'
-											: 'bg-line-strong/70'}"
-							></span>
-						{/each}
-					</div>
-					<span class="shrink-0 text-[0.8125rem] font-medium text-muted tabular" aria-live="polite">
-						{decisions('review.progress', { n: review.index + 1, total: review.total })}
-					</span>
-				</div>
-			{/if}
+			{#if !phone.lying}{@render progress()}{/if}
 
 			<div
 				bind:this={scroller}
@@ -216,7 +260,9 @@
 							out:fade={{ duration: ms(90) }}
 						>
 							<div
-								class="px-4 pt-3 pb-8 {moving ? '' : 'transition-transform duration-250 ease-out'}"
+								class="px-4 pt-3 pb-8 lying:pb-[calc(2rem+var(--safe-bottom))] {moving
+									? ''
+									: 'transition-transform duration-250 ease-out'}"
 								style={offset
 									? `transform: translateX(${offset}px) rotate(${offset / 90}deg)`
 									: undefined}
@@ -259,41 +305,19 @@
 				{/if}
 			</div>
 
-			{#if review.phase === 'review' && !frame.typing}
+			{#if review.phase === 'review' && !frame.typing && (!phone.lying || error)}
 				<footer class="shrink-0 border-t border-line bg-surface">
 					{#if error}
-						<p class="flex items-center gap-2 px-4 pt-3 text-sm text-danger-text" role="alert">
+						<p
+							class="flex items-center gap-2 px-4 pt-3 text-sm text-danger-text lying:pt-2 lying:pb-[calc(0.5rem+var(--safe-bottom))]"
+							role="alert"
+						>
 							<CircleAlert size={16} class="shrink-0" aria-hidden="true" />{errorMessage(error)}
 						</p>
 					{/if}
-					<div class="flex items-center gap-2 px-3 py-2.5">
-						<IconButton
-							icon={ArrowLeft}
-							size="lg"
-							label={t('decide.back')}
-							tooltip={false}
-							disabled={!review.canGoBack}
-							onclick={() => review.back()}
-						/>
-						<Button size="lg" class="flex-1" disabled={review.busy} onclick={() => review.skip()}>
-							{t('decide.skip')}
-						</Button>
-						<Button
-							variant="primary"
-							size="lg"
-							class="flex-[1.3]"
-							icon={review.confirmed ? Check : undefined}
-							loading={review.saving}
-							disabled={!review.canDecide && !review.confirmed}
-							onclick={decide}
-						>
-							{review.unchanged && !review.confirmed
-								? decisions('review.next')
-								: answered && !review.confirmed
-									? decisions('review.change')
-									: decisions('review.decide')}
-						</Button>
-					</div>
+					{#if !phone.lying}
+						<div class="flex items-center gap-2 px-3 py-2.5">{@render buttons()}</div>
+					{/if}
 				</footer>
 			{/if}
 		{/if}

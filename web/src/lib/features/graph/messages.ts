@@ -2,7 +2,8 @@ import { defineMessages } from '$lib/i18n/index.svelte';
 
 export const t = defineMessages({
 	en: {
-		'graph.hint': 'An arrow leads from a task to what waits for it.',
+		'graph.hint':
+			'An arrow leads from a task to what waits for it, a fork from a decision to what depends on it.',
 		'graph.label': 'Dependency graph. Arrow keys go from task to task, plus and minus zoom.',
 		'graph.showDone': 'Show finished tasks',
 		'graph.zoomIn': 'Zoom in',
@@ -12,6 +13,33 @@ export const t = defineMessages({
 		'graph.others': 'Other projects',
 		'graph.otherProject': 'From the project {name}',
 		'graph.blocked': 'Still waiting for something',
+		'graph.decision.open': 'Open decision',
+		'graph.decision.decided': 'Decided',
+		'graph.decision.elsewhere': 'A decision in {ref}',
+		'graph.decision.facts': {
+			one: '{count} task depends on it',
+			other: '{count} tasks depend on it'
+		},
+		'graph.option.open': 'Option “{title}”, still possible',
+		'graph.option.chosen': 'Option “{title}”, chosen',
+		'graph.option.lost': 'Option “{title}”, not chosen',
+		'graph.option.nothing': 'no task depends on it',
+		'graph.option.more': { one: '+{count} more', other: '+{count} more' },
+		'graph.choose.title': 'Decide for “{title}”?',
+		'graph.choose.yes': 'Decide',
+		'graph.choose.possible': {
+			one: '{count} task is needed then.',
+			other: '{count} tasks are needed then.'
+		},
+		'graph.choose.lost': {
+			one: '{count} task is not needed.',
+			other: '{count} tasks are not needed.'
+		},
+		'graph.choose.none': 'No task depends on this option.',
+		'graph.choose.again': 'Open “{question}” again?',
+		'graph.choose.againText': 'The tasks that depend on it wait for the decision again.',
+		'graph.choose.againYes': 'Open again',
+		'graph.choose.done': 'Decided: {title}',
 		'graph.waitsFor': {
 			zero: 'waits for nothing',
 			one: 'waits for {count}',
@@ -24,7 +52,7 @@ export const t = defineMessages({
 		},
 		'graph.empty.title': 'Nothing depends on anything yet',
 		'graph.empty.text':
-			'Some things only work in the right order: first the pipes, then the tiles. Open a task and say what it waits for, and the picture appears here.',
+			'Some things only work in the right order: first the pipes, then the tiles. Open a task and say what it waits for or which decision it depends on, and the picture appears here.',
 		'graph.empty.open': 'No open dependencies',
 		'graph.empty.openText':
 			'No open task is waiting for another one. Finished tasks are hidden at the moment.',
@@ -71,7 +99,8 @@ export const t = defineMessages({
 		'graph.forbidden': 'You can only read the project of “{to}”, so you cannot make it wait.'
 	},
 	de: {
-		'graph.hint': 'Ein Pfeil führt von einer Aufgabe zu dem, was auf sie wartet.',
+		'graph.hint':
+			'Ein Pfeil führt von einer Aufgabe zu dem, was auf sie wartet, eine Gabelung von einer Entscheidung zu dem, was an ihr hängt.',
 		'graph.label':
 			'Abhängigkeitsgraph. Pfeiltasten gehen von Aufgabe zu Aufgabe, Plus und Minus zoomen.',
 		'graph.showDone': 'Erledigte zeigen',
@@ -82,6 +111,31 @@ export const t = defineMessages({
 		'graph.others': 'Andere Projekte',
 		'graph.otherProject': 'Aus dem Projekt {name}',
 		'graph.blocked': 'Wartet noch auf etwas',
+		'graph.decision.open': 'Offene Entscheidung',
+		'graph.decision.decided': 'Entschieden',
+		'graph.decision.elsewhere': 'Eine Entscheidung in {ref}',
+		'graph.decision.facts': {
+			one: '{count} Aufgabe hängt daran',
+			other: '{count} Aufgaben hängen daran'
+		},
+		'graph.option.open': 'Option „{title}“, noch möglich',
+		'graph.option.chosen': 'Option „{title}“, gewählt',
+		'graph.option.lost': 'Option „{title}“, nicht gewählt',
+		'graph.option.nothing': 'keine Aufgabe hängt daran',
+		'graph.option.more': { one: '+{count} weitere', other: '+{count} weitere' },
+		'graph.choose.title': 'Für „{title}“ entscheiden?',
+		'graph.choose.yes': 'Entscheiden',
+		'graph.choose.possible': {
+			one: '{count} Aufgabe ist dann nötig.',
+			other: '{count} Aufgaben sind dann nötig.'
+		},
+		'graph.choose.lost': { one: '{count} Aufgabe entfällt.', other: '{count} Aufgaben entfallen.' },
+		'graph.choose.none': 'An dieser Option hängt keine Aufgabe.',
+		'graph.choose.again': '„{question}“ wieder öffnen?',
+		'graph.choose.againText':
+			'Die Aufgaben, die daran hängen, warten dann wieder auf die Entscheidung.',
+		'graph.choose.againYes': 'Wieder öffnen',
+		'graph.choose.done': 'Entschieden: {title}',
 		'graph.waitsFor': {
 			zero: 'wartet auf nichts',
 			one: 'wartet auf {count}',
@@ -94,7 +148,7 @@ export const t = defineMessages({
 		},
 		'graph.empty.title': 'Noch hängt nichts voneinander ab',
 		'graph.empty.text':
-			'Manches geht nur der Reihe nach: erst die Rohre, dann die Fliesen. Öffne eine Aufgabe und sag, worauf sie wartet, dann entsteht hier das Bild dazu.',
+			'Manches geht nur der Reihe nach: erst die Rohre, dann die Fliesen. Öffne eine Aufgabe und sag, worauf sie wartet oder von welcher Entscheidung sie abhängt, dann entsteht hier das Bild dazu.',
 		'graph.empty.open': 'Keine offenen Abhängigkeiten',
 		'graph.empty.openText':
 			'Keine offene Aufgabe wartet auf eine andere. Erledigte sind gerade ausgeblendet.',

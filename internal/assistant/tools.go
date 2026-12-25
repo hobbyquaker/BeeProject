@@ -334,35 +334,72 @@ type project struct {
 	} `json:"labels"`
 }
 
+// decisionRef is a decision a task depends on: one it waits for, or why it is not needed (Chosen).
+type decisionRef struct {
+	Ref      string  `json:"ref"`
+	Question *string `json:"question"`
+	Chosen   *string `json:"chosen"`
+}
+
+func (d decisionRef) name() string {
+	if d.Question == nil {
+		return "on " + d.Ref
+	}
+	return fmt.Sprintf("%q on %s", *d.Question, d.Ref)
+}
+
+// needText says that a task waits for decisions, or is not needed; "" for any other. It stands on
+// every line that names a task: one that is not needed must never look like open work.
+func needText(notNeeded *decisionRef, waiting []decisionRef) string {
+	if notNeeded != nil {
+		text := "NOT NEEDED: decision " + notNeeded.name()
+		if notNeeded.Chosen != nil {
+			text += fmt.Sprintf(" went to %q", *notNeeded.Chosen)
+		}
+		return text
+	}
+	if len(waiting) == 0 {
+		return ""
+	}
+	names := make([]string, len(waiting))
+	for i, d := range waiting {
+		names[i] = d.name()
+	}
+	return "WAITS FOR DECISION " + strings.Join(names, ", ")
+}
+
 type taskSummary struct {
-	ID                  int64      `json:"id"`
-	Ref                 string     `json:"ref"`
-	ProjectID           int64      `json:"project_id"`
-	ParentID            *int64     `json:"parent_id"`
-	Title               string     `json:"title"`
-	StatusID            int64      `json:"status_id"`
-	StatusCategory      string     `json:"status_category"`
-	Priority            string     `json:"priority"`
-	Assignees           []userName `json:"assignees"`
-	LabelIDs            []int64    `json:"label_ids"`
-	PlannedStartDate    *string    `json:"planned_start_date"`
-	DueDate             *string    `json:"due_date"`
-	StartedAt           *string    `json:"started_at"`
-	CompletedAt         *string    `json:"completed_at"`
-	SubtaskCount        int        `json:"subtask_count"`
-	SubtaskDoneCount    int        `json:"subtask_done_count"`
-	ChecklistCount      int        `json:"checklist_count"`
-	ChecklistDoneCount  int        `json:"checklist_done_count"`
-	Blocked             bool       `json:"blocked"`
-	BlockedByCount      int        `json:"blocked_by_count"`
-	BlocksCount         int        `json:"blocks_count"`
-	CommentCount        int        `json:"comment_count"`
-	AttachmentCount     int        `json:"attachment_count"`
-	OpenDecisionCount   int        `json:"open_decision_count"`
-	CommissionOpenCount int        `json:"commission_open_count"`
-	ShoppingOpenCount   int        `json:"shopping_open_count"`
-	Restricted          bool       `json:"restricted"`
-	UpdatedAt           string     `json:"updated_at"`
+	ID                  int64         `json:"id"`
+	Ref                 string        `json:"ref"`
+	ProjectID           int64         `json:"project_id"`
+	ParentID            *int64        `json:"parent_id"`
+	Title               string        `json:"title"`
+	StatusID            int64         `json:"status_id"`
+	StatusCategory      string        `json:"status_category"`
+	Priority            string        `json:"priority"`
+	Assignees           []userName    `json:"assignees"`
+	LabelIDs            []int64       `json:"label_ids"`
+	PlannedStartDate    *string       `json:"planned_start_date"`
+	DueDate             *string       `json:"due_date"`
+	StartedAt           *string       `json:"started_at"`
+	CompletedAt         *string       `json:"completed_at"`
+	SubtaskCount        int           `json:"subtask_count"`
+	SubtaskDoneCount    int           `json:"subtask_done_count"`
+	ChecklistCount      int           `json:"checklist_count"`
+	ChecklistDoneCount  int           `json:"checklist_done_count"`
+	Blocked             bool          `json:"blocked"`
+	OpenBlockerIDs      []int64       `json:"open_blocker_ids"`
+	WaitingDecisions    []decisionRef `json:"waiting_decisions"`
+	NotNeeded           *decisionRef  `json:"not_needed"`
+	BlockedByCount      int           `json:"blocked_by_count"`
+	BlocksCount         int           `json:"blocks_count"`
+	CommentCount        int           `json:"comment_count"`
+	AttachmentCount     int           `json:"attachment_count"`
+	OpenDecisionCount   int           `json:"open_decision_count"`
+	CommissionOpenCount int           `json:"commission_open_count"`
+	ShoppingOpenCount   int           `json:"shopping_open_count"`
+	Restricted          bool          `json:"restricted"`
+	UpdatedAt           string        `json:"updated_at"`
 	Commissioned        *struct {
 		Contractor       *string `json:"contractor"`
 		AppointmentStart *string `json:"appointment_start"`
@@ -496,7 +533,10 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 	if s.DueDate != nil {
 		parts = append(parts, "due "+*s.DueDate)
 	}
-	if s.Blocked {
+	if need := needText(s.NotNeeded, s.WaitingDecisions); need != "" {
+		parts = append(parts, need)
+	}
+	if len(s.OpenBlockerIDs) > 0 {
 		parts = append(parts, fmt.Sprintf("BLOCKED by %d", s.BlockedByCount))
 	}
 	if s.BlocksCount > 0 {

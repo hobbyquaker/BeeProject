@@ -7,28 +7,37 @@
 	import { wiki } from './wiki.svelte';
 </script>
 
-<div class="flex h-14 items-center gap-1 pr-3 pl-2 lying:h-12">
+<div class="flex h-14 items-center gap-1 pr-3 pl-2 lying:h-10 lying:pr-0 lying:pl-1">
 	<a
 		href="/wiki"
-		class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 transition-colors active:bg-hover lying:h-11"
+		class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 transition-colors active:bg-hover lying:h-10 lying:gap-2"
 	>
 		<span
-			class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text"
+			class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text lying:size-6 lying:rounded-md"
 			aria-hidden="true"
 		>
-			<BookOpen size={18} strokeWidth={2} />
+			<BookOpen class="size-4.5 lying:size-3.5" strokeWidth={2} />
 		</span>
-		<span class="truncate text-base font-semibold tracking-tight text-fg">{t('wiki.title')}</span>
+		<span class="truncate text-base font-semibold tracking-tight text-fg lying:text-sm">
+			{t('wiki.title')}
+		</span>
 	</a>
 	<span class="flex-1"></span>
 	<Button
 		variant="ghost"
 		icon={ListTree}
+		class="lying:h-10"
 		aria-haspopup="dialog"
 		aria-expanded={wiki.navOpen}
 		onclick={() => (wiki.navOpen = true)}
 	>
 		{t('nav.all')}
 	</Button>
-	<IconButton icon={Search} label={t('search.label')} tooltip={false} href={SEARCH_HREF} />
+	<IconButton
+		icon={Search}
+		label={t('search.label')}
+		tooltip={false}
+		href={SEARCH_HREF}
+		class="lying:size-10"
+	/>
 </div>

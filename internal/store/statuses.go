@@ -286,7 +286,10 @@ func (s *Store) applyCategory(ctx context.Context, tx *Tx, actorID int64, tasks 
 	if err != nil {
 		return nil, err
 	}
-	blocked, err := queryIDs(ctx, tx, `SELECT DISTINCT task_id FROM task_dependencies WHERE blocked_by_id IN (`+ph+`) ORDER BY task_id`, args...)
+	// A task that is not needed blocks nothing, so it frees nothing either.
+	blocked, err := queryIDs(ctx, tx, `
+		SELECT DISTINCT task_id FROM task_dependencies
+		WHERE blocked_by_id IN (`+ph+`) AND blocked_by_id NOT IN `+notNeededSQL+` ORDER BY task_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -298,15 +301,15 @@ func (s *Store) applyCategory(ctx context.Context, tx *Tx, actorID int64, tasks 
 	return slices.Concat(tasks, parents, blocked), nil
 }
 
-// notifyNowUnblocked notifies the assignees of those of the tasks, all blocked until now, that
-// are open and have no open blocker left.
+// notifyNowUnblocked notifies the assignees of those of the tasks, all blocked (or not needed) until
+// now, that are open, needed and wait for nothing any more.
 func (s *Store) notifyNowUnblocked(ctx context.Context, tx *Tx, actorID int64, wereBlocked []int64) error {
 	summaries, err := s.TaskSummariesByID(ctx, tx, wereBlocked)
 	if err != nil {
 		return err
 	}
 	for _, id := range wereBlocked {
-		if t := summaries[id]; t != nil && !t.Blocked && !t.IsDone() {
+		if t := summaries[id]; t != nil && !t.Blocked && t.NotNeeded == nil && !t.IsDone() {
 			for _, u := range t.Assignees {
 				if err := s.Notify(ctx, tx, u.ID, NotifyUnblocked, id, actorID); err != nil {
 					return err

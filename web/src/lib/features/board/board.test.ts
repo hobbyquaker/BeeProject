@@ -53,6 +53,9 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		position: id * 1024,
 		subtask_count: 0,
 		subtask_done_count: 0,
+		subtask_not_needed_count: 0,
+		waiting_decisions: [],
+		not_needed: null,
 		checklist_count: 0,
 		checklist_done_count: 0,
 		blocked: false,
@@ -317,6 +320,39 @@ describe('subtasks on the board', () => {
 		expect(blockers([task(1, by(51)), a, task(5, by(11)), sub(51, 5)], 11)).toBeUndefined();
 		// A blocker nobody here knows (a project one cannot see) holds up.
 		expect(blockers([task(1, by(99)), a], 11)).toEqual([99]);
+	});
+
+	it('a card waits for the decision its task depends on, except where it is taken', () => {
+		const decision = (task_id: Id) => ({
+			id: 7,
+			task_id,
+			ref: `T-${task_id}`,
+			question: 'A or B?'
+		});
+		const by = (task_id: Id) => ({ blocked: true, waiting_decisions: [decision(task_id)] });
+		const [a, b] = [sub(11, 1), sub(12, 1)];
+		const waits = (t: TaskSummary, parent: TaskSummary, ...more: TaskSummary[]) =>
+			waitingFor(t, parent, known([parent, a, b, ...more]))?.decisions.map((d) => d.id);
+		expect(waits(task(3, by(5)), task(1))).toEqual([7]);
+		expect(waits(a, task(1, by(5)))).toEqual([7]);
+		// On one of the subtasks, or on a task that waits for this one.
+		expect(waits(a, task(1, by(12)))).toBeUndefined();
+		const holder = task(5, { blocked: true, open_blocker_ids: [11] });
+		expect(waits(a, task(1, by(5)), holder)).toBeUndefined();
+		expect(waits(b, task(1, by(5)), holder)).toEqual([7]);
+	});
+
+	it('own cards: a task whose subtasks are all not needed has its own card again', () => {
+		const not_needed = { id: 7, task_id: 5, ref: 'T-5', question: 'A or B?', chosen: 'B' };
+		const cards = (parent: Partial<TaskSummary>, ...subs: Partial<TaskSummary>[]) => {
+			const list = [task(1, parent), ...subs.map((s, i) => sub(11 + i, 1, s))];
+			const columns = withSubtasks(buildColumns(statuses, list), groupSubtasks(statuses, list));
+			return ids(columns.get(10));
+		};
+		expect(cards({}, { not_needed }, {})).toEqual([11, 12]);
+		expect(cards({}, { not_needed }, { not_needed })).toEqual([1, 11, 12]);
+		expect(cards({ not_needed }, { not_needed })).toEqual([11]);
+		expect(waitingFor(sub(11, 1, { not_needed }), task(1), known([]))).toBeNull();
 	});
 
 	it('own cards: what the task says counts for its subtasks in the filters', () => {

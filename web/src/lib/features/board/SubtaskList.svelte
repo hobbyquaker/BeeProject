@@ -3,6 +3,8 @@
 	 * The subtasks on their task's card: tick them off, change their status, open them. The card
 	 * stays one tab stop; Tab goes on into this list, the arrow keys move inside it.
 	 */
+	import { isOver, notNeededText, waitText } from '$lib/features/decisions/need';
+	import NotNeeded from '$lib/features/decisions/NotNeeded.svelte';
 	import { ChevronDown, Handshake, Hourglass } from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
 	import { Assignees } from '$lib/components/ui';
@@ -92,7 +94,7 @@
 	<div class="border-t border-line/70 px-1.5 py-1" {onkeydown} bind:this={list}>
 		<ul aria-label={m('board.rows.label', { ref: task.ref })}>
 			{#each picked.rows as sub (sub.id)}
-				{const done = $derived(sub.status_category === 'done')}
+				{const done = $derived(isOver(sub))}
 				{const status = $derived(statusOf(sub.status_id)?.name ?? '')}
 				{const provider = $derived(done ? null : sub.commissioned)}
 				<li
@@ -118,6 +120,8 @@
 							sub.title,
 							status,
 							checklistText(sub),
+							sub.not_needed && notNeededText(sub.not_needed),
+							...sub.waiting_decisions.map(waitText),
 							provider && providerText(provider)
 						]
 							.filter(Boolean)
@@ -147,10 +151,14 @@
 							</span>
 						{/if}
 					</a>
-					{#if sub.blocked && !done}
+					{#if sub.not_needed}
+						<NotNeeded reason={sub.not_needed} class="relative z-1" />
+					{:else if sub.blocked && !done}
 						<span
 							class="flex h-5 shrink-0 items-center text-danger-text"
-							title={m('board.card.blocked')}
+							title={sub.waiting_decisions.length
+								? sub.waiting_decisions.map(waitText).join(', ')
+								: m('board.card.blocked')}
 						>
 							<Hourglass size={11} strokeWidth={2.4} aria-hidden="true" />
 						</span>
