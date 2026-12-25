@@ -620,7 +620,7 @@ test('on its side: the views react over their whole height, clear of the edge of
 	for (const [width, height] of [[800, 360], [844, 390], [932, 430]])
 		await test.step(`${width} × ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await expect.poll(async () => (await areas(page).boundingBox())!.x).toBe(0);
+			await expect.poll(async () => (await areas(page).boundingBox())?.x).toBe(0);
 			for (const link of await views(page).getByRole('link').all()) {
 				await link.scrollIntoViewIfNeeded();
 				const href = await link.getAttribute('href');

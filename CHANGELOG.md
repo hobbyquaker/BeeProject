@@ -41,11 +41,14 @@ migrated automatically when a newer binary starts.
   move along to a new target date.
 
 ### Phone
+- The button of "There is a new version" also works while a task, a sheet, a menu or a dialog is open; before, the tap went to
+  what lay under it. And "Undo" in a message beside an open dialog no longer closes the dialog.
 - Board: on a busy phone, a tap on a column's name could end on a column beside it. It ends on the one that was tapped.
 - On its side, the project's views and the other buttons at the top stand a little lower, away from the edge of the screen where
   an iPhone may keep a tap for itself, and react over a larger area.
 
 ### Assistant
+- The assistant's mark is a small bee instead of the sparkles.
 - A "+" beside the assistant's input attaches pictures, PDFs and text files to a message. On a phone it offers the camera
   directly; on a computer files can also be dropped on the panel and pictures pasted. The assistant reads them (the photo of a
   quote becomes a booking with its price, a receipt becomes shopping items) and can file them on a task, as a card with

@@ -3,14 +3,7 @@
 	 * The person's own settings (item 67): only what applies to them alone. A project's are under
 	 * `/p/{key}/settings`, the instance's under `/admin`.
 	 */
-	import {
-		Bell,
-		CalendarDays,
-		CircleUserRound,
-		Sparkles,
-		SunMoon,
-		UserRound
-	} from '@lucide/svelte';
+	import { Bell, CalendarDays, CircleUserRound, SunMoon, UserRound } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -18,7 +11,7 @@
 	import SettingsLayout, {
 		type SettingsNavItem
 	} from '$lib/components/settings/SettingsLayout.svelte';
-	import { Card, ErrorState, Skeleton } from '$lib/components/ui';
+	import { BeeIcon, Card, ErrorState, Skeleton } from '$lib/components/ui';
 	import { assistant } from '$lib/features/assistant';
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { t as assistantText } from './assistant-messages';
@@ -46,7 +39,7 @@
 		{ id: 'notifications', label: t('notify.title'), icon: Bell },
 		{ id: 'calendar', label: calendarText('title'), icon: CalendarDays },
 		...(withAssistant
-			? [{ id: 'assistant' as const, label: assistantText('mine.title'), icon: Sparkles }]
+			? [{ id: 'assistant' as const, label: assistantText('mine.title'), icon: BeeIcon }]
 			: [])
 	]);
 	const section = $derived(

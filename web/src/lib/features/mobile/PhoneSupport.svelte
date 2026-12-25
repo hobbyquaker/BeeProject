@@ -9,6 +9,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page, updated } from '$app/state';
 	import { Button } from '$lib/components/ui';
+	import { aboveDialogs } from '$lib/utils/above';
 	import { onWake, watchKeyboard } from './device.svelte';
 	import { layoutRedirect } from './layout';
 	import { t } from './messages';
@@ -51,19 +52,21 @@
 </script>
 
 {#if updated.current}
+	<!-- At the top: the bottom has the tabs, the "+", toasts and the buttons of sheets. Beside it the page stays usable. -->
 	<div
-		class="fixed inset-x-0 top-[calc(var(--safe-top)+0.5rem)] z-[80] flex justify-center px-4"
+		class="pointer-events-none fixed inset-x-0 top-[calc(var(--view-top,0px)+var(--safe-top)+0.5rem)] z-[80] flex justify-center px-4"
 		role="status"
 	>
 		<div
-			class="flex animate-pop-in items-center gap-3 rounded-full border border-line bg-raised py-1 pr-1 pl-4 text-sm font-medium text-fg shadow-lg"
+			{@attach aboveDialogs}
+			class="pointer-events-auto flex animate-pop-in items-center gap-3 rounded-full border border-line bg-raised py-1 pr-1 pl-4 text-sm font-medium text-fg shadow-lg touch:py-0.5 touch:pr-0.5"
 		>
 			{t('update.ready')}
 			<Button
 				size="sm"
 				variant="primary"
 				icon={RefreshCw}
-				class="!rounded-full"
+				class="!rounded-full touch:!h-11"
 				onclick={() => location.reload()}
 			>
 				{t('update.reload')}

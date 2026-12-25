@@ -10,6 +10,7 @@ export { default as Avatar } from './Avatar.svelte';
 export { default as Assignees } from './Assignees.svelte';
 export { default as AvatarStack } from './AvatarStack.svelte';
 export { default as Badge } from './Badge.svelte';
+export { default as BeeIcon } from './BeeIcon.svelte';
 export { default as Button } from './Button.svelte';
 export { default as Calendar } from './Calendar.svelte';
 export { default as Card } from './Card.svelte';

@@ -3,7 +3,8 @@
 /**
  * iOS lays its keyboard over the page without telling the layout. `--keyboard` is the height it
  * hides; sheets and the task panel end above it. Android shrinks the page by itself
- * (`interactive-widget=resizes-content` in app.html), and the value stays 0.
+ * (`interactive-widget=resizes-content` in app.html), and the value stays 0. iOS may also push the page
+ * up to show the field: `--view-top` is how much of its top is then out of sight.
  */
 export function watchKeyboard(): () => void {
 	const view = window.visualViewport;
@@ -17,6 +18,10 @@ export function watchKeyboard(): () => void {
 		if (room < before) requestAnimationFrame(showCaret);
 		before = room;
 		root.style.setProperty('--keyboard', `${hidden}px`);
+		root.style.setProperty(
+			'--view-top',
+			`${hidden ? Math.max(0, Math.round(view.offsetTop)) : 0}px`
+		);
 		root.toggleAttribute('data-keyboard', hidden > 0);
 	};
 	view.addEventListener('resize', apply);
@@ -28,6 +33,7 @@ export function watchKeyboard(): () => void {
 		view.removeEventListener('scroll', apply);
 		window.removeEventListener('resize', apply);
 		root.style.removeProperty('--keyboard');
+		root.style.removeProperty('--view-top');
 		root.removeAttribute('data-keyboard');
 	};
 }

@@ -24,6 +24,7 @@
 		Assignees,
 		AvatarStack,
 		Badge,
+		BeeIcon,
 		Button,
 		Calendar,
 		Card,
@@ -359,6 +360,20 @@
 		<AvatarStack {users} />
 		<Assignees {users} tooltip />
 		<AvatarStack users={users.slice(0, 3)} size="md" />
+	</Showcase>
+
+	<Showcase
+		title="BeeIcon"
+		note="The assistant's mark, in the style of the lucide icons beside it. The bee of the logo is Logo."
+	>
+		{#each [16, 17, 18, 21, 24] as size (size)}
+			<span class="flex items-center gap-2 text-muted">
+				<Search {size} aria-hidden="true" />
+				<BeeIcon {size} aria-hidden="true" />
+				<Bell {size} aria-hidden="true" />
+				<span class="text-xs">{size}</span>
+			</span>
+		{/each}
 	</Showcase>
 
 	<Showcase title="PriorityIcon, StatusDot, TaskRef">

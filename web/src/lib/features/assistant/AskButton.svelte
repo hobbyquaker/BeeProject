@@ -5,8 +5,7 @@
 	 *   <AskButton label={…} question={…} />      asks at once
 	 *   <AskButton label={…} />                   opens the panel at its input
 	 */
-	import { Sparkles } from '@lucide/svelte';
-	import { Button, type Size } from '$lib/components/ui';
+	import { BeeIcon, Button, type Size } from '$lib/components/ui';
 	import { assistant } from './assistant.svelte';
 
 	interface Props {
@@ -38,7 +37,7 @@
 	<Button
 		{size}
 		{variant}
-		icon={Sparkles}
+		icon={BeeIcon}
 		{title}
 		aria-label={title ?? label}
 		class={className}

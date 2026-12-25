@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { type Api, jonas, olga, panel, phone, type Project, secondUser, signIn } from './helpers';
+import { type Api, deploy, jonas, olga, panel, phone, type Project, secondUser, signIn, takesTheTap } from './helpers';
 
 // The assistant (D-30) against the scripted model the server mounts for tests: no provider is ever
 // asked. Olga is the admin (BEE_ADMINS in start-server.sh). One instance has one assistant, so these
@@ -992,5 +992,25 @@ test('on a phone: a tab of its own that knows where one comes from, a card under
 	await tab.tap();
 	await expect(screen).toBeVisible();
 	await book();
+	await mobile.context.close();
+});
+
+test('the hint of a new version takes the tap over the assistant, too', async ({ page, context, browser }) => {
+	const api = await signIn(context, origin);
+	await setUp(api);
+	const project = await api.project('Newer');
+	await deploy(page);
+	await open(page, `/p/${project.key}/board`);
+	await takesTheTap(page, false);
+
+	const mobile = await phone(browser, origin);
+	await deploy(mobile.page);
+	for (const [width, height] of [[390, 844], [844, 390]]) {
+		await mobile.page.setViewportSize({ width, height });
+		await mobile.page.goto(`/m/${project.key}/board`);
+		await mobile.page.getByRole('list', { name: 'Main areas' }).getByRole('button', { name: 'Assistant' }).tap();
+		await expect(input(mobile.page)).toBeVisible();
+		await takesTheTap(mobile.page, true);
+	}
 	await mobile.context.close();
 });

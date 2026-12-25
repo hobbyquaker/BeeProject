@@ -3,12 +3,12 @@
 	 * The administration (`/admin`, D-40): what applies to the whole instance. The server refuses
 	 * everybody who is not an admin; whoever comes here by a link is told so.
 	 */
-	import { House, Mail, Server, Sparkles } from '@lucide/svelte';
+	import { House, Mail, Server } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { api, type Instance } from '$lib/api';
 	import { sectionOf } from '$lib/components/settings/sections';
 	import SettingsLayout from '$lib/components/settings/SettingsLayout.svelte';
-	import { Button, Card, EmptyState, ErrorState, Skeleton } from '$lib/components/ui';
+	import { BeeIcon, Button, Card, EmptyState, ErrorState, Skeleton } from '$lib/components/ui';
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { settings } from '$lib/features/settings';
 	import { t as assistantText } from '$lib/features/settings/assistant-messages';
@@ -21,7 +21,7 @@
 	const onPhone = inPhoneFrame();
 	const allowed = $derived(session.user?.admin === true);
 	const sections = $derived([
-		{ id: 'assistant', label: assistantText('admin.title'), icon: Sparkles },
+		{ id: 'assistant', label: assistantText('admin.title'), icon: BeeIcon },
 		{ id: 'mail', label: t('mail.title'), icon: Mail },
 		{ id: 'instance', label: t('instance.title'), icon: Server }
 	] as const);

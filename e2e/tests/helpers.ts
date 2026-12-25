@@ -1,4 +1,4 @@
-import { expect, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type APIResponse, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 // The users of `beeproject seed`.
 export const olga = { name: 'Olga Meier', email: 'olga@example.org' };
@@ -156,4 +156,52 @@ export async function newUser(browser: Browser, baseURL: string, firstName: stri
 	const session = await secondUser(browser, baseURL, who);
 	const id = (await session.api.get('/me')).id as number;
 	return { ...session, ...who, id };
+}
+
+/** Lets the open page find a newer version on the server, without a deploy: call it before the page is opened … */
+export const deploy = (page: Page) =>
+	page.route('**/_app/version.json', (route) => route.fulfill({ json: { version: 'a newer one' } }));
+
+/** … and this once it shows what it should: the app looks when it is woken up. Returns the button of the hint. */
+export async function wake(page: Page): Promise<Locator> {
+	await page.evaluate(() => {
+		for (const value of ['hidden', 'visible']) {
+			Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+	const button = page.getByRole('button', { name: 'Load it', includeHidden: true });
+	await expect(button).toBeVisible();
+	// It grows for a moment when it comes.
+	await button.evaluate((el) => Promise.all(el.parentElement!.getAnimations().map((a) => a.finished)));
+	return button;
+}
+
+/** What lies on top at the middle and near the edges of an element, where that is not the element itself. */
+export const covered = (el: Locator): Promise<string[]> =>
+	el.evaluate((node) => {
+		const r = node.getBoundingClientRect();
+		const x = r.x + r.width / 2;
+		const y = r.y + r.height / 2;
+		return [[x, y], [r.x + 8, y], [r.right - 8, y], [x, r.y + 2], [x, r.bottom - 2]]
+			.map(([px, py]) => document.elementFromPoint(px, py))
+			.filter((top) => !node.contains(top))
+			.map((top) => top?.outerHTML.slice(0, 120) ?? 'nothing');
+	});
+
+/** The hint of a new version takes the tap at every point, and the tap loads the page again. */
+export async function takesTheTap(page: Page, touch: boolean) {
+	const button = await wake(page);
+	expect(await covered(button)).toEqual([]);
+	const box = (await button.boundingBox())!;
+	if (touch) expect(box.height).toBeGreaterThanOrEqual(44);
+	const url = page.url();
+	const loaded = page.waitForEvent('load');
+	// Where it is, not what it is: Playwright would refuse a covered button instead of missing it.
+	const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+	if (touch) await page.touchscreen.tap(...at);
+	else await page.mouse.click(...at);
+	await loaded;
+	// What was open is not closed by the tap: it is there again.
+	expect(page.url()).toBe(url);
 }

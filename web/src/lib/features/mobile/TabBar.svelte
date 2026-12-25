@@ -4,9 +4,9 @@
 	 * one below the other as a rail when the phone lies on its side. A tab leads to where one was
 	 * in its area. The assistant has one only when there is an assistant.
 	 */
-	import { BookOpen, Ellipsis, FolderKanban, Sparkles } from '@lucide/svelte';
+	import { BookOpen, Ellipsis, FolderKanban } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import { CountBadge, type IconComponent } from '$lib/components/ui';
+	import { BeeIcon, CountBadge, type IconComponent } from '$lib/components/ui';
 	import { assistant } from '$lib/features/assistant';
 	import { session } from '$lib/stores/session.svelte';
 	import { notifications } from '$lib/features/notifications/notifications.svelte';
@@ -21,7 +21,7 @@
 	const icons: Record<Area, IconComponent> = {
 		project: FolderKanban,
 		wiki: BookOpen,
-		assistant: Sparkles,
+		assistant: BeeIcon,
 		more: Ellipsis
 	};
 	/** What the server said the last time holds until it answers, so the tabs do not move. */
