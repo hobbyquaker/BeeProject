@@ -37,19 +37,20 @@ test('subtasks as cards of their own, on the card, and off', async ({ page, cont
 	await expect.poll(() => refs(column(page, 'In Progress'))).toEqual([sub.ref]);
 	await expect.poll(async () => (await api.get(`/tasks/${sub.id}`)).status_id).toBe(project.status['In Progress']);
 
-	// The card's menu stands in for the task's card: one more subtask. It starts where the task is, in progress by now …
+	// The card's menu stands in for the task's card: one more subtask. It starts in the first column, though the task is in progress by now …
 	await ready.locator(`a[href$="task=${second.ref}"]`).focus();
 	await page.keyboard.press('m');
 	await expect(page.getByRole('menu')).toContainText('Tile the floor · 0 of 2 done');
 	await page.getByRole('menuitem', { name: 'Add another subtask' }).click();
 	const active = column(page, 'In Progress');
-	const field = active.getByRole('textbox', { name: 'New subtask of “Tile the floor”' });
+	const field = column(page, 'Idea').getByRole('textbox', { name: 'New subtask of “Tile the floor”' });
 	await expect(field).toBeFocused();
 	await page.keyboard.type('Lay the tiles');
 	await page.keyboard.press('Enter');
 	const third = `${project.key}-5`;
 	await expect.poll(() => refs(ready)).toEqual([plain.ref, second.ref]);
-	await expect.poll(() => refs(active)).toEqual([sub.ref, third]);
+	await expect.poll(() => refs(column(page, 'Idea'))).toEqual([third]);
+	expect(await refs(active)).toEqual([sub.ref]);
 	expect((await api.get(`/tasks/${parent.id}`)).subtask_count).toBe(3);
 	await expect(field).toBeFocused();
 	await page.keyboard.press('Escape');
@@ -187,4 +188,32 @@ test('the board filters by text, person, priority and what waits', async ({ page
 	await expect(ready.getByRole('article')).toHaveCount(3);
 	await expect(page).toHaveURL(new RegExp(`/board$`));
 	expect(errors).toEqual([]);
+});
+
+test('a subtask waits with its task, but not for its own siblings', async ({ page, context, baseURL }) => {
+	const api = await signIn(context, baseURL!);
+	const project = await api.project('Waiting');
+	const hall = await api.task(project, 'Hall');
+	const paint = await api.task(project, 'Paint the walls', { parent_id: hall.id });
+	const floor = await api.task(project, 'Lay the floor', { parent_id: hall.id });
+	const screed = await api.task(project, 'Pour the screed');
+	await api.post(`/tasks/${hall.id}/dependencies`, { blocked_by_id: paint.id });
+
+	await page.goto(`/p/${project.key}/board`);
+	const card = (t: { ref: string }) => page.getByRole('article').filter({ has: page.locator(`a[href$="task=${t.ref}"]`) });
+	await expect(card(floor)).toBeVisible();
+	await expect(card(floor).getByText('Waiting', { exact: true })).toHaveCount(0);
+	await expect(card(paint).getByText('Waiting', { exact: true })).toHaveCount(0);
+
+	// Something else holds the task up as well: both wait now, and only for that.
+	await api.post(`/tasks/${hall.id}/dependencies`, { blocked_by_id: screed.id });
+	await expect(card(paint).getByText('Waiting', { exact: true })).toBeVisible();
+	await card(floor).getByText('Waiting', { exact: true }).hover();
+	await expect(page.getByRole('tooltip')).toContainText('Pour the screed');
+	await expect(page.getByRole('tooltip')).not.toContainText('Paint the walls');
+
+	// Done: nothing waits any more, although the task's own subtask is still open.
+	await api.patch(`/tasks/${screed.id}`, { status_id: project.status['Done'] });
+	await expect(card(floor).getByText('Waiting', { exact: true })).toHaveCount(0);
+	await expect(card(paint).getByText('Waiting', { exact: true })).toHaveCount(0);
 });

@@ -7,7 +7,7 @@ import { changeDate } from './dates';
 import { dropDraft, keepDraft, readDraft, sweepDrafts } from './drafts';
 import { pastedLines } from './paste';
 import { moveTo, positionAt } from './sortable.svelte';
-import { toggleTarget } from './status';
+import { newSubtaskStatus, toggleTarget } from './status';
 
 const maja: User = { id: 1, name: 'Maja', email: '', avatar_url: null };
 let id = 0;
@@ -317,6 +317,14 @@ describe('ticking off', () => {
 		expect(toggleTarget(done, statuses, 1)?.id).toBe(1);
 		expect(toggleTarget(done, statuses)?.id).toBe(2);
 		expect(toggleTarget({ ...done, completed_at: '2027-01-02T10:00:00Z' }, statuses)?.id).toBe(3);
+	});
+	it('starts a subtask in the first column, the first one where its task stands', () => {
+		const start = (status_category: Status['category'], status_id: number, subtask_count: number) =>
+			newSubtaskStatus({ status_category, status_id, subtask_count }, statuses);
+		expect(start('active', 3, 0)).toBe(3);
+		expect(start('active', 3, 1)).toBe(1);
+		expect(start('done', 4, 0)).toBe(3);
+		expect(start('done', 4, 2)).toBe(1);
 	});
 });
 

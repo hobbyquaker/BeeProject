@@ -229,7 +229,7 @@ func TestAssistantUndoLeavesStatusToSubtasks(t *testing.T) {
 	r.propose(t, h.olga, conv, "Anfangen", `{"op":"update_task","task":"BAD-4","status":"Ready","title":"Hof"}`,
 		`{"op":"create_task","project":"BAD","parent":"BAD-4","title":"Hecke"}`)
 	h.olga.proposalAction(t, conv, "p1", "apply", 200)
-	h.pia.post("/projects/1/tasks", map[string]any{"title": "Beet", "parent_id": garden}).ok(t, 201, nil)
+	h.pia.post("/projects/1/tasks", map[string]any{"title": "Beet", "parent_id": garden, "status_id": h.p.Ready}).ok(t, 201, nil)
 	p := h.olga.proposalAction(t, conv, "p1", "undo", 200)
 	if it := p.Items[0]; it.State != "kept" || it.Note != "the status follows from the task's subtasks now" {
 		t.Errorf("item: %+v", it)

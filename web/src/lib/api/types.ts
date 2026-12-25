@@ -52,6 +52,36 @@ export interface Project {
 	color: string | null;
 }
 
+/** The installation, for admins; all of it is set on the server. */
+export interface Instance {
+	version: string;
+	base_url: string;
+	/** Host of the identity provider; '' without one. */
+	sign_in: string;
+	/** Everybody may sign in as anybody: for development only. */
+	dev_auth: boolean;
+	admins: string[];
+	users: number;
+	/** Archived ones included. */
+	projects: number;
+	max_upload_mb: number;
+	default_locale: string;
+	default_timezone: string;
+	wiki_mirror: boolean;
+	mail: {
+		available: boolean;
+		/** `host:port`; '' without a mail server, like `from`. */
+		server: string;
+		from: string;
+		waiting: number;
+		/** Given up since the last one that went out. */
+		failed: number;
+		last_sent_at: Timestamp | null;
+		/** Why the newest of those waiting or given up did not go out. */
+		last_error: string | null;
+	};
+}
+
 export interface Member {
 	user: User;
 	role: Role;
@@ -100,6 +130,8 @@ export interface TaskSummary {
 	subtask_count: number;
 	subtask_done_count: number;
 	blocked: boolean;
+	/** The blockers that are not done, also those in projects the caller cannot see. */
+	open_blocker_ids: Id[];
 	blocked_by_count: number;
 	blocks_count: number;
 	comment_count: number;

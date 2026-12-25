@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -31,10 +32,13 @@ const (
 	msgWrongDate     = "must be a date (YYYY-MM-DD)"
 )
 
+// projectColors are the keys of the palette for projects. What they look like is the interface's
+// (web/src/lib/utils/projectColor.ts, app.css); a test compares the two lists.
+var projectColors = []string{"rose", "peach", "vanilla", "pistachio", "sage", "lagoon", "sky", "lavender", "lilac", "stone"}
+
 var (
 	projectKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,5}$`)
 	currencyPattern   = regexp.MustCompile(`^[A-Z]{3}$`)
-	paletteKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`) // a project's colour; the palette is the interface's
 	hexColorPattern   = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
@@ -155,7 +159,7 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) error {
 	}
 	v.Check(!in.Archived.Null, "archived", "must be true or false")
 	v.Check(!in.MultipleAssignees.Null, "multiple_assignees", "must be true or false")
-	v.Check(patch.Color == nil || paletteKeyPattern.MatchString(*patch.Color), "color", "must be a key of the palette, or null")
+	v.Check(patch.Color == nil || slices.Contains(projectColors, *patch.Color), "color", "must be one of "+strings.Join(projectColors, ", ")+", or null")
 	if in.Currency.Set {
 		currency := normalCode(in.Currency.Value)
 		v.Check(currencyPattern.MatchString(currency), "currency", msgWrongCurrency)

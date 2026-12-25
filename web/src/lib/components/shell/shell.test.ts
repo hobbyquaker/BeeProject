@@ -84,7 +84,7 @@ describe('AppShell', () => {
 			['Shopping', '/p/BAD/shopping'],
 			['Decisions', '/p/BAD/decisions'],
 			['Service providers', '/p/BAD/contractors'],
-			['Settings', '/p/BAD/settings']
+			['Project settings', '/p/BAD/settings']
 		];
 		for (const [name, href] of expected)
 			expect(within(nav).getByRole('link', { name })).toHaveAttribute('href', href);
@@ -119,6 +119,28 @@ describe('AppShell', () => {
 		const nav = screen.getByRole('navigation', { name: 'Main navigation' });
 		expect(within(nav).getByRole('link', { name: 'Decisions' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
+	});
+
+	it('names the three places for settings in the account menu, the administration for admins', async () => {
+		const places = async () => {
+			const view = render(AppShell, { children: page });
+			const trigger = screen.getByRole('button', { name: 'Account' });
+			await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+			await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse' });
+			await fireEvent.click(trigger);
+			await screen.findByRole('menuitem', { name: 'Sign out' });
+			const links = screen
+				.getAllByRole('menuitem')
+				.map((x) => x.getAttribute('href'))
+				.filter((x) => x && x !== '/licenses');
+			view.unmount();
+			return links;
+		};
+		setUrl('/p/BAD/board', { key: 'BAD' });
+		await currentProject.load('BAD');
+		expect(await places()).toEqual(['/settings', '/p/BAD/settings', '/admin']);
+		session.user!.admin = false;
+		expect(await places()).toEqual(['/settings', '/p/BAD/settings']);
 	});
 
 	it('signs out through the account menu', async () => {

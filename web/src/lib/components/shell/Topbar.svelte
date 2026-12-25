@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { Countdown, IconButton, Kbd, ProjectTile } from '$lib/components/ui';
 	import { AssistantToggle } from '$lib/features/assistant';
+	import { isSettings } from '$lib/features/mobile/layout';
 	import ToPhoneView from '$lib/features/mobile/ToPhoneView.svelte';
 	import NotificationBell from '$lib/features/notifications/NotificationBell.svelte';
 	import { ProjectWatch } from '$lib/features/watch';
@@ -16,7 +17,8 @@
 	import { allProjectViews, viewFromPath } from './nav';
 	import UserMenu from './UserMenu.svelte';
 
-	const project = $derived(currentProject.project);
+	/** One's own settings and the administration belong to no project. */
+	const project = $derived(isSettings(page.url.pathname) ? null : currentProject.project);
 	const view = $derived(viewFromPath(page.url.pathname));
 	const viewItem = $derived(allProjectViews.find((i) => i.view === view));
 </script>

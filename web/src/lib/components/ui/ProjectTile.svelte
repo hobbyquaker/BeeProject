@@ -1,10 +1,10 @@
 <script lang="ts">
-	/** A project's little square: its key on a colour derived from the project id. */
+	/** A project's little square: its key on the project's colour. */
 	import type { Project } from '$lib/api';
-	import { colorForId } from '$lib/utils/color';
+	import { projectColor } from '$lib/utils/projectColor';
 
 	interface Props {
-		project: Pick<Project, 'id' | 'key'>;
+		project: Pick<Project, 'id' | 'key' | 'color'>;
 		size?: 'sm' | 'md' | 'lg';
 		class?: string;
 	}
@@ -20,12 +20,10 @@
 </script>
 
 <span
-	class="inline-flex shrink-0 items-center justify-center font-bold tracking-tight text-white select-none {sizes[
+	class="inline-flex shrink-0 items-center justify-center bg-project-fill font-bold tracking-tight text-project-ink select-none {sizes[
 		size
 	]} {className}"
-	style="background: linear-gradient(140deg, color-mix(in oklch, {colorForId(
-		project.id
-	)} 82%, white), {colorForId(project.id)})"
+	data-project-color={projectColor(project)}
 	aria-hidden="true"
 >
 	{text}

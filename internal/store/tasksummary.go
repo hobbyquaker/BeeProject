@@ -32,17 +32,18 @@ type TaskSummary struct {
 	Position         float64  `json:"position"`
 
 	// Derived fields.
-	SubtaskCount        int   `json:"subtask_count"`
-	SubtaskDoneCount    int   `json:"subtask_done_count"`
-	Blocked             bool  `json:"blocked"` // at least one blocker is not done
-	BlockedByCount      int   `json:"blocked_by_count"`
-	BlocksCount         int   `json:"blocks_count"`
-	CommentCount        int   `json:"comment_count"`
-	AttachmentCount     int   `json:"attachment_count"`
-	OpenDecisionCount   int   `json:"open_decision_count"`
-	CommissionOpenCount int   `json:"commission_open_count"`
-	ShoppingOpenCount   int   `json:"shopping_open_count"`
-	ShoppingOpenCents   int64 `json:"shopping_open_cents"`
+	SubtaskCount        int     `json:"subtask_count"`
+	SubtaskDoneCount    int     `json:"subtask_done_count"`
+	Blocked             bool    `json:"blocked"`          // at least one blocker is not done
+	OpenBlockerIDs      []int64 `json:"open_blocker_ids"` // the blockers that are not done, by id; never nil
+	BlockedByCount      int     `json:"blocked_by_count"`
+	BlocksCount         int     `json:"blocks_count"`
+	CommentCount        int     `json:"comment_count"`
+	AttachmentCount     int     `json:"attachment_count"`
+	OpenDecisionCount   int     `json:"open_decision_count"`
+	CommissionOpenCount int     `json:"commission_open_count"`
+	ShoppingOpenCount   int     `json:"shopping_open_count"`
+	ShoppingOpenCents   int64   `json:"shopping_open_cents"`
 
 	// Commissioned is the commission somebody is on or will come for, nil if there is none.
 	Commissioned *CommissionedSummary `json:"commissioned"`
@@ -92,8 +93,8 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
        (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id),
        (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
          WHERE c.parent_id = t.id AND cs.category = 'done'),
-       (SELECT count(*) FROM task_dependencies d JOIN tasks b ON b.id = d.blocked_by_id JOIN statuses bs ON bs.id = b.status_id
-         WHERE d.task_id = t.id AND bs.category <> 'done'),
+       (SELECT group_concat(id) FROM (SELECT b.id FROM task_dependencies d JOIN tasks b ON b.id = d.blocked_by_id
+          JOIN statuses bs ON bs.id = b.status_id WHERE d.task_id = t.id AND bs.category <> 'done' ORDER BY b.id)),
        (SELECT count(*) FROM task_dependencies d WHERE d.task_id = t.id),
        (SELECT count(*) FROM task_dependencies d WHERE d.blocked_by_id = t.id),
        (SELECT count(*) FROM comments c WHERE c.task_id = t.id),
@@ -137,7 +138,7 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			key          string
 			assignees    string
 			labels       *string
-			openBlockers int
+			openBlockers *string
 			commissioned *string
 		)
 		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
@@ -153,7 +154,8 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		if err := json.Unmarshal([]byte(assignees), &t.Assignees); err != nil {
 			return nil, err
 		}
-		t.Blocked = openBlockers > 0
+		t.OpenBlockerIDs = splitIDs(openBlockers)
+		t.Blocked = len(t.OpenBlockerIDs) > 0
 		if commissioned != nil {
 			if err := json.Unmarshal([]byte(*commissioned), &t.Commissioned); err != nil {
 				return nil, err

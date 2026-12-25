@@ -2,10 +2,10 @@
 	import { LogOut, MonitorX } from '@lucide/svelte';
 	import { signOut, signOutEverywhere } from '$lib/components/shell/sign-out';
 	import { Button, Card } from '$lib/components/ui';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { t } from './messages';
-	import SettingRow from './SettingRow.svelte';
+	import SettingRow from '$lib/components/settings/SettingRow.svelte';
 </script>
 
 <SettingsSection title={t('sessions.title')}>

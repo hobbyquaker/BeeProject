@@ -123,7 +123,7 @@ describe('the booking and its task', () => {
 		expect(make(task(), { state: 'done' })).toMatchObject({ status_id: 4 });
 		// An offer's date is not certain.
 		const offer = make(task(), { state: 'quoted', appointment_start: day(3) });
-		expect(offer).not.toHaveProperty('status_id'); // the server leaves the parent where it is
+		expect(offer).not.toHaveProperty('status_id'); // the server knows where it starts
 		expect(offer).not.toHaveProperty('due_date');
 	});
 
@@ -296,6 +296,17 @@ describe('nextSteps', () => {
 		expect(steps([taken, other]).yours).toMatchObject([
 			{ kind: 'turn_down', commissions: [other] }
 		]);
+	});
+	it('has nobody accept or chase a quote for a task that is done', () => {
+		const offers = [booking({ state: 'quoted' }), booking({ state: 'requested' })];
+		const left = booking({ title: 'Something else', state: 'done' });
+		const done = { ...task(1), status_category: 'done' } as TaskSummary;
+		const s = nextSteps({
+			groups: [{ task: done, parent: null, commissions: [...offers, left] }],
+			next_actions: []
+		});
+		expect(s.yours).toMatchObject([{ kind: 'turn_down', commissions: offers }, { kind: 'pay' }]);
+		expect(s.waiting).toEqual([]);
 	});
 	it('keeps the order and sets apart what only takes patience; future dates are no step', () => {
 		const s = steps(

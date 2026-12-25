@@ -26,20 +26,18 @@
 
 	const shown = $derived(users.slice(0, pictures ?? (users.length > max ? max - 1 : max)));
 	const rest = $derived(users.slice(shown.length));
+	// On the pictures themselves: a Tooltip's wrapper has no box, so `-space-x` on the row does nothing.
+	const overlap = $derived(size === 'xs' || size === 'sm' ? '-ml-1.5' : '-ml-2');
 </script>
 
-<div
-	class="flex items-center {size === 'xs' || size === 'sm'
-		? '-space-x-1.5'
-		: '-space-x-2'} {className}"
->
-	{#each shown as user (user.id)}
-		<Avatar {user} {size} {tooltip} ring />
+<div class="flex items-center {className}">
+	{#each shown as user, i (user.id)}
+		<Avatar {user} {size} {tooltip} ring class={i > 0 ? overlap : ''} />
 	{/each}
 	{#if rest.length > 0}
 		<Tooltip text={rest.map((u) => u.name).join(', ')} disabled={!tooltip}>
 			<span
-				class="relative inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-semibold text-muted tabular ring-2 ring-surface {avatarSizes[
+				class="relative inline-flex shrink-0 items-center justify-center rounded-full bg-sunken font-semibold text-muted tabular ring-2 ring-surface {overlap} {avatarSizes[
 					size
 				]}"
 				role="img"

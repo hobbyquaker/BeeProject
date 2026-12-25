@@ -121,13 +121,13 @@ test('project settings: columns, labels, people; a viewer can look but not touch
 	await api.task(project, 'Buy the paint', { parent_id: task.id });
 	const detail = () => api.get(`/projects/${project.id}`);
 	const main = page.getByRole('main');
-	const tabs = main.getByRole('tablist').getByRole('tab');
+	const sections = main.getByRole('navigation', { name: 'Sections' }).getByRole('link');
 
 	await test.step('columns: rename one, add one', async () => {
 		await page.goto(`/p/${project.key}/settings`);
-		await tabs.nth(1).click();
-		await expect(page).toHaveURL(/section=columns/);
-		const rows = main.getByRole('tabpanel').getByRole('list').first().getByRole('listitem');
+		await sections.nth(1).click();
+		await expect(page).toHaveURL(/#columns$/);
+		const rows = main.locator('[data-section]').getByRole('list').first().getByRole('listitem');
 		await expect(rows).toHaveCount(5);
 		const name = rows.first().getByRole('textbox');
 		await name.fill('Someday');
@@ -140,15 +140,15 @@ test('project settings: columns, labels, people; a viewer can look but not touch
 	});
 
 	await test.step('labels: add one', async () => {
-		await tabs.nth(2).click();
+		await sections.nth(2).click();
 		await main.getByRole('textbox', { name: 'New label' }).fill('Garden');
 		await main.getByRole('textbox', { name: 'New label' }).press('Enter');
 		await expect.poll(async () => (await detail()).labels.map((l: Json) => l.name)).toEqual(['Garden']);
-		await expect(main.getByRole('tabpanel')).toContainText('Garden');
+		await expect(main.locator('[data-section]')).toContainText('Garden');
 	});
 
 	await test.step('people: add somebody as a viewer', async () => {
-		await tabs.nth(3).click();
+		await sections.nth(3).click();
 		// In the open menu only: the one just chosen from is still there while it fades.
 		const option = (by: { name: string | RegExp }) => page.locator('[role="listbox"][data-state="open"]').getByRole('option', by);
 		const add = main.getByRole('region').nth(1);
@@ -218,13 +218,13 @@ test('project settings: columns, labels, people; a viewer can look but not touch
 		await v.goto(`/p/${project.key}/settings`);
 		const settings = v.getByRole('main');
 		await expect(settings.getByRole('textbox', { disabled: false })).toHaveCount(0);
-		await settings.getByRole('tablist').getByRole('tab').nth(1).click();
-		await expect(settings.getByRole('tabpanel').getByRole('listitem')).toHaveCount(6);
-		await expect(settings.getByRole('tabpanel').getByRole('textbox', { disabled: false })).toHaveCount(0);
-		await expect(settings.getByRole('tabpanel').getByRole('button', { disabled: false })).toHaveCount(0);
-		await settings.getByRole('tablist').getByRole('tab').nth(3).click();
-		await expect(settings.getByRole('tabpanel').getByRole('combobox', { disabled: false })).toHaveCount(0);
-		await expect(settings.getByRole('tabpanel').getByRole('button', { disabled: false })).toHaveCount(1);
+		await settings.getByRole('navigation', { name: 'Sections' }).getByRole('link').nth(1).click();
+		await expect(settings.locator('[data-section]').getByRole('listitem')).toHaveCount(6);
+		await expect(settings.locator('[data-section]').getByRole('textbox', { disabled: false })).toHaveCount(0);
+		await expect(settings.locator('[data-section]').getByRole('button', { disabled: false })).toHaveCount(0);
+		await settings.getByRole('navigation', { name: 'Sections' }).getByRole('link').nth(3).click();
+		await expect(settings.locator('[data-section]').getByRole('combobox', { disabled: false })).toHaveCount(0);
+		await expect(settings.locator('[data-section]').getByRole('button', { disabled: false })).toHaveCount(1);
 		// And the server says the same.
 		const res = await vera.context.request.patch(`/api/v1/tasks/${task.id}`, { data: { title: 'Mine now' }, headers: { Origin: baseURL! } });
 		expect(res.status()).toBe(403);

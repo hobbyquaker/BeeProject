@@ -171,7 +171,7 @@ export type StepKind =
 	| 'chase'
 	| 'decide'
 	| 'compare'
-	/** Somebody else got the job, these still think they might. */
+	/** Somebody else got the job, or the task is done: these still think they might. */
 	| 'turn_down'
 	| 'make_appointment'
 	| 'appointment'
@@ -253,9 +253,11 @@ export function nextSteps(o: Pick<CommissionOverview, 'groups' | 'next_actions'>
 			const key = `${kind}-${commissions[0].id}`;
 			steps.push({ key, kind, task: g.task, priority, commissions, waiting });
 		};
+		// Nobody is hired for finished work any more, whoever ticked it off (docs/api.md has `decide`).
+		const finished = g.task.status_category === 'done';
 		for (const lot of lots(g.commissions.filter((c) => c.state !== 'rejected'))) {
 			const offers = lot.filter(isOffer);
-			if (offers.length > 0 && lot.some(isBooked)) add('turn_down', offers);
+			if (offers.length > 0 && (finished || lot.some(isBooked))) add('turn_down', offers);
 			else if (offers.length === 1) add(stepOf(offers[0]), offers);
 			else if (offers.length > 1) {
 				const quoted = offers.filter((c) => c.state === 'quoted');
@@ -286,8 +288,7 @@ export function taskDates(
 
 /**
  * The subtask for a job that gets one of its own. Booked work is under way, or ready while its
- * day is ahead, and is planned for that day. Without anybody booked the server gives it a status that
- * leaves the parent where it is.
+ * day is ahead, and is planned for that day. Without anybody booked it starts where any new subtask does.
  */
 export function subtaskFor(
 	title: string,

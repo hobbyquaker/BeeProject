@@ -83,14 +83,17 @@ export function layoutRedirect(url: Address, phone: boolean): string | null {
 	return phone ? toPhone(url) : toDesktop(url);
 }
 
-/** The person's own settings (item 67); project settings are a view of the project. */
-export const isSettings = (pathname: string): boolean => /^\/settings\/?$/.test(pathname);
+/** The administration of the instance, for admins (D-40). */
+export const isAdmin = (pathname: string): boolean => /^\/admin\/?$/.test(pathname);
+/** The person's own settings (item 67) or the administration; project settings are a view of the project. */
+export const isSettings = (pathname: string): boolean =>
+	/^\/settings\/?$/.test(pathname) || isAdmin(pathname);
 export const isWiki = (pathname: string): boolean => /^\/wiki(\/|$)/.test(pathname);
 
 /**
  * The wiki belongs to no project and has the same address on every device, so its links can be passed
  * around and stand in its pages. Only the frame around it differs (the app layout chooses it).
- * The same goes for the person's own settings, which e-mails link to.
+ * The same goes for the person's own settings, which e-mails link to, and for the administration.
  */
 export const sameInBoth = (pathname: string): boolean => isWiki(pathname) || isSettings(pathname);
 

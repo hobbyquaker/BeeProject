@@ -1,6 +1,7 @@
 /**
- * Ticking a task off while somebody is booked for it: is their work done too? Asked once, for all
- * bookings of the task together. Offers nobody has taken yet are left alone.
+ * Ticking a task off while somebody is booked for it, or its quotes are still open: is their work
+ * done too, and should the quotes be marked as turned down (D-44)? Asked once, for all of the task
+ * together: with both, the quotes are a box to tick below the question about the work.
  *
  * Whatever gives a task another status here calls one of these two when the server has said yes:
  *
@@ -8,23 +9,29 @@
  *   void settleStatus(before, after);                // it has none: a toast with undo appears if a booking changed
  *
  * Both also know the way back: when the task is opened again in this tab, the bookings that were
- * done with it are booked again, unless somebody has touched them since.
+ * done with it are booked again and its quotes are open again, unless somebody has touched them since.
  */
-import { api, type Commission, type Id, type TaskSummary } from '$lib/api';
-import { confirm } from '$lib/components/ui';
-import { t as core } from '$lib/i18n/index.svelte';
+import { api, type Commission, type CommissionState, type Id, type TaskSummary } from '$lib/api';
+import { confirmWith } from '$lib/components/ui';
+import { i18n, t as core } from '$lib/i18n/index.svelte';
 import { currentProject } from '$lib/stores/projects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
-import { formatPeriod, nameOf, names } from './format';
+import { formatPeriod, money, nameOf, names } from './format';
+import { isOffer } from './logic';
 import { providerMoment } from './provider';
 import { t } from './messages';
 import { memory } from './suggestions.svelte';
 
-/** The answers of this tab by task: what was asked about, and what was set to done (as saved). */
-const answers = new Map<Id, { asked: string[]; done: Commission[] }>();
+/** A booking that was changed with the tick, as saved, and the state it had. */
+interface Changed {
+	now: Commission;
+	was: CommissionState;
+}
+/** The answers of this tab by task: what was asked about, and what was changed. */
+const answers = new Map<Id, { asked: string[]; changed: Changed[] }>();
 
-const keyOf = (c: Commission) => `work:${c.id}`;
+const keyOf = (c: Commission) => `${isOffer(c) ? 'quote' : 'work'}:${c.id}`;
 
 /**
  * The status of a task was changed by hand from `before` to `after`. Resolves when the question,
@@ -52,37 +59,84 @@ export async function settleStatus(before: TaskSummary, after: TaskSummary): Pro
 }
 
 async function ask(task: TaskSummary): Promise<string | null> {
-	if (!task.commissioned || !currentProject.canEdit) return null;
+	if (!task.commission_open_count || !currentProject.canEdit) return null;
 	if (task.project_id !== currentProject.project?.id) return null;
-	let open: Commission[];
+	let all: Commission[];
 	try {
-		open = await api.commissions.list(task.id);
+		all = await api.commissions.list(task.id);
 	} catch {
 		return null; // the task is done all the same, and the booking stays in the overview
 	}
 	// Ticked and unticked right away: nothing to ask.
 	if (tasks.get(task.id)?.status_category !== 'done') return null;
-	open = open.filter((c) => c.state === 'commissioned' && !memory.has(keyOf(c)));
-	if (open.length === 0) return null;
+	const open = all.filter((c) => !memory.has(keyOf(c)));
+	const work = open.filter((c) => c.state === 'commissioned');
+	const quotes = open.filter(isOffer);
+	if (work.length + quotes.length === 0) return null;
 
-	const yes = await confirm({
-		title: title(open),
-		body: body(open),
-		confirmLabel: t('do.confirm_done'),
-		cancelLabel: t('along.no')
-	});
-	const answer = { asked: open.map(keyOf), done: [] as Commission[] };
+	const { finish, turnDown } = await question(work, quotes);
+	const answer = { asked: [...work, ...quotes].map(keyOf), changed: [] as Changed[] };
 	answers.set(task.id, answer);
-	if (!yes) {
-		answer.asked.forEach(memory.add);
-		return null;
-	}
+	if (!finish) work.map(keyOf).forEach(memory.add);
+	if (!turnDown) quotes.map(keyOf).forEach(memory.add);
+	const set = async (list: readonly Commission[], state: CommissionState) => {
+		for (const c of list)
+			answer.changed.push({ now: await api.commissions.update(c.id, { state }), was: c.state });
+	};
 	try {
-		for (const c of open) answer.done.push(await api.commissions.update(c.id, { state: 'done' }));
+		if (finish) await set(work, 'done');
+		if (turnDown) await set(quotes, 'rejected');
 	} catch (e) {
 		toast.error(e);
 	}
-	return answer.done.length ? t('did.done', { who: names(answer.done) }) : null;
+	const now = answer.changed.map((x) => x.now);
+	const [done, rejected] = [
+		now.filter((c) => c.state === 'done'),
+		now.filter((c) => c.state === 'rejected')
+	];
+	return (
+		[
+			done.length ? t('did.done', { who: names(done) }) : '',
+			rejected.length ? t('did.rejected', { who: names(rejected) }) : ''
+		]
+			.filter(Boolean)
+			.join('. ') || null
+	);
+}
+
+async function question(
+	work: readonly Commission[],
+	quotes: readonly Commission[]
+): Promise<{ finish: boolean; turnDown: boolean }> {
+	const list = new Intl.ListFormat(i18n.tag, { type: 'conjunction' }).format(quotes.map(quoteText));
+	if (work.length === 0) {
+		const { ok } = await confirmWith({
+			title:
+				quotes.length > 1
+					? t('along.quotes', { count: quotes.length })
+					: t('along.quote', { who: nameOf(quotes[0]) }),
+			body: t('along.quotesBody', { list }),
+			confirmLabel: t('do.turn_down'),
+			cancelLabel: t('along.keep')
+		});
+		return { finish: false, turnDown: ok };
+	}
+	const { ok, ticked } = await confirmWith({
+		title: title(work),
+		body: body(work),
+		option: quotes.length ? t('along.option', { list }) : undefined,
+		confirmLabel: t('do.confirm_done'),
+		cancelLabel: t('along.no')
+	});
+	return { finish: ok, turnDown: ticked };
+}
+
+/** "Miller (quote: €900)". */
+function quoteText(c: Commission): string {
+	const who = nameOf(c);
+	if (c.state === 'requested') return t('along.asked', { who });
+	if (c.quote_cents === null) return t('along.unpriced', { who });
+	return t('along.priced', { who, money: money(c.quote_cents, currentProject.project!.currency) });
 }
 
 function title(open: readonly Commission[]): string {
@@ -113,19 +167,25 @@ async function reopen(taskId: Id): Promise<void> {
 	if (!answer) return;
 	answers.delete(taskId);
 	answer.asked.forEach(memory.remove);
-	if (answer.done.length === 0) return;
-	const again: Commission[] = [];
+	if (answer.changed.length === 0) return;
+	const work: Commission[] = [];
+	const quotes: Commission[] = [];
 	try {
-		const now = await api.commissions.list(taskId);
-		for (const c of answer.done) {
+		const list = await api.commissions.list(taskId);
+		for (const { now, was } of answer.changed) {
 			// Paid, or the final amount entered meanwhile: then the work is done.
-			if (now.find((x) => x.id === c.id)?.updated_at !== c.updated_at) continue;
-			again.push(await api.commissions.update(c.id, { state: 'commissioned' }));
+			if (list.find((x) => x.id === now.id)?.updated_at !== now.updated_at) continue;
+			const c = await api.commissions.update(now.id, { state: was });
+			(isOffer(c) ? quotes : work).push(c);
 		}
 	} catch (e) {
 		toast.error(e);
 	}
-	if (again.length) toast.info(t('along.again', { count: again.length, who: nameOf(again[0]) }));
+	const said = [
+		work.length ? t('along.again', { count: work.length, who: nameOf(work[0]) }) : '',
+		quotes.length ? t('along.quoteAgain', { count: quotes.length, who: nameOf(quotes[0]) }) : ''
+	].filter(Boolean);
+	if (said.length) toast.info(said.join('. '));
 }
 
 /** Put a task back to the status, and on the board to the place, it had before. */

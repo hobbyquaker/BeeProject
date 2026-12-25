@@ -2,7 +2,7 @@
 	import { ImagePlus } from '@lucide/svelte';
 	import { Avatar, Button, Card } from '$lib/components/ui';
 	import { profile } from '$lib/features/profile';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { t } from './messages';
 </script>

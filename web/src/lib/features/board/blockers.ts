@@ -9,7 +9,7 @@ const cache = new Map<Id, { stamp: string; promise: Promise<TaskLink[]> }>();
 
 /** The blockers of a task that are not done yet (tasks the user may not see come as `restricted`). */
 export function openBlockers(task: TaskSummary): Promise<TaskLink[]> {
-	const stamp = `${task.updated_at}/${task.blocked_by_count}`;
+	const stamp = `${task.updated_at}/${task.open_blocker_ids.join()}`;
 	const hit = cache.get(task.id);
 	if (hit && hit.stamp === stamp) return hit.promise;
 	const promise = api.tasks

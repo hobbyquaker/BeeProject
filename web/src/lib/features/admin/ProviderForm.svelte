@@ -14,7 +14,7 @@
 	import { Button, FormActions, Input, Select } from '$lib/components/ui';
 	import { codeText, failure, kindName } from '$lib/features/assistant/logic';
 	import { i18n } from '$lib/i18n/index.svelte';
-	import { t } from './assistant-messages';
+	import { t } from '$lib/features/settings/assistant-messages';
 
 	interface Props {
 		config: AssistantConfig;

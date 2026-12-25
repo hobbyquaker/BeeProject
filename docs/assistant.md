@@ -39,7 +39,8 @@ the prompt says what is out of scope.
   could see and do in the UI (project roles, viewer = read only). Applying a proposal goes through the normal API
   path as that user; the activity log says "(vom Assistenten vorgeschlagen)".
 - **Admins.** A new instance role: `BEE_ADMINS` (comma-separated e-mail addresses) makes users admins (`/me` carries
-  `admin: true`). Only admins see and change the assistant's instance settings. Nothing else depends on the role yet.
+  `admin: true`). Only admins see and change the assistant's instance settings, on the administration page
+  (`/admin`). Personal instructions and notes are in one's own settings (`/settings#assistant`).
 - **Persistence.** Conversations are stored in SQLite (per user; list, rename, delete; kept until deleted, with a
   cap per user).
 - **Providers.** Kinds `anthropic` (official Go SDK), `openai` (a named preset of the compatible adapter with the
@@ -134,7 +135,8 @@ when web access is on. `create_provider` and `update_provider` write the instanc
 - **Always a card after a web search**, in every write mode (the taint rule).
 - **Search queries** hold the business's name, kind of service and place, nothing else (prompt); the query is shown in
   the chat. Nothing BeeProject adds to the web tools' declaration comes from a project.
-- An e-mail address on file is not shown to the model, only that there is one.
+- **The model sees every field** of a service provider: contact person, phone, e-mail, website, address and note. They go to
+  the AI provider whenever the assistant reads the address book or a booking.
 
 ## Memory
 - **Personal notes** (per user, up to 40 × 300 characters) and **shared notes** (household, same limits), plus
@@ -153,8 +155,8 @@ when web access is on. `create_provider` and `update_provider` write the instanc
   `always`, a checked, undoable batch that can never delete); comments, descriptions and wiki text from other people
   are marked as data. In `always` mode proposals that touch more than a set number of items, or wiki pages, still
   ask.
-- Privacy: the settings say what leaves the system and to whom; e-mail addresses of other users are never sent
-  (names only); attachments' contents are not sent (images and files are named, not read) in 1.x.
+- Privacy: the settings say what leaves the system and to whom; the contact details of service providers are sent when
+  they are read; e-mail addresses of users are never sent (names only); attachments' contents are not sent (images and files are named, not read) in 1.x.
 
 ## A conversation's prefix never changes
 Current Claude models bind the reasoning of every answer (its thinking blocks) to the conversation that produced it:

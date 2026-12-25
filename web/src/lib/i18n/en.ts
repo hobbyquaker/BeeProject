@@ -100,7 +100,7 @@ export const en = {
 	'nav.shopping': 'Shopping',
 	'nav.decisions': 'Decisions',
 	'nav.contractors': 'Service providers',
-	'nav.settings': 'Settings',
+	'nav.settings': 'Project settings',
 	'nav.wiki': 'Wiki',
 	'nav.collapse': 'Collapse sidebar',
 	'nav.expand': 'Expand sidebar',

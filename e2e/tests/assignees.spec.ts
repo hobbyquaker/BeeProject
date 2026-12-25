@@ -22,6 +22,10 @@ test('a task for two: chosen in the panel, seen live, and up next for both', asy
 	await expect(who).toHaveAccessibleName(`Who: Olga Meier and ${nora.name}`);
 	await expect(card.getByRole('img', { name: 'Olga Meier' })).toBeVisible();
 	await expect(card.getByRole('img', { name: nora.name })).toBeVisible();
+	// Their pictures overlap.
+	const picture = async (name: string) => (await card.getByRole('img', { name }).boundingBox())!;
+	const [first, second] = [await picture('Olga Meier'), await picture(nora.name)];
+	expect(first.x + first.width - second.x).toBeCloseTo(6, 0);
 
 	// It is in the list of each, and the filter by person finds it through either.
 	for (const p of [page, nora.page]) {

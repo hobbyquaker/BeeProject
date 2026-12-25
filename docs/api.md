@@ -41,7 +41,7 @@ docs/                  this contract
 | `BEE_OIDC_SCOPES` | `openid profile email` | |
 | `BEE_DEV_AUTH` | `false` | enables `POST /auth/dev-login`; for local development only, logs a loud warning |
 | `BEE_MAX_UPLOAD_MB` | `25` | per file |
-| `BEE_ADMINS` | – | e-mail addresses of the instance's admins, separated by commas, compared without regard to case with the address of the signed-in account. Admins set up the assistant (see *Assistant*); nothing else depends on the role. Without it there is no admin, nobody can configure the assistant and it stays off |
+| `BEE_ADMINS` | – | e-mail addresses of the instance's admins, separated by commas, compared without regard to case with the address of the signed-in account. Admins set up the assistant (see *Assistant*) and see the administration page (see *Administration*); nothing else depends on the role. Without it there is no admin, nobody can configure the assistant and it stays off |
 | `BEE_DEV_FAKE_LLM` | `false` | tests only, needs `BEE_DEV_AUTH`: mounts a scripted language model at `/dev/fake-llm/` (see *Assistant*, the fake provider) |
 | `BEE_SOURCE_URL` | – | where the source of the running version is (http or https); shown as "Source" in the account menu, no link without it |
 | `BEE_SMTP_HOST`, `BEE_SMTP_PORT`, `BEE_SMTP_FROM`, `BEE_SMTP_USERNAME`, `BEE_SMTP_PASSWORD`, `BEE_SMTP_TLS` | – | the mail server for notifications and summaries; without a host no mail is sent (see *Watching, e-mail and the summary*) |
@@ -125,6 +125,7 @@ docs/                  this contract
  "position": 1024.0,
  "subtask_count": 5, "subtask_done_count": 3,
  "blocked": true,                 // has at least one blocker that is not done
+ "open_blocker_ids": [9],         // those blockers, by id; also tasks of projects the caller cannot see. [] when not blocked
  "blocked_by_count": 1, "blocks_count": 2,
  "comment_count": 4, "attachment_count": 1,
  "open_decision_count": 1,           // decisions on this task that are still open
@@ -252,8 +253,10 @@ docs/                  this contract
 - `GET /projects/{id}` → `Project` plus `statuses: [Status]`, `labels: [Label]`
 - `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?, multiple_assignees?, color?}` → `Project` (owner).
   `multiple_assignees: false` limits the project to one person per task from now on; tasks that have several keep them
-  (`shared_task_count` says how many open ones there are). `color` is a palette key (a lower-case word, at most 20
-  letters, digits and hyphens), `null` for none; the server does not know the palette.
+  (`shared_task_count` says how many open ones there are). `color` is a key of the palette (`rose`,
+  `peach`, `vanilla`, `pistachio`, `sage`, `lagoon`, `sky`, `lavender`, `lilac`, `stone`; anything else → 422) or `null`
+  for none: the interface then takes a colour that follows from the project's id, the same for everybody. What a key
+  looks like in the light and the dark theme is the interface's business (`web/src/app.css`).
 - `DELETE /projects/{id}` (owner) → 204
 - `PUT /projects/{id}/members/{user_id}` `{role}` → `Member` (owner; adds or changes)
 - `DELETE /projects/{id}/members/{user_id}` → 204 (owner; and everyone for their own user id, in any role: leaving the project. The last owner cannot be removed, leave or be demoted → 409). The person removed gets `project.updated` once more and then 404 for the project.
@@ -291,8 +294,9 @@ docs/                  this contract
   new column, `started_at`, `completed_at` and "unblocked" follow as if somebody had moved it, and the activity row says
   `"automatic": true`. A `PATCH` or `move` with another `status_id` is a 422 with code `status_from_subtasks` (the status it
   has is accepted, so `move` still orders within the column). A task that loses its last subtask keeps its status and can be
-  moved again. A subtask created without `status_id` starts in the status its task has at that moment, so the task stays
-  where it is; under a task that is done it starts in the first `ready` status (without one, the project's first).
+  moved again. A subtask created without `status_id` starts in the project's first status, whatever the status of its task.
+  Only the first subtask of a task starts in the status the task has at that moment, because the task follows it from then
+  on; if the task is done, in the first `active` status (without one, the project's first).
   At the start of the server, tasks from before this rule are brought in line, without notifications and with the dates of
   their subtasks.
 - `GET /tasks/{id}` → `Task`. Also `GET /tasks/by-ref/{ref}` → `Task`.
@@ -359,7 +363,8 @@ Rules (implemented in `internal/todo`):
 1. Candidates are all tasks and subtasks of the project that are not in a `done` status.
 2. A task is **blocked** if any of its blockers is not done. A subtask is also blocked if its parent is blocked, except by
    a blocker that is a subtask of the same parent or that itself waits for this subtask (both would wait forever).
-   `TaskSummary.blocked` only knows the task's own blockers, so a subtask in `blocked` may carry `false` there.
+   `TaskSummary.blocked` only knows the task's own blockers, so a subtask in `blocked` may carry `false` there. A client that
+   shows the same elsewhere (the board) works it out from the parent's `open_blocker_ids`.
 3. A top-level task is not listed itself while subtasks of it are listed; they stand in for it. If none of its open
    subtasks is listed (all still in the backlog), the task stays in the list, so started work does not vanish. A task
    whose subtasks are all done is done itself. As its status cannot be set, a client offers no "start" or "done" on a task
@@ -521,6 +526,8 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   `planned` → find, `requested` → wait_for_quote, `quoted` → decide, `commissioned` with a missing, future or still
   running appointment → wait_for_appointment, `commissioned` with one that is over → confirm_done (is it done?), `done`
   and not paid (something is still open) → pay. Whose turn each of them is: *Todo view*, rule 9. So every commission that `commission_open_count` counts has exactly one action.
+  The action does not look at the task: the open quotes of a task that is done keep `wait_for_quote` and `decide`; the web
+  interface shows "still to turn down" for them, and offers to turn them down when somebody ticks the task off.
   `appointments` are those of commissions that are neither `done` nor `rejected` (tentative ones before the order too,
   see the commission's `state`) and that are not over yet, by start. "Today" is the server's local date.
   `groups` follow the todo order as well. `state` filters only `groups`; everything else always covers all commissions.
@@ -739,6 +746,24 @@ while the server was down is sent late, up to 12 hours.
 - Sending never blocks a request. A message the server does not take is tried again after 1, 5 and 15 minutes, 1, 3, 6 and 12
   hours and then given up; one that is refused for good (5xx) at once; both are logged. Delivery is at least once: a crash
   between the mail server's answer and the note of it sends the same message (same `Message-ID`) again.
+
+### Administration
+- `GET /instance` → what the installation is, for admins (everybody else 403 `forbidden`). Read only: all of it is set in the
+  server's environment. No account names, passwords or tokens, and nothing about who gets which mail.
+
+```jsonc
+{"version": "v1.2.0", "base_url": "https://bee.example.org",
+ "sign_in": "id.example.org",               // host of the identity provider, "" without one
+ "dev_auth": false,                         // BEE_DEV_AUTH: anybody can sign in as anybody
+ "admins": ["olga@example.org"], "users": 3, "projects": 5,   // everybody's projects, archived ones included
+ "max_upload_mb": 25, "default_locale": "de", "default_timezone": "Europe/Berlin",
+ "wiki_mirror": false,                      // whether BEE_WIKI_REMOTE_URL is set
+ "mail": {"available": true, "server": "mail.example.org:587", "from": "bee@example.org",   // "" without a mail server
+          "waiting": 0,                     // decided on and not taken by the mail server yet
+          "failed": 0,                      // given up since the last one that went out
+          "last_sent_at": "…" | null,       // test messages are not counted
+          "last_error": "…" | null}}        // why the newest of those waiting or given up did not go out
+```
 
 ### Assistant (design in [assistant.md](assistant.md))
 
@@ -1081,9 +1106,10 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/p/{key}/shopping` | shopping overview |
 | `/p/{key}/decisions` | open decisions, with a review mode |
 | `/p/{key}/contractors` | commissions: next actions, appointments, costs |
-| `/p/{key}/settings` | project settings: general, statuses, labels, members |
+| `/p/{key}/settings` | what applies to everybody in the project: `#general` (name, description, date, currency, colour, several people per task, archive, delete), `#columns`, `#labels`, `#members`; `?section=` of older links works too |
 | `?task=BEE-42` on any project route | task detail side panel (deep-linkable) |
-| `/settings` | the person's own settings: profile, appearance, language, notifications and e-mail (`#notifications`), sessions |
+| `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (e-mail, summary, watched projects), `#assistant` |
+| `/admin` | what applies to the whole instance, for admins: `#assistant`, `#mail`, `#instance` (`/settings#assistant-admin` leads there) |
 | `/wiki`, `/wiki/{path}` | the wiki: overview, page; on a page `?edit` and `?history` (`&rev=`) |
 | `/wiki?new` (`&parent=`, `&title=`) | the form for a new wiki page |
 | `/wiki/_search?q=`, `/wiki/_recent`, `/wiki/_print?path=&subtree` | search, recent changes, print view (no slug has an underscore) |
@@ -1092,5 +1118,5 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/m/{key}/{view}` | the same views as under `/p/{key}/` in the phone layout, plus `more` and `notifications`; `/m/{key}` is the last view; `/m/projects` is the overview, `/m/more` is "More" for somebody without a project |
 
 A phone is sent from the desktop address to the phone address and any other device the other way round, query and
-hash included, so links may use either. The wiki and `/settings` have one address for all devices; a phone shows them in the phone layout.
+hash included, so links may use either. The wiki, `/settings` and `/admin` have one address for all devices; a phone shows them in the phone layout.
 The assistant has no address: on a phone it lies over the page one came from, as an entry in the history of its own.

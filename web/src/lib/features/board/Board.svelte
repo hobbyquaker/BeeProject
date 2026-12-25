@@ -172,7 +172,8 @@
 				meId,
 				// With cards of their own, every card speaks for itself.
 				subtasks: own ? undefined : subtasks.get(x.id),
-				parent: parentOf(x)
+				parent: parentOf(x),
+				known: tasks
 			});
 	});
 	const visible = $derived.by(() => {

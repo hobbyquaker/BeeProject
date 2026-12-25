@@ -19,10 +19,11 @@
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
 	import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
+	import { tasks } from '$lib/stores/tasks.svelte';
 	import BlockersTip from './BlockersTip.svelte';
 	import { openBlockers } from './blockers';
 	import { m } from './messages';
-	import { waitingTask } from './model';
+	import { waitingFor } from './model';
 
 	interface Props {
 		task: TaskSummary;
@@ -42,7 +43,7 @@
 	const overdue = $derived(!done && dueIn !== null && dueIn < 0);
 	const dueSoon = $derived(!done && dueIn !== null && dueIn >= 0 && dueIn <= 1);
 	/** Whose blockers hold this up: its own, or those of the task it belongs to. */
-	const waiting = $derived(waitingTask(task, parent));
+	const waiting = $derived(waitingFor(task, parent, tasks));
 	/** Somebody booked is on it: named, so the card does not look like work of one's own. */
 	const provider = $derived(done ? null : task.commissioned);
 
@@ -155,13 +156,13 @@
 			{#if waiting}
 				<Tooltip side="bottom" disabled={!tips}>
 					{#snippet content()}<BlockersTip
-							task={waiting}
-							inherited={waiting.id !== task.id}
+							{waiting}
+							inherited={waiting.task.id !== task.id}
 						/>{/snippet}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<span
 						class="inline-flex h-5 items-center gap-1 rounded-full bg-danger-soft px-1.5 text-[0.6875rem] font-semibold text-danger-text"
-						onpointerenter={() => tips && void openBlockers(waiting).catch(() => {})}
+						onpointerenter={() => tips && void openBlockers(waiting.task).catch(() => {})}
 					>
 						<Hourglass size={11} strokeWidth={2.4} aria-hidden="true" />
 						{m('board.card.blocked')}

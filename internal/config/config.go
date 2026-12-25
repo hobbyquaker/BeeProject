@@ -16,6 +16,9 @@ import (
 
 // Config is the validated configuration of one instance.
 type Config struct {
+	// Version is the running build's; the program sets it, not the environment.
+	Version string
+
 	Listen  string
 	DataDir string
 	// BaseURL is the public URL without a trailing slash.
@@ -30,7 +33,7 @@ type Config struct {
 	MaxUploadMB int
 
 	// Admins are the e-mail addresses of the instance's admins (BEE_ADMINS), lower case. An admin
-	// sets up the assistant; nothing else depends on the role. Without any, nobody can.
+	// sets up the assistant and sees the administration page; nothing else depends on the role. Without any, nobody can.
 	Admins []string
 	// FakeLLM mounts a scripted language model at /dev/fake-llm/ for end-to-end tests of the
 	// assistant (BEE_DEV_FAKE_LLM; only with BEE_DEV_AUTH).

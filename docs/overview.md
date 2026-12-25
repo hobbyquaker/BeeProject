@@ -15,6 +15,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 **Projects and users**
 - Several projects, each with a key (`BEE`); tasks are `BEE-42`.
 - A project may have a target date (the wedding day, the move), shown as a countdown and in the timeline.
+- A project has a colour from a palette of ten quiet pastels, chosen by its owners.
+- Settings are in three places: one's own, the project's, and the administration of the whole instance for admins.
 - Sign-in only through OIDC; users are created on first login.
 - Project members with the roles owner, member, viewer.
 

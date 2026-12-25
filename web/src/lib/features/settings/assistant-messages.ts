@@ -1,6 +1,6 @@
 import { defineMessages } from '$lib/i18n/index.svelte';
 
-/** The two sections about the assistant: everybody's own, and the admins'. */
+/** The two sections about the assistant: everybody's own here, and the admins' under `/admin`. */
 export const t = defineMessages({
 	en: {
 		'mine.title': 'Assistant',
@@ -34,8 +34,8 @@ export const t = defineMessages({
 		'notes.byPerson': 'by {name}',
 		'notes.byYou': 'by you',
 
-		'admin.title': 'Assistant for everybody',
-		'admin.hint': 'Only admins see this part. It holds for the whole installation.',
+		'admin.title': 'Assistant',
+		'admin.hint': 'Who answers, what it may do, and how much a day.',
 		'first.title': 'The assistant is off',
 		'first.text':
 			'It answers questions about your projects, plans along and writes tasks and wiki pages. For that it needs an account with a provider of AI models, or a model on a computer of your own.',
@@ -179,8 +179,8 @@ export const t = defineMessages({
 		'notes.byPerson': 'von {name}',
 		'notes.byYou': 'von dir',
 
-		'admin.title': 'Assistent für alle',
-		'admin.hint': 'Diesen Teil sehen nur Admins. Er gilt für die ganze Installation.',
+		'admin.title': 'Assistent',
+		'admin.hint': 'Wer antwortet, was er darf und wie viel am Tag.',
 		'first.title': 'Der Assistent ist aus',
 		'first.text':
 			'Er beantwortet Fragen zu euren Projekten, plant mit und schreibt Aufgaben und Wiki-Seiten. Dafür braucht er ein Konto bei einem Anbieter von KI-Modellen oder ein Modell auf einem eigenen Rechner.',

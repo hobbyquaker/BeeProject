@@ -1,9 +1,9 @@
-/** Colours derived from data: avatar backgrounds, project tiles, label tints. */
+/** Colours derived from data: avatar backgrounds, label tints. Projects: projectColor.ts. */
 
 /** Hues that sit well next to honey amber and read with white text in both themes. */
 const HUES = [18, 42, 105, 150, 178, 205, 232, 262, 292, 328, 352];
 
-/** A stable, pleasant colour for an id (users, projects). */
+/** A stable, pleasant colour for an id (users, the subtasks of one task). */
 export function colorForId(id: number): string {
 	const hue = HUES[Math.abs(Math.trunc(id)) % HUES.length];
 	return `oklch(0.58 0.125 ${hue})`;

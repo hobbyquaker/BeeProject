@@ -54,6 +54,7 @@
 		Popover,
 		PriorityIcon,
 		ProgressBar,
+		ProjectMark,
 		ProjectTile,
 		SegmentedControl,
 		Select,
@@ -81,7 +82,8 @@
 		toDateString
 	} from '$lib/i18n/index.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { SWATCHES } from '$lib/utils/color';
+	import { colorForId, SWATCHES } from '$lib/utils/color';
+	import { colorName, PROJECT_COLORS } from '$lib/utils/projectColor';
 	import Showcase from './Showcase.svelte';
 
 	const users: User[] = [
@@ -174,9 +176,9 @@
 	<Showcase title="Brand" note="Logo (task 5): the mark and the wordmark for each theme.">
 		<Logo size={64} />
 		<Logo variant="wordmark" size={48} />
-		<ProjectTile project={{ id: 100, key: 'BAD' }} size="lg" />
-		<ProjectTile project={{ id: 106, key: 'FEST' }} />
-		<ProjectTile project={{ id: 112, key: 'GAR' }} size="sm" />
+		<ProjectTile project={{ id: 100, key: 'BAD', color: 'sky' }} size="lg" />
+		<ProjectTile project={{ id: 106, key: 'FEST', color: 'lilac' }} />
+		<ProjectTile project={{ id: 112, key: 'GAR', color: 'sage' }} size="sm" />
 	</Showcase>
 
 	<Showcase
@@ -188,6 +190,46 @@
 				<div class="flex flex-col gap-1.5">
 					<div class="h-10 rounded-lg border border-line" style="background: var(--{token})"></div>
 					<span class="font-mono text-[0.6875rem] text-muted">{token}</span>
+				</div>
+			{/each}
+		</div>
+	</Showcase>
+
+	<Showcase
+		title="Project colours"
+		note="Ten pastels, stored as a key (utils/projectColor.ts). The tile, and ProjectMark as a dot, a chip and a tab."
+	>
+		<div class="grid w-full grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
+			{#each PROJECT_COLORS as color, i (color)}
+				{const project = $derived({ id: i, key: 'BAD', color })}
+				<div class="flex items-center gap-2.5">
+					<ProjectTile {project} />
+					<div class="flex flex-col gap-1">
+						<span class="flex items-center gap-1.5 text-[0.8125rem] text-fg">
+							<ProjectMark {project} />{colorName(color)}
+						</span>
+						<ProjectMark {project} as="chip" text="BAD-12" class="self-start" />
+					</div>
+				</div>
+			{/each}
+		</div>
+		<!-- Beside the left edge that the subtasks of one task share. -->
+		<div class="grid w-full gap-3 sm:grid-cols-3">
+			{#each [{ color: 'sky', key: 'BAD', title: 'Fliesen aussuchen', family: null }, { color: 'lilac', key: 'FEST', title: 'Band anfragen', family: 1 }, { color: 'sage', key: 'GAR', title: 'Hochbeet bauen', family: 4 }] as c, i (c.key)}
+				{const project = $derived({ id: i, key: c.key, color: c.color })}
+				<div
+					class="relative overflow-clip rounded-xl border border-line bg-surface px-3 pt-3 pb-2.5 shadow-xs"
+				>
+					<ProjectMark {project} as="tab" />
+					{#if c.family !== null}
+						<span
+							class="absolute inset-y-0 left-0 w-[3px]"
+							style="background: {colorForId(c.family)}"
+							aria-hidden="true"
+						></span>
+					{/if}
+					<ProjectMark {project} as="chip" text="{c.key}-{i + 7}" />
+					<p class="mt-1 text-sm font-medium text-fg">{c.title}</p>
 				</div>
 			{/each}
 		</div>

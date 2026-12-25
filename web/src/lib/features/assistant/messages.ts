@@ -231,11 +231,12 @@ export const t = defineMessages({
 		'privacy.provider': 'the provider',
 		'privacy.what': 'While you talk to it, this goes to {provider}:',
 		'privacy.reads':
-			'your messages, instructions and notes, and what it looks up for the answer: tasks, comments, shopping lists, decisions, bookings, names of people.',
+			'your messages, instructions and notes, and what it looks up for the answer: tasks, comments, shopping lists, decisions, bookings, service providers with their phone number, e-mail and address, names of people.',
 		'privacy.wikiOn': 'pages of the wiki, when it reads them.',
 		'privacy.wikiOff': 'nothing from the wiki. It may not read it.',
 		'privacy.web': 'what it searches the web for. {provider} does the search and opens the pages.',
-		'privacy.not': 'no e-mail addresses, and no contents of pictures and files.',
+		'privacy.not':
+			'no e-mail addresses of the people who use BeeProject, and no contents of pictures and files.',
 		'privacy.others':
 			'It only sees what you may see yourself. While nobody uses it, nothing is sent.',
 
@@ -477,11 +478,12 @@ export const t = defineMessages({
 		'privacy.provider': 'den Anbieter',
 		'privacy.what': 'Während du mit ihm sprichst, geht an {provider}:',
 		'privacy.reads':
-			'deine Nachrichten, Anweisungen und Notizen, und was er für die Antwort nachsieht: Aufgaben, Kommentare, Einkaufslisten, Entscheidungen, Beauftragungen, Namen von Personen.',
+			'deine Nachrichten, Anweisungen und Notizen, und was er für die Antwort nachsieht: Aufgaben, Kommentare, Einkaufslisten, Entscheidungen, Beauftragungen, Dienstleister mit Telefonnummer, E-Mail und Adresse, Namen von Personen.',
 		'privacy.wikiOn': 'Seiten aus dem Wiki, wenn er sie liest.',
 		'privacy.wikiOff': 'nichts aus dem Wiki. Das darf er nicht lesen.',
 		'privacy.web': 'wonach er im Web sucht. Die Suche und die Seiten übernimmt {provider}.',
-		'privacy.not': 'keine E-Mail-Adressen und keine Inhalte von Bildern und Dateien.',
+		'privacy.not':
+			'keine E-Mail-Adressen der Personen, die BeeProject benutzen, und keine Inhalte von Bildern und Dateien.',
 		'privacy.others':
 			'Er sieht nur, was du selbst sehen darfst. Solange ihn niemand benutzt, wird nichts gesendet.',
 

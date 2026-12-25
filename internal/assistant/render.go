@@ -128,13 +128,9 @@ func (r *renderer) reduce(v any) any {
 		}
 		out := object{}
 		for _, e := range x {
-			// a service provider's address is not shown either, but that there is one is: so it is
-			// neither called missing nor looked up again
-			if e.k == "email" && x.has("trade") && !empty(e.v) {
-				out = append(out, kv{e.k, "(on file, not shown to you)"})
-				continue
-			}
-			if dropped[e.k] && !r.keep[e.k] {
+			// a service provider (only they have a trade) is shown with all contact details (D-44)
+			provider := e.k == "email" && x.has("trade")
+			if dropped[e.k] && !r.keep[e.k] && !provider {
 				continue
 			}
 			// an attachment's address is of no use to the model: files are named, not read

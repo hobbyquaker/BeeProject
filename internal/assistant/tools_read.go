@@ -183,7 +183,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "list_providers", Description: "The service providers known to this instance (shared by all projects): name, kind of service, contact person, phone, website, address, note, and whether an e-mail address is on file. With history: also where this person's projects booked each of them before. query finds by any word.",
+			def: llm.Tool{Name: "list_providers", Description: "The service providers known to this instance (shared by all projects): name, kind of service, contact person, phone, e-mail, website, address, note. With history: also where this person's projects booked each of them before. query finds by any word.",
 				Schema: obj(map[string]any{"query": str("words that must occur (name, kind, place)"), "history": boolean("also earlier bookings, for up to 5 providers")})},
 			words:    Words{"Liest die Dienstleister", "Reads the service providers"},
 			describe: func(in map[string]any) string { return sArg(in, "query") },

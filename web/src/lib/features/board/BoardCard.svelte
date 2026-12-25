@@ -9,12 +9,13 @@
 	import { providerText } from '$lib/features/contractors/provider';
 	import { formatDate, t } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
+	import { tasks } from '$lib/stores/tasks.svelte';
 	import { nameList } from '$lib/utils/assignees';
 	import CardFace from './CardFace.svelte';
 	import CardMenu from './CardMenu.svelte';
 	import { getBoard } from './context';
 	import { m } from './messages';
-	import { waitingTask } from './model';
+	import { waitingFor } from './model';
 	import SubtaskList from './SubtaskList.svelte';
 
 	let { task, source = false }: { task: TaskSummary; source?: boolean } = $props();
@@ -25,7 +26,7 @@
 	const isSubtask = $derived(task.parent_id !== null);
 	/** With cards of their own: the task this one belongs to, whose subtasks are a family. */
 	const family = $derived(board.view === 'own' ? task.parent_id : null);
-	const waiting = $derived(waitingTask(task, parent));
+	const waiting = $derived(waitingFor(task, parent, tasks));
 	const lit = $derived(family !== null && board.family === family);
 
 	/** Everything a card says, in one sentence for screen readers. */
@@ -36,7 +37,7 @@
 			parent ? m('board.card.subtaskOf', { task: `${parent.ref} ${parent.title}` }) : null,
 			t(`priority.${task.priority}`),
 			task.status_category === 'done' ? m('board.card.done') : null,
-			waiting ? m('board.card.blockedBy', { count: Math.max(1, waiting.blocked_by_count) }) : null,
+			waiting ? m('board.card.blockedBy', { count: waiting.blockers.length }) : null,
 			task.due_date ? m('board.card.due', { date: formatDate(task.due_date, 'long') }) : null,
 			task.subtask_count
 				? m('board.card.subtasks', { done: task.subtask_done_count, count: task.subtask_count })
@@ -58,7 +59,11 @@
 			.filter(Boolean)
 			.join(', ')
 	);
-	/** A small card has its people at the right edge, up to three and "+2": the menu goes beside them. */
+	/**
+	 * A small card has its people at the right edge, right below the ref: the menu button is as flat as
+	 * the row of the ref, so it covers neither them nor the title. For a finger it is larger and stands
+	 * beside them (up to three and "+2": 1.25rem, and 0.875rem for each that overlaps it).
+	 */
 	const beside = $derived(isSubtask ? Math.min(task.assignees.length, 4) : 0);
 </script>
 
@@ -121,11 +126,13 @@
 			<div
 				data-no-drag
 				class="absolute transition-opacity duration-100 touch:top-0.5 {isSubtask
-					? 'top-1'
-					: 'top-1.5'} {beside ? '' : 'right-1.5 touch:right-0.5'} {menuOpen
+					? 'top-px'
+					: 'top-1.5'} right-1.5 {beside
+					? 'touch:right-[var(--beside)]'
+					: 'touch:right-0.5'} {menuOpen
 					? ''
 					: 'opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 touch:opacity-100'}"
-				style:right={beside ? `${1.375 + 0.875 * beside}rem` : undefined}
+				style:--beside={beside ? `${1.375 + 0.875 * beside}rem` : undefined}
 			>
 				{#if menuOpen}
 					<CardMenu
@@ -140,7 +147,9 @@
 						tabindex="-1"
 						aria-label={m('board.card.menu', { ref: task.ref })}
 						aria-haspopup="menu"
-						class="flex size-7 items-center justify-center rounded-md bg-surface text-muted transition-colors hover:bg-hover hover:text-fg touch:size-8 touch:bg-transparent"
+						class="flex w-7 {isSubtask
+							? 'h-5'
+							: 'h-7'} items-center justify-center rounded-md bg-surface text-muted transition-colors hover:bg-hover hover:text-fg touch:size-8 touch:bg-transparent"
 						onclick={() => (board.menuFor = task.id)}
 					>
 						<Ellipsis size={15} aria-hidden="true" />

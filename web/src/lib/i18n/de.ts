@@ -104,7 +104,7 @@ export const de: Record<keyof typeof en, Message> = {
 	'nav.shopping': 'Einkaufen',
 	'nav.decisions': 'Entscheidungen',
 	'nav.contractors': 'Dienstleister',
-	'nav.settings': 'Einstellungen',
+	'nav.settings': 'Projekteinstellungen',
 	'nav.wiki': 'Wiki',
 	'nav.collapse': 'Seitenleiste einklappen',
 	'nav.expand': 'Seitenleiste ausklappen',

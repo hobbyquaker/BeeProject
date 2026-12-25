@@ -13,6 +13,7 @@
 		Plus,
 		Scale,
 		Settings,
+		ShieldUser,
 		SlidersHorizontal
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
@@ -26,6 +27,7 @@
 		SegmentedControl,
 		Switch
 	} from '$lib/components/ui';
+	import { t as adminMessages } from '$lib/features/admin/messages';
 	import { profile, profileMessages } from '$lib/features/profile';
 	import { newProject } from '$lib/features/projects/new-project.svelte';
 	import { setLocale, settingsMessages } from '$lib/features/settings';
@@ -124,6 +126,9 @@
 			)}
 		{/if}
 		{@render link('/settings', Settings, settingsMessages('title'), settingsMessages('menuHint'))}
+		{#if session.user?.admin}
+			{@render link('/admin', ShieldUser, adminMessages('title'), adminMessages('menuHint'))}
+		{/if}
 	</ul>
 
 	{#if projectKey}

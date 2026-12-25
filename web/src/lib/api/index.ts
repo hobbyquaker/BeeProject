@@ -55,6 +55,9 @@ export const api = {
 			!!user.avatar_url && !/^https?:/i.test(user.avatar_url)
 	},
 
+	/** What the administration page shows about the installation; admins only. */
+	instance: (o?: Sig) => http.get<T.Instance>('/instance', o),
+
 	/** The signed-in user's own settings: language, e-mails, the summary (D-29). */
 	settings: {
 		get: (o?: Sig) => http.get<T.UserSettings>('/me/settings', o),

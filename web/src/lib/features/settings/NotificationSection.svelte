@@ -12,21 +12,19 @@
 		TriangleAlert
 	} from '@lucide/svelte';
 	import {
-		api,
 		EMAIL_DELAYS,
-		isApiError,
 		NOTIFICATION_KINDS,
 		type DigestInterval,
 		type UserSettings
 	} from '$lib/api';
 	import { Button, Card, SegmentedControl, Select, Switch } from '$lib/components/ui';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
-	import { errorMessage } from '$lib/utils/errors';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { t } from './messages';
 	import { clock, digestSentence, digestTimes, weekdayName } from './schedule';
 	import DigestPreview from './DigestPreview.svelte';
-	import SettingRow from './SettingRow.svelte';
+	import SettingRow from '$lib/components/settings/SettingRow.svelte';
 	import { settings } from './settings.svelte';
+	import { sendTestMail, type TestMailResult } from './test-mail';
 
 	let { mine }: { mine: UserSettings } = $props();
 
@@ -45,25 +43,12 @@
 	);
 
 	let sending = $state(false);
-	let result = $state.raw<{ ok: boolean; text: string } | null>(null);
+	let result = $state.raw<TestMailResult | null>(null);
 	async function test() {
 		sending = true;
 		result = null;
-		try {
-			await api.settings.testMail();
-			result = { ok: true, text: t('mail.testSent', { email: mine.email }) };
-		} catch (e) {
-			const status = isApiError(e) ? e.status : 0;
-			const why =
-				status === 429
-					? t('mail.testSoon')
-					: status === 502
-						? t('mail.testServer')
-						: errorMessage(e);
-			result = { ok: false, text: status === 429 ? why : `${t('mail.testFailed')} ${why}` };
-		} finally {
-			sending = false;
-		}
+		result = await sendTestMail(mine.email);
+		sending = false;
 	}
 
 	const contents = [

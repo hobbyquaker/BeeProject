@@ -43,6 +43,7 @@ export { default as PageHeader } from './PageHeader.svelte';
 export { default as PersonPicker } from './PersonPicker.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as PriorityIcon } from './PriorityIcon.svelte';
+export { default as ProjectMark } from './ProjectMark.svelte';
 export { default as ProjectTile } from './ProjectTile.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as SegmentedControl } from './SegmentedControl.svelte';
@@ -60,7 +61,7 @@ export { default as Toaster } from './Toaster.svelte';
 export { default as Toolbar } from './Toolbar.svelte';
 export { default as Tooltip } from './Tooltip.svelte';
 
-export { confirm } from './confirm.svelte';
+export { confirm, confirmWith } from './confirm.svelte';
 export type { ConfirmOptions } from './confirm.svelte';
 export { toast } from '$lib/stores/toasts.svelte';
 export { buttonClass } from './Button.svelte';

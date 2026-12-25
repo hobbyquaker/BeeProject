@@ -42,7 +42,7 @@ test('the seeded projects open in every view', async ({ page, context, baseURL }
 		['shopping', 'Shopping'],
 		['decisions', 'Decisions'],
 		['contractors', 'Service providers'],
-		['settings', 'Settings']
+		['settings', 'Project settings']
 	];
 	for (const [path, heading] of views) {
 		await page.goto(`/p/BAD/${path}`);

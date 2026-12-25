@@ -33,7 +33,7 @@ export interface PaletteItem {
 	task?: TaskSummary;
 	/** The ref of a task of which only the name is known. */
 	taskRef?: string;
-	project?: Pick<Project, 'id' | 'key'>;
+	project?: Pick<Project, 'id' | 'key' | 'color'>;
 	/** Shown as keys. */
 	shortcut?: string;
 	/** What to highlight in the label. */

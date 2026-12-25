@@ -190,10 +190,10 @@ func TestBundleWords(t *testing.T) {
 		"Jonas hat dir die Aufgabe zugewiesen.",
 		"Jonas hat die Fälligkeit entfernt.",
 		"Jonas hat den geplanten Beginn vom 01.01.2027 auf den 05.01.2027 verschoben.",
-		"Jonas hat die Aufgabe zur Unteraufgabe von „Gästezimmer“ gemacht.",
+		"Jonas hat die Aufgabe zur Teilaufgabe von „Gästezimmer“ gemacht.",
 		"Jonas hat festgelegt: Die Aufgabe wartet auf „Gästezimmer“.",
 		"Jonas hat festgelegt: XYZ-9 wartet nicht mehr auf diese Aufgabe.",
-		"Jonas hat die Unteraufgabe „Schleifen“ hinzugefügt.",
+		"Jonas hat die Teilaufgabe „Schleifen“ hinzugefügt.",
 		"Jonas hat „plan.pdf“ angehängt.",
 		"Jonas hat „Dübel“ auf die Einkaufsliste gesetzt.",
 		"Jonas hat „Dübel“ bestellt.",
@@ -262,7 +262,7 @@ func TestBundleWords(t *testing.T) {
 		}
 		return ""
 	}
-	if got := fold(10, 11); got != "Jonas und Pia haben 2 Unteraufgaben hinzugefügt: „Schleifen“ und „Lackieren“.\n" {
+	if got := fold(10, 11); got != "Jonas und Pia haben 2 Teilaufgaben hinzugefügt: „Schleifen“ und „Lackieren“.\n" {
 		t.Errorf("subtasks: %q", got)
 	}
 	if got := fold(13, 14); got != "Jonas hat „Dübel“ und „Schrauben“ auf die Einkaufsliste gesetzt.\n" {

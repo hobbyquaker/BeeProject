@@ -55,7 +55,7 @@
 			size="sm"
 			label={m('board.card.menu', { ref: task.ref })}
 			tooltip={false}
-			class="bg-surface"
+			class="bg-surface {task.parent_id !== null ? 'not-touch:!h-5' : ''}"
 		/>
 	{/snippet}
 	<MenuItem icon={PanelRightOpen} onselect={() => board.open(task)}>

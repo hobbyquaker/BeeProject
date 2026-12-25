@@ -6,12 +6,17 @@ export const followsSubtasks = (task: Pick<TaskSummary, 'subtask_count'>): boole
 	task.subtask_count > 0;
 
 /**
- * Where a new subtask of this task starts: in the task's own status, so that the task stays where it
- * is; under a done task it is ready. The server's default, for places that show it beforehand.
+ * Where a new subtask of this task starts: in the first column. Only the first subtask starts where the
+ * task stands, because the task follows it from then on; under a done task that is "active".
+ * The server's default, for places that show it beforehand.
  */
-export function newSubtaskStatus(parent: TaskSummary, statuses: readonly Status[]): Id | undefined {
+export function newSubtaskStatus(
+	parent: Pick<TaskSummary, 'status_category' | 'status_id' | 'subtask_count'>,
+	statuses: readonly Status[]
+): Id | undefined {
+	if (followsSubtasks(parent)) return statuses[0]?.id;
 	if (parent.status_category !== 'done') return parent.status_id;
-	return (statuses.find((s) => s.category === 'ready') ?? statuses[0])?.id;
+	return (statuses.find((s) => s.category === 'active') ?? statuses[0])?.id;
 }
 
 /** The status a task had before it was set to done in this tab. */

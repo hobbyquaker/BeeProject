@@ -261,7 +261,7 @@
 			{:else}
 				{#if off && session.user?.admin}
 					<!-- Only an admin can make it possible again: the way there, in one click. -->
-					<Button variant="secondary" href="/settings#assistant-admin">
+					<Button variant="secondary" href="/admin#assistant">
 						{t('action.settings')}
 					</Button>
 				{:else}

@@ -98,8 +98,14 @@ test('the board on the phone: columns as tabs, subtasks, moving a card', async (
 	await sheet.getByRole('textbox').fill('Buy brushes');
 	await sheet.getByRole('button', { name: 'Add subtask' }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+	// It starts in the first column, and the board goes there.
+	await expect(main.getByRole('tabpanel').nth(0).getByText('Paint the hall: Buy brushes')).toBeVisible();
+	await expect(columns.nth(0)).toHaveAttribute('aria-selected', 'true');
+	const { subtasks } = await api.get(`/tasks/${parent.id}`);
+	expect(subtasks).toHaveLength(2);
+	await api.patch(`/tasks/${subtasks[1].id}`, { status_id: project.status['Ready'] });
+	await columns.nth(2).click();
 	await expect(ready.getByText('Paint the hall: Buy brushes')).toBeVisible();
-	expect((await api.get(`/tasks/${parent.id}`)).subtask_count).toBe(2);
 	await ready.getByRole('button', { name: 'Move Paint the hall: Buy paint' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Go to “Paint the hall”' }).click();
 	await expect(page).toHaveURL(new RegExp(`task=${parent.ref}`));
@@ -400,9 +406,9 @@ test('the areas and the views: one finds back to where one was', async ({ browse
 
 	await test.step('"More" has the rest', async () => {
 		await tabs.getByRole('link', { name: /^More/ }).tap();
-		for (const name of [/^Notifications/, /^Your settings/, /^Settings/, /^Overview and archive/, /^Licences/])
+		for (const name of [/^Notifications/, /^Your settings/, /^Project settings/, /^Overview and archive/, /^Licences/])
 			await expect(main.getByRole('link', { name })).toBeVisible();
-		await main.getByRole('link', { name: /^Settings/ }).tap();
+		await main.getByRole('link', { name: /^Project settings/ }).tap();
 		await expect(page).toHaveURL(new RegExp(`/m/${project.key}/settings$`));
 		await expect(current(tabs)).toHaveText(/More/);
 		await expect(views(page)).toHaveCount(0);

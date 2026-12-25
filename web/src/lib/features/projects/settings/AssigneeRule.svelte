@@ -5,7 +5,7 @@
 	import { projects } from '$lib/stores/projects.svelte';
 	import { t } from '../messages';
 
-	let { project }: { project: ProjectDetail } = $props();
+	let { project, onsaved }: { project: ProjectDetail; onsaved?: () => void } = $props();
 
 	let saving = $state(false);
 	/** What was just chosen, until the server has answered. */
@@ -17,6 +17,7 @@
 		saving = true;
 		try {
 			projects.upsert(await api.projects.update(project.id, { multiple_assignees }));
+			onsaved?.();
 		} catch (e) {
 			toast.error(e);
 		} finally {

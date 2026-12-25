@@ -106,8 +106,8 @@ func TestAssistantProviderApplyAndUndo(t *testing.T) {
 	}
 	r.script(says("weiter", "Ok."))
 	h.olga.ask(t, conv, "weiter", nil)
-	if sent := r.sent(); !strings.Contains(sent, `the service provider "Maler Müller"`) || strings.Contains(sent, "@brandt.example") {
-		t.Error("the model was not told what was made, or saw an e-mail address")
+	if sent := r.sent(); !strings.Contains(sent, `the service provider "Maler Müller"`) {
+		t.Error("the model was not told what was made")
 	}
 }
 

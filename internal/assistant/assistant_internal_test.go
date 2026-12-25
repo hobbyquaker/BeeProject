@@ -443,17 +443,17 @@ func TestRender(t *testing.T) {
 	raw := json.RawMessage(`{"id":7,"task":{"id":3,"ref":"BAD-3","title":"Fugen ziehen","status_category":"ready","priority":"medium","blocked":true,
 		"assignees":[{"id":2,"name":"Pia","email":"pia@example.test","avatar_url":null},{"id":1,"name":"Olga","email":"olga@example.test","avatar_url":null}]},
 		"created_by":{"id":1,"name":"Olga","email":"olga@example.test","avatar_url":"/x"},
-		"contractor":{"id":4,"name":"Fliesen Krause","email":"info@krause.example","phone":"0123","note":null},
+		"contractor":{"id":4,"name":"Fliesen Krause","trade":null,"contact_person":"Frau Krause","email":"info@krause.example","phone":"0123","address":"Musterweg 1\n12345 Musterstadt","note":null},
 		"quote_cents":185000,"paid":false,"comment_count":0,"subtask_count":2,"note":"Zeile eins\nZeile zwei","labels":["a","b"],
 		"other":{"ref":"GEH-1","id":9,"restricted":true},"updated_at":"2026-12-23T10:00:00.000Z","empty":[],"position":1024}`)
 	got := render(raw)
-	for _, want := range []string{`task: BAD-3 "Fugen ziehen" | ready | medium | assignees Pia, Olga | BLOCKED`, "created_by: Olga", "name: Fliesen Krause", "phone: 0123",
+	for _, want := range []string{`task: BAD-3 "Fugen ziehen" | ready | medium | assignees Pia, Olga | BLOCKED`, "created_by: Olga", "name: Fliesen Krause", "contact_person: Frau Krause", "email: info@krause.example", "phone: 0123", "Musterweg 1",
 		"quote: 1850.00", "subtask_count: 2", "note:\n  Zeile eins\n  Zeile zwei", "labels: a, b", "other: GEH-1 (in a project this person cannot see)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"@", "id:", "paid", "comment_count", "updated_at", "empty", "position", "avatar"} {
+	for _, not := range []string{"pia@", "olga@", "id:", "paid", "comment_count", "updated_at", "empty", "position", "avatar"} {
 		if strings.Contains(got, not) {
 			t.Errorf("%q in\n%s", not, got)
 		}

@@ -17,8 +17,10 @@ migrated automatically when a newer binary starts.
   its history shows when the subtasks moved it. "Up next" and the board offer no "start" or "done" on such a task.
   Existing tasks are brought in line when the new version starts: a task that was marked as done with open subtasks is
   open again.
-- A new subtask starts in the status of its task instead of in the first column; under a task that is done, as "ready".
+- A new subtask starts in the first column, also when its task is in progress. Only the first subtask of a task starts
+  where the task stands, so that the task stays there too; if the task was done, it is in progress again.
 - "Up next" shows a ready subtask even if another subtask of the same task is still an idea.
+- German mails say "Teilaufgabe" for a subtask, like the interface.
 - For users of the API: setting the status of a task with subtasks is refused with the code `status_from_subtasks`.
 - For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
   as short for one person. The history's `assignee_changed` carries lists of names.
@@ -30,8 +32,33 @@ migrated automatically when a newer binary starts.
 - The menu of such a card ("Move" on the phone) says how far the task is, opens it, and adds another subtask to it.
 - A subtask's card says "Waiting" when its task waits for another one, and the filters for people, labels and
   "Blocked" also look at the task: a subtask nobody has taken counts as its task's.
+- A subtask's card no longer says "Waiting" when its task only waits for one of its own subtasks, or for something that
+  itself waits for this subtask.
+- Fixed: the pictures of several people stood side by side; they overlap now and leave more room for the title.
+- Fixed: the "…" button of a subtask's card covered the first picture when several people are assigned.
+- For users of the API: `open_blocker_ids` on every task says which tasks it is still waiting for.
+
+### Service providers
+- Ticking a task off also asks about its open quotes and offers to mark them as turned down. With somebody booked it stays
+  one question, and the quotes are a box to tick. Undo opens them again.
+- "What to do next" under *Service providers* no longer asks to accept or chase a quote for a task that is done; it says
+  who is still to be turned down.
+
+### Settings
+- Settings are in three places now, and each says whom it applies to: *Your settings* (only for you), *Project
+  settings* (for everybody in the project) and the new *Administration* (for everybody who uses this BeeProject; only
+  admins see it). All three are in the account menu and look alike: the sections at the side, on the phone a list to
+  choose from. Old links keep working.
+- The assistant's setup moved from the personal settings to the administration. New there: whether e-mail can be sent,
+  what is waiting and why, and what this installation is (version, address, sign-in, admins).
+- Projects have a colour: owners choose one of ten quiet pastels in the project settings. The project list and the
+  switcher show it. A project without a choice gets a colour by itself.
+- For users of the API: `color` of a project takes the keys of the palette only; `GET /instance` is new, for admins.
 
 ### The assistant
+- The assistant sees the whole entry of a service provider, the e-mail address included: it can say how to reach somebody
+  and knows what is missing. These details go to the AI provider when it reads them; the text about what leaves the
+  system says so. E-mail addresses of the people who use BeeProject still never do.
 - Fixed: a conversation was "too long" after a few questions with web research. A conversation has no end now.
   When its record at the provider has grown long (300,000 tokens, or 100,000 after a rest of more than five
   minutes, when the provider would charge almost the full price to read it again), it goes on by itself with the

@@ -28,13 +28,13 @@ async function set(category: string): Promise<void> {
 	await settleStatus(before, after);
 }
 /** Tick, answer the question, and wait until all is said. */
-async function tick(answer: boolean): Promise<string> {
+async function tick(answer: boolean, ticked = false): Promise<string> {
 	const done = set('done');
 	await vi.waitFor(() => expect(confirmState.current).not.toBeNull());
-	const { title, body } = confirmState.current!;
-	confirmState.answer(answer);
+	const { title, body, option } = confirmState.current!;
+	confirmState.answer(answer, ticked);
 	await done;
-	return `${title} ${body}`;
+	return [title, body, option].filter(Boolean).join(' ');
 }
 
 beforeEach(async () => {
@@ -94,12 +94,12 @@ describe('ticking a task off with somebody booked', () => {
 		await set('active');
 		expect(await states()).toEqual(['done']);
 	});
-	it('asks one question for two bookings and leaves an open quote', async () => {
+	it('asks one question for two bookings; an open quote is a box to tick, and stays without the tick', async () => {
 		await book('Maler Müller', 'commissioned');
 		await book('Elektro Brandt', 'commissioned');
 		await book('Sanitär Huber', 'requested');
 		expect(await tick(true)).toBe(
-			'Sind auch die 2 Beauftragungen erledigt? Noch offen: Maler Müller und Elektro Brandt.'
+			'Sind auch die 2 Beauftragungen erledigt? Noch offen: Maler Müller und Elektro Brandt. Auch als abgesagt markieren: Sanitär Huber (Angebot angefragt)'
 		);
 		expect(await states()).toEqual(['done', 'done', 'requested']);
 		await set('active');
@@ -115,14 +115,49 @@ describe('ticking a task off with somebody booked', () => {
 		await settleStatus(before, tasks.get(id)!);
 		expect(confirmState.current).toBeNull();
 	});
-	it('asks nothing about quotes, or somebody who may not change bookings', async () => {
+	it('turns the open quotes down when that is ticked, whatever the answer about the work', async () => {
+		await book('Maler Müller', 'commissioned');
+		await book('Elektro Brandt', 'quoted');
+		await tick(false, true);
+		expect(await states()).toEqual(['commissioned', 'rejected']);
+		expect(toast.items[0].description).toBe('Elektro Brandt abgesagt');
+		await set('active');
+		expect(await states()).toEqual(['commissioned', 'quoted']);
+		await tick(true, true);
+		expect(await states()).toEqual(['done', 'rejected']);
+		expect(toast.items.at(-1)!.description).toBe(
+			'Maler Müller: Arbeit erledigt. Elektro Brandt abgesagt'
+		);
+		await set('active');
+		expect(await states()).toEqual(['commissioned', 'quoted']);
+		expect(toast.items.at(-1)!.message).toBe(
+			'Maler Müller ist wieder beauftragt. Das Angebot von Elektro Brandt ist wieder offen'
+		);
+	});
+	it('asks about quotes alone: yes, the way back, and no only once', async () => {
 		await book('Maler Müller', 'quoted');
+		await book('Elektro Brandt', 'requested');
+		expect(await tick(true)).toMatch(
+			/^Auch die 2 offenen Angebote absagen\? Noch offen: Maler Müller \(Angebot liegt vor\) und Elektro Brandt \(Angebot angefragt\)\./
+		);
+		expect(await states()).toEqual(['rejected', 'rejected']);
+		await set('active');
+		expect(await states()).toEqual(['quoted', 'requested']);
+		await tick(false);
+		expect(await states()).toEqual(['quoted', 'requested']);
+		const before = { ...tasks.get(id)!, status_category: 'active' as const };
+		await settleStatus(before, tasks.get(id)!);
+		expect(confirmState.current).toBeNull();
+	});
+	it('asks nothing when nobody is booked or asked, or somebody who may not change bookings', async () => {
+		await book('Maler Müller', 'planned');
 		await set('done');
 		await set('active');
 		await book('Elektro Brandt', 'commissioned');
+		await book('Sanitär Huber', 'quoted');
 		currentProject.patch({ role: 'viewer' });
 		await set('done');
 		expect(confirmState.current).toBeNull();
-		expect(await states()).toEqual(['quoted', 'commissioned']);
+		expect(await states()).toEqual(['planned', 'commissioned', 'quoted']);
 	});
 });

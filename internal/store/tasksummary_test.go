@@ -98,13 +98,13 @@ func TestTaskSummary(t *testing.T) {
 	if !reflect.DeepEqual(have, want) {
 		t.Errorf("derived fields:\n got %v\nwant %v", have, want)
 	}
-	if !got.Blocked {
-		t.Error("main has an open blocker but is not blocked")
+	if !got.Blocked || len(got.OpenBlockerIDs) != 1 || got.OpenBlockerIDs[0] == plain {
+		t.Errorf("main has one open blocker: blocked %v by %v", got.Blocked, got.OpenBlockerIDs)
 	}
 
 	// A task whose only blocker is done is not blocked; a bare task has empty, non-null lists.
 	pl, _ := s.TaskSummary(ctx, d, plain)
-	if pl.Blocked || pl.BlockedByCount != 1 || pl.Assignees == nil || len(pl.Assignees) != 0 || pl.LabelIDs == nil || len(pl.LabelIDs) != 0 || pl.Priority != PriorityMedium {
+	if pl.Blocked || pl.OpenBlockerIDs == nil || len(pl.OpenBlockerIDs) != 0 || pl.BlockedByCount != 1 || pl.Assignees == nil || len(pl.Assignees) != 0 || pl.LabelIDs == nil || len(pl.LabelIDs) != 0 || pl.Priority != PriorityMedium {
 		t.Errorf("plain: %+v", pl)
 	}
 	sb, _ := s.TaskSummary(ctx, d, sub1)
@@ -129,7 +129,7 @@ func TestTaskSummary(t *testing.T) {
 	}
 	sort.Strings(keys)
 	wantKeys := strings.Fields(`assignees attachment_count blocked blocked_by_count blocks_count comment_count commission_open_count commissioned
-		completed_at created_at due_date id label_ids number open_decision_count parent_id planned_start_date position priority
+		completed_at created_at due_date id label_ids number open_blocker_ids open_decision_count parent_id planned_start_date position priority
 		project_id ref shopping_open_cents shopping_open_count started_at status_category status_id subtask_count
 		subtask_done_count title updated_at`)
 	sort.Strings(wantKeys)

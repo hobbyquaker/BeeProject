@@ -1,12 +1,12 @@
 <script lang="ts">
 	/** Theme (this device), language and time zone (the account). */
 	import { Button, Card, SegmentedControl } from '$lib/components/ui';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { i18n, LOCALE_NAMES, LOCALES, t as core } from '$lib/i18n/index.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { t } from './messages';
 	import { browserTimezone, zoneCity, zoneName } from './schedule';
-	import SettingRow from './SettingRow.svelte';
+	import SettingRow from '$lib/components/settings/SettingRow.svelte';
 	import { setLocale, settings } from './settings.svelte';
 	import TimezoneField from './TimezoneField.svelte';
 

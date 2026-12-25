@@ -68,11 +68,11 @@ test('an admin sets it up in the settings; until then nobody sees it', async ({ 
 	await api.put('/assistant/config', { providers: [] });
 	await script(page, [{ when: 'ping', reply: { calls: [{ name: 'ping', input: {} }] } }]);
 	const other = await secondUser(browser, origin);
-	await other.page.goto('/settings');
+	await other.page.goto('/settings#look');
 	await expect(other.page.getByRole('heading', { name: 'Appearance and language' })).toBeVisible();
 	await expect(other.page.getByText('The assistant is off')).toHaveCount(0);
 
-	await page.goto('/settings#assistant-admin');
+	await page.goto('/admin');
 	await expect(page.getByRole('heading', { name: 'The assistant is off' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Assistant', exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Set up' }).click();
@@ -374,7 +374,7 @@ test('notes: a line with Undo, the list in the settings, and nobody else sees th
 	await expect(bar(page).getByText('Undone')).toBeVisible();
 
 	await page.goto('/settings#assistant');
-	const mine = page.locator('#assistant');
+	const mine = page.locator('[data-section=assistant]');
 	await expect(mine.getByText('Olga is at home on Fridays')).toBeVisible();
 	await expect(mine.getByText('Olga likes green')).toHaveCount(0);
 	await mine.getByLabel('Your instructions').fill('Keep it short.');
@@ -383,7 +383,7 @@ test('notes: a line with Undo, the list in the settings, and nobody else sees th
 
 	const other = await secondUser(browser, origin);
 	await other.page.goto('/settings#assistant');
-	const theirs = other.page.locator('#assistant');
+	const theirs = other.page.locator('[data-section=assistant]');
 	await expect(theirs.getByText('The plumber is Mr. Rohr')).toBeVisible();
 	await expect(theirs.getByText('Olga is at home on Fridays')).toHaveCount(0);
 	await theirs.getByRole('button', { name: 'Edit note' }).click();
@@ -591,7 +591,7 @@ test('without wiki access there is no wiki button, and errors are said in plain 
 	await expect(bar(page).getByText('The limit for today is used up. It starts again tomorrow.')).toBeVisible();
 	// What only an admin can change comes with the way there.
 	await bar(page).getByRole('status').getByRole('button', { name: 'Open settings' }).click();
-	await expect(page).toHaveURL(/\/settings#assistant-admin$/);
+	await expect(page).toHaveURL(/\/admin#assistant$/);
 	await setUp(api);
 });
 

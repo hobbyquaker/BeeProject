@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Every project with a switch: watch all of it. */
 	import { Card, ProjectTile, Switch } from '$lib/components/ui';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { watchProject } from '$lib/features/watch';
 	import { projects } from '$lib/stores/projects.svelte';
 	import { t } from './messages';

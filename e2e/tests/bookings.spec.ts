@@ -258,13 +258,40 @@ test('ticking a task off asks about its booking, wherever it is ticked', async (
 		await expect.poll(y.state).toBe('done');
 	});
 
-	await test.step('nothing to ask about an open quote', async () => {
-		const x = await booked(api, project, 'New carpet', { priority: 'urgent' }, { state: 'quoted' });
+	await test.step('an open quote: turned down only when one says so, and the undo opens it again', async () => {
+		const x = await booked(api, project, 'New carpet', { priority: 'urgent' }, { state: 'quoted', quote_cents: 90000 });
+		const row = page.getByRole('article').filter({ hasText: 'New carpet' });
+		const ask = page.getByRole('dialog', { name: `Turn down ${x.provider} too?` });
 		await page.goto(`/p/${project.key}/todo`);
-		await page.getByRole('article').filter({ hasText: 'New carpet' }).getByRole('button', { name: `Mark ${x.task.ref} as done` }).click();
-		await expect(page.locator('[data-toaster]')).toContainText(`${x.task.ref} is done`);
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await row.getByRole('button', { name: `Mark ${x.task.ref} as done` }).click();
+		await expect(ask).toContainText(`${x.provider} (quote: €900)`);
+		await ask.getByRole('button', { name: 'Mark as turned down' }).click();
+		await expect.poll(x.state).toBe('rejected');
+		await undo();
+		await expect.poll(x.state).toBe('quoted');
+		await expect.poll(x.done).toBe(false);
+		await row.getByRole('button', { name: `Mark ${x.task.ref} as done` }).click();
+		await ask.getByRole('button', { name: 'Leave open' }).click();
+		await expect.poll(x.done).toBe(true);
 		expect(await x.state()).toBe('quoted');
+		// The overview does not ask to accept it any more.
+		await page.goto(`/p/${project.key}/contractors`);
+		await expect(page.getByRole('heading', { name: `Still to turn down: ${x.provider}` })).toBeVisible();
+	});
+
+	await test.step('booked work and an open quote: one question, and a box to tick', async () => {
+		const x = await booked(api, project, 'Fix the lamp');
+		await api.post(`/tasks/${x.task.id}/commissions`, { title: 'Wiring', state: 'requested' });
+		const states = async () => ((await api.get(`/tasks/${x.task.id}/commissions`)) as unknown as Json[]).map((c) => c.state);
+		await page.goto(`/p/${project.key}/board?task=${x.task.ref}`);
+		await panel(page).getByRole('checkbox', { name: 'Mark as done', exact: true }).click();
+		const box = question(page, x.provider).getByRole('checkbox', { name: 'Also mark as turned down: Wiring (quote requested)' });
+		await expect(box).not.toBeChecked();
+		await box.click();
+		await question(page, x.provider).getByRole('button', { name: 'Mark as done' }).click();
+		await expect.poll(states).toEqual(['done', 'rejected']);
+		await undo();
+		await expect.poll(states).toEqual(['commissioned', 'requested']);
 	});
 	expect(errors).toEqual([]);
 	await other.context.close();

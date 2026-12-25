@@ -239,9 +239,10 @@ Optional, and off until an admin sets it up ([assistant.md](assistant.md)).
 
 1. Name the admins and restart: `BEE_ADMINS=you@example.org` (several separated by commas): the e-mail address of
    the account as the sign-in delivers it. **Without `BEE_ADMINS` there is no admin, nobody can configure the
-   assistant, and it stays invisible.** The role gives nothing else. The provider must not let people change their
+   assistant, and it stays invisible.** Admins also see the *Administration* page (the state of the mail
+   server, version, addresses); the role gives nothing else. The provider must not let people change their
    own address to somebody else's; see *Known limits*.
-2. The admin opens the settings, section "Assistant", and enters a provider: Anthropic, OpenAI or OpenRouter with
+2. The admin opens *Administration* in the account menu, section "Assistant", and enters a provider: Anthropic, OpenAI or OpenRouter with
    an API key, or the address of a server that speaks OpenAI's chat completions (Ollama, LM Studio …; plain `http`
    is accepted for addresses in the local network only). "Test connection" says what is wrong in words. The key is
    one for the whole household, and so is the optional daily token limit.
@@ -255,7 +256,7 @@ The settings and the key live in `assistant.json` in the data directory, readabl
 the database, not in the environment, not in the wiki. The page never gets the key back, and error texts and log
 lines have it removed. What leaves the system: the conversation, and what the assistant reads through its tools for
 the person asking, goes to the provider the admin chose; nothing goes anywhere else. To switch the assistant off,
-remove the provider in the settings, or delete `assistant.json` and restart.
+remove the provider there, or delete `assistant.json` and restart.
 
 ## The source link
 

@@ -303,7 +303,7 @@ async function resolve(action: Action): Promise<void> {
 			clear();
 			return stop();
 		case 'settings':
-			await goto('/settings#assistant-admin');
+			await goto('/admin#assistant');
 	}
 }
 

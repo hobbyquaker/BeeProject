@@ -528,7 +528,7 @@ func TestSubtasks(t *testing.T) {
 	wantEvents(t, tap, "task.updated BEE-3", "task.updated BEE-1")
 	var moved tk
 	tm.member.post(taskPath(c.ID, "/move"), body{"before_task_id": a.ID}).ok(t, 200, &moved)
-	if moved.StatusID != tm.p.InProgress {
+	if moved.StatusID != tm.p.Idea {
 		t.Errorf("moving a subtask without status_id changed its status: %+v", moved)
 	}
 	wantEvents(t, tap, "task.updated BEE-5", fmt.Sprintf("task.detail_changed %d", parent.ID))

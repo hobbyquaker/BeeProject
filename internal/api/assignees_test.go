@@ -152,7 +152,7 @@ func TestProjectColor(t *testing.T) {
 	if p.Color == nil || *p.Color != "sage" {
 		t.Errorf("%+v", p)
 	}
-	for _, bad := range []string{"#a1b2c3", "", "Sage", "url(x)"} {
+	for _, bad := range []string{"#a1b2c3", "", "Sage", "url(x)", "orange"} {
 		if e := tm.owner.patch(project, body{"color": bad}).fail(t, 422, "validation"); e.Fields["color"] == "" {
 			t.Errorf("%q: %v", bad, e.Fields)
 		}

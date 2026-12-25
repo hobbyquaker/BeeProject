@@ -102,7 +102,7 @@ export const t = defineMessages({
 		'step.chase': 'Ask {who} again',
 		'step.decide': 'Quote from {who}: take it?',
 		'step.compare': 'Decide between {count} quotes',
-		'step.turn_down': 'Tell the others: {who}',
+		'step.turn_down': 'Still to turn down: {who}',
 		'step.make_appointment': 'Agree on a date with {who}',
 		'step.appointment': 'Appointment with {who}',
 		'step.running': 'Going on now: {who}',
@@ -162,6 +162,19 @@ export const t = defineMessages({
 		'along.aheadSeveral': 'Their appointments will then no longer be listed as coming up.',
 		'along.no': 'Not yet',
 		'along.again': { one: '{who} is booked again', other: '{count} bookings are open again' },
+		'along.quote': 'Turn down {who} too?',
+		'along.quotes': 'Turn down the {count} open quotes too?',
+		'along.quotesBody':
+			'Still open: {list}. BeeProject does not write to anybody, so it is nice to let them know.',
+		'along.option': 'Also mark as turned down: {list}',
+		'along.priced': '{who} (quote: {money})',
+		'along.asked': '{who} (quote requested)',
+		'along.unpriced': '{who} (quote received)',
+		'along.keep': 'Leave open',
+		'along.quoteAgain': {
+			one: 'The quote from {who} is open again',
+			other: '{count} quotes are open again'
+		},
 		'suggest.finish': '{who} is done. Is the task “{title}” done too?',
 		'suggest.finishPlain': 'Is the task “{title}” done too?',
 		'suggest.finishYes': 'Mark the task as done',
@@ -499,6 +512,19 @@ export const t = defineMessages({
 		'along.again': {
 			one: '{who} ist wieder beauftragt',
 			other: '{count} Beauftragungen sind wieder offen'
+		},
+		'along.quote': '{who} auch absagen?',
+		'along.quotes': 'Auch die {count} offenen Angebote absagen?',
+		'along.quotesBody':
+			'Noch offen: {list}. BeeProject schreibt niemandem, sag also am besten kurz selbst Bescheid.',
+		'along.option': 'Auch als abgesagt markieren: {list}',
+		'along.priced': '{who} (Angebot: {money})',
+		'along.asked': '{who} (Angebot angefragt)',
+		'along.unpriced': '{who} (Angebot liegt vor)',
+		'along.keep': 'Offen lassen',
+		'along.quoteAgain': {
+			one: 'Das Angebot von {who} ist wieder offen',
+			other: '{count} Angebote sind wieder offen'
 		},
 		'suggest.finish': '{who} ist fertig. Ist die Aufgabe „{title}“ damit auch erledigt?',
 		'suggest.finishPlain': 'Ist die Aufgabe „{title}“ damit auch erledigt?',

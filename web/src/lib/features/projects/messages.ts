@@ -42,7 +42,7 @@ export const t = defineMessages({
 
 		// Settings: general
 		'settings.title': 'Project settings',
-		'tab.label': 'Settings sections',
+		'settings.scope': 'For everybody in “{name}”.',
 		'tab.general': 'General',
 		'tab.columns': 'Columns',
 		'tab.labels': 'Labels',
@@ -61,6 +61,9 @@ export const t = defineMessages({
 		'general.dateHint': 'The day it is all for: the wedding, the move.',
 		'general.currency': 'Currency',
 		'general.currencyHint': 'For shopping lists and quotes. Amounts are not converted.',
+		'color.title': 'Colour',
+		'color.hint': 'Marks the project wherever several projects stand side by side.',
+		'color.shared': '{color}. Also the colour of: {names}',
 		'rules.title': 'Tasks',
 		'rules.multiple': 'Several people per task',
 		'rules.multipleHint':
@@ -253,7 +256,7 @@ export const t = defineMessages({
 		'new.dateCountdown': 'Das ist {countdown}.',
 
 		'settings.title': 'Projekteinstellungen',
-		'tab.label': 'Bereiche der Einstellungen',
+		'settings.scope': 'Für alle im Projekt „{name}“.',
 		'tab.general': 'Allgemein',
 		'tab.columns': 'Spalten',
 		'tab.labels': 'Labels',
@@ -273,6 +276,9 @@ export const t = defineMessages({
 		'general.dateHint': 'Der Tag, auf den alles zuläuft: die Hochzeit, der Umzug.',
 		'general.currency': 'Währung',
 		'general.currencyHint': 'Für Einkaufslisten und Angebote. Beträge werden nicht umgerechnet.',
+		'color.title': 'Farbe',
+		'color.hint': 'Daran erkennt ihr das Projekt, wo mehrere nebeneinander stehen.',
+		'color.shared': '{color}. Diese Farbe hat auch: {names}',
 		'rules.title': 'Aufgaben',
 		'rules.multiple': 'Mehrere Personen pro Aufgabe',
 		'rules.multipleHint':

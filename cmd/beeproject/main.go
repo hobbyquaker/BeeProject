@@ -93,6 +93,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	cfg.Version = version
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

@@ -56,9 +56,14 @@ test('sign in, create a project, tasks, subtasks, drag, dependency, todo order',
 		await panel(page).getByRole('button', { name: 'Close' }).click();
 		await expect(panel(page)).toBeHidden();
 		// The subtasks stand on the board in place of their task, each in the column of its status.
-		await expect(column(page, 'Ready').getByRole('link', { name: /Mask the windows, Subtask of .*Paint the walls/ })).toBeVisible();
+		// Only the first one started where the task was, the second one in the first column.
+		const mask = (status: string) => column(page, status).getByRole('link', { name: /Mask the windows, Subtask of .*Paint the walls/ });
+		await expect(mask('Idea')).toBeVisible();
 		await expect(column(page, 'Done').getByRole('link', { name: /Buy paint, Subtask of .*Paint the walls/ })).toBeVisible();
 		await expect(page.getByRole('link', { name: new RegExp(`^${key}-1,`) })).toHaveCount(0);
+		await mask('Idea').focus();
+		for (const k of ['Space', 'ArrowRight', 'ArrowRight', 'Space']) await page.keyboard.press(k);
+		await expect(mask('Ready')).toBeVisible();
 	});
 
 	await test.step('drag a card into another column', async () => {

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Status, TaskMove, TaskSummary } from '$lib/api';
+import type { Id, Status, TaskMove, TaskSummary } from '$lib/api';
 import { createMock, type Mock } from '$lib/dev/mock';
 import { i18n } from '$lib/i18n/index.svelte';
 import { currentProject, projects } from '$lib/stores/projects.svelte';
@@ -25,7 +25,7 @@ import {
 	pickRows,
 	planMove,
 	renderItems,
-	waitingTask,
+	waitingFor,
 	withSubtasks
 } from './model';
 import { createMover } from './moves.svelte';
@@ -54,6 +54,7 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		subtask_count: 0,
 		subtask_done_count: 0,
 		blocked: false,
+		open_blocker_ids: [],
 		blocked_by_count: 0,
 		blocks_count: 0,
 		comment_count: 0,
@@ -69,6 +70,10 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		...part
 	};
 }
+const known = (list: TaskSummary[]) => ({
+	get: (id: Id) => list.find((t) => t.id === id),
+	subtasksOf: (id: Id) => list.filter((t) => t.parent_id === id)
+});
 const status = (id: number, category: Status['category'], position: number): Status => ({
 	id,
 	project_id: 1,
@@ -117,21 +122,23 @@ describe('filters', () => {
 	it('matches text in title and ref, also of subtasks', () => {
 		const t = task(1, { title: 'Duschwanne einbauen', ref: 'BAD-3' });
 		const sub = task(2, { title: 'Silikonfugen ziehen', parent_id: 1 });
-		expect(matchesFilters(t, f({ q: 'DUSCH' }), { meId: null })).toBe(true);
-		expect(matchesFilters(t, f({ q: 'bad-3' }), { meId: null })).toBe(true);
-		expect(matchesFilters(t, f({ q: 'silikon' }), { meId: null })).toBe(false);
-		expect(matchesFilters(t, f({ q: 'silikon' }), { meId: null, subtasks: [sub] })).toBe(true);
+		expect(matchesFilters(t, f({ q: 'DUSCH' }), { known: known([]), meId: null })).toBe(true);
+		expect(matchesFilters(t, f({ q: 'bad-3' }), { known: known([]), meId: null })).toBe(true);
+		expect(matchesFilters(t, f({ q: 'silikon' }), { known: known([]), meId: null })).toBe(false);
+		expect(
+			matchesFilters(t, f({ q: 'silikon' }), { known: known([]), meId: null, subtasks: [sub] })
+		).toBe(true);
 	});
 
 	it('widens within a kind and narrows across kinds', () => {
 		const mine = task(1, { assignees: [user(1)], priority: 'high', label_ids: [5], blocked: true });
 		const theirs = task(2, { assignees: [user(2)], priority: 'low' });
 		const nobody = task(3);
-		const ctx = { meId: 1 };
+		const ctx = { meId: 1, known: known([]) };
 		expect(matchesFilters(mine, f({ mine: true }), ctx)).toBe(true);
 		expect(matchesFilters(theirs, f({ mine: true }), ctx)).toBe(false);
 		expect(matchesFilters(nobody, f({ mine: true }), ctx)).toBe(false);
-		expect(matchesFilters(nobody, f({ mine: true }), { meId: null })).toBe(false);
+		expect(matchesFilters(nobody, f({ mine: true }), { known: known([]), meId: null })).toBe(false);
 		expect(matchesFilters(theirs, f({ mine: true, assignees: [2] }), ctx)).toBe(true);
 		expect(matchesFilters(nobody, f({ assignees: ['none'] }), ctx)).toBe(true);
 		expect(matchesFilters(mine, f({ assignees: ['none'] }), ctx)).toBe(false);
@@ -272,18 +279,52 @@ describe('subtasks on the board', () => {
 	});
 
 	it('own cards: a subtask waits with its task, and nothing that is done waits', () => {
-		const parent = task(1, { blocked: true });
+		const waits = { blocked: true, open_blocker_ids: [5] };
+		const parent = task(1, waits);
 		const done = { status_category: 'done' } as const;
-		expect(waitingTask(sub(11, 1), parent)?.id).toBe(1);
-		expect(waitingTask(sub(11, 1, { blocked: true }), parent)?.id).toBe(11);
-		expect(waitingTask(sub(11, 1, done), parent)).toBeNull();
-		expect(waitingTask(sub(11, 1), task(1, { blocked: true, ...done }))).toBeNull();
-		expect(waitingTask(sub(11, 1))).toBeNull();
+		const who = (t: TaskSummary, p?: TaskSummary) => waitingFor(t, p, known([]))?.task.id;
+		expect(who(sub(11, 1), parent)).toBe(1);
+		expect(who(sub(11, 1, waits), parent)).toBe(11);
+		expect(who(sub(11, 1, done), parent)).toBeUndefined();
+		expect(who(sub(11, 1), task(1, { ...waits, ...done }))).toBeUndefined();
+		expect(who(sub(11, 1))).toBeUndefined();
+	});
+
+	it('own cards: a subtask does not wait for its siblings, nor for what waits for it', () => {
+		const by = (...open_blocker_ids: Id[]) => ({
+			blocked: open_blocker_ids.length > 0,
+			open_blocker_ids
+		});
+		const blockers = (list: TaskSummary[], id: Id) => {
+			const k = known(list);
+			const t = k.get(id)!;
+			return waitingFor(t, k.get(t.parent_id!), k)?.blockers;
+		};
+		// The task waits for its own subtask only, then for something else too.
+		const [a, b] = [sub(11, 1), sub(12, 1)];
+		expect(blockers([task(1, by(11)), a, b], 11)).toBeUndefined();
+		expect(blockers([task(1, by(11)), a, b], 12)).toBeUndefined();
+		expect(blockers([task(1, by(11, 5)), a, b, task(5)], 12)).toEqual([5]);
+		// The blocker waits for one subtask: that one can go ahead, the other one waits.
+		const direct = [task(1, by(5)), a, b, task(5, by(11))];
+		expect(blockers(direct, 11)).toBeUndefined();
+		expect(blockers(direct, 12)).toEqual([5]);
+		// The same through another task, through a subtask of the blocker, and through the blocker's task.
+		expect(blockers([task(1, by(5)), a, task(5, by(6)), task(6, by(11))], 11)).toBeUndefined();
+		expect(blockers([task(1, by(5)), a, task(5), sub(51, 5, by(11))], 11)).toBeUndefined();
+		expect(blockers([task(1, by(51)), a, task(5, by(11)), sub(51, 5)], 11)).toBeUndefined();
+		// A blocker nobody here knows (a project one cannot see) holds up.
+		expect(blockers([task(1, by(99)), a], 11)).toEqual([99]);
 	});
 
 	it('own cards: what the task says counts for its subtasks in the filters', () => {
-		const parent = task(1, { label_ids: [7], assignees: [user(1)], blocked: true });
-		const ctx = { meId: 1, parent };
+		const parent = task(1, {
+			label_ids: [7],
+			assignees: [user(1)],
+			blocked: true,
+			open_blocker_ids: [5]
+		});
+		const ctx = { meId: 1, parent, known: known([]) };
 		const f = (part: Partial<BoardFilters>) => ({ ...NO_FILTERS, ...part });
 		expect(matchesFilters(sub(11, 1), f({ labels: [7] }), ctx)).toBe(true);
 		expect(matchesFilters(sub(11, 1), f({ blocked: true }), ctx)).toBe(true);
@@ -796,10 +837,9 @@ describe('Board', () => {
 			expect(hit).toBeDefined();
 			return hit!;
 		});
-		expect(added).toMatchObject({ parent_id: parent.id, status_id: parent.status_id });
-		await waitFor(() =>
-			expect(cardsIn(currentProject.status(parent.status_id)!.name)).toContain(added.ref)
-		);
+		const [first] = currentProject.statuses;
+		expect(added).toMatchObject({ parent_id: parent.id, status_id: first.id });
+		await waitFor(() => expect(cardsIn(first.name)).toContain(added.ref));
 		// The next opening writes tasks again.
 		await fireEvent.keyDown(field, { key: 'Escape' });
 		await fireEvent.keyDown(link('BAD-8'), { key: 'n' });

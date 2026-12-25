@@ -170,17 +170,22 @@ func checkStatusIsFree(ctx context.Context, q Queryer, taskID int64) error {
 	return err
 }
 
-// newSubtaskStatus is the status of a new subtask nobody chose one for: the one its task has at that
-// moment, so that the task stays where it is. Only a done task gets one that is still to do: ready.
+// newSubtaskStatus is the status of a new subtask nobody chose one for (0: the project's first
+// status). That is the first one (D-44), except for the first subtask of a task: from then on the
+// task follows it, so it starts where the task stands and the task does not fall back and lose its
+// start. What a done task gets as its first subtask is still to do: it starts as active.
 func (s *Store) newSubtaskStatus(ctx context.Context, q Queryer, parent *taskRow) (int64, error) {
+	if has, err := hasSubtasks(ctx, q, parent.ID); err != nil || has {
+		return 0, err
+	}
 	if parent.Category != CategoryDone {
 		return parent.StatusID, nil
 	}
-	ready, err := queryIDs(ctx, q, `SELECT id FROM statuses WHERE project_id = ? AND category = 'ready' ORDER BY position, id LIMIT 1`, parent.ProjectID)
-	if err != nil || len(ready) == 0 {
-		return 0, err // the project's first status
+	active, err := queryIDs(ctx, q, `SELECT id FROM statuses WHERE project_id = ? AND category = 'active' ORDER BY position, id LIMIT 1`, parent.ProjectID)
+	if err != nil || len(active) == 0 {
+		return 0, err
 	}
-	return ready[0], nil
+	return active[0], nil
 }
 
 // AlignParents gives every task with subtasks the status that follows from them, and returns the

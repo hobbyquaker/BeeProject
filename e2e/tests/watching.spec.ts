@@ -72,6 +72,9 @@ test('watch a task, hear about its changes, stop, and stay out of it', async ({ 
 	await nora.context.close();
 });
 
+const section = (page: Page, name: string) =>
+	page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).click();
+
 test('personal settings are saved and are there on another device', async ({ browser, baseURL }) => {
 	const kim = await newUser(browser, baseURL!, 'Kim');
 	const { page } = kim;
@@ -88,6 +91,7 @@ test('personal settings are saved and are there on another device', async ({ bro
 		await page.getByRole('button', { name: 'Account' }).click();
 		await page.getByRole('menuitem', { name: 'Your settings' }).click();
 		await expect(page).toHaveURL(/\/settings$/);
+		await section(page, 'Appearance and language');
 		const zone = page.getByRole('combobox', { name: 'Time zone' });
 		await expect(zone).toHaveValue('Berlin');
 		await zone.click();
@@ -98,11 +102,13 @@ test('personal settings are saved and are there on another device', async ({ bro
 	});
 
 	await test.step('a project of the list is watched', async () => {
+		await section(page, 'Notifications');
 		await page.getByRole('switch', { name: project.name }).click();
 		await expect.poll(async () => (await kim.api.get(`/projects/${project.id}`)).watching).toBe(true);
 	});
 
 	await test.step('the language goes along to the server', async () => {
+		await section(page, 'Appearance and language');
 		await page.getByRole('radio', { name: 'Deutsch' }).click();
 		await expect(page.getByRole('heading', { name: 'Meine Einstellungen' })).toBeVisible();
 		await expect.poll(async () => (await mine()).locale).toBe('de');
@@ -114,7 +120,13 @@ test('personal settings are saved and are there on another device', async ({ bro
 		await mobile.page.goto(`/m/${project.key}/more`);
 		await mobile.page.getByRole('link', { name: /Meine Einstellungen/ }).click();
 		await expect(mobile.page).toHaveURL(/\/settings$/);
+		const choose = async (name: string) => {
+			await mobile.page.getByRole('combobox', { name: 'Bereiche' }).tap();
+			await mobile.page.getByRole('option', { name }).tap();
+		};
+		await choose('Darstellung und Sprache');
 		await expect(mobile.page.getByRole('combobox', { name: 'Zeitzone' })).toHaveValue('Lissabon');
+		await choose('Benachrichtigungen');
 		await expect(mobile.page.getByRole('radio', { name: 'Wöchentlich' })).toBeChecked();
 		await expect(mobile.page.getByRole('combobox', { name: 'Tag' })).toContainText('Freitag');
 		await expect(mobile.page.getByRole('switch', { name: project.name })).toBeChecked();
@@ -125,7 +137,7 @@ test('personal settings are saved and are there on another device', async ({ bro
 	});
 
 	await test.step('this server has no mail: visible, not changeable, and it says why', async () => {
-		await page.reload();
+		await page.goto('/settings#notifications');
 		await expect(page.getByText('Dieser Server kann noch keine E-Mails verschicken.')).toBeVisible();
 		await expect(page.getByRole('switch', { name: 'E-Mails an mich schicken' })).toBeDisabled();
 		await expect(page.getByRole('button', { name: 'Testmail senden' })).toBeDisabled();

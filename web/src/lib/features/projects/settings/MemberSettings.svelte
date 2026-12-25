@@ -22,7 +22,7 @@
 	import { t } from '../messages';
 	import Explainer from './Explainer.svelte';
 	import ReadonlyNote from './ReadonlyNote.svelte';
-	import SettingsSection from './SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 
 	interface Props {
 		project: ProjectDetail;

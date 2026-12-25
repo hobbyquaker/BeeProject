@@ -130,6 +130,7 @@ func (a *API) Handler() http.Handler {
 	a.registerNotificationRoutes(api)
 	a.registerWatchRoutes(api)
 	a.registerSettingsRoutes(api)
+	a.registerInstanceRoutes(api)
 	a.registerWikiRoutes(api)
 	a.registerAssistantConfigRoutes(api)
 	a.registerAssistantRoutes(api)

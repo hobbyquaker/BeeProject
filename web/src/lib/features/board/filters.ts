@@ -3,7 +3,7 @@
  * so a filtered board can be bookmarked and survives a reload.
  */
 import type { Id, Priority, TaskSummary } from '$lib/api';
-import { waitingTask } from './model';
+import { waitingFor, type KnownTasks } from './model';
 
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
 
@@ -110,6 +110,7 @@ export function matchesFilters(
 		 * nobody has taken the subtask itself (as in the todo view).
 		 */
 		parent?: TaskSummary;
+		known: KnownTasks;
 	}
 ): boolean {
 	const q = f.q.trim().toLowerCase();
@@ -134,6 +135,6 @@ export function matchesFilters(
 	)
 		return false;
 	if (f.priorities.length && !f.priorities.includes(task.priority)) return false;
-	if (f.blocked && !task.blocked && !waitingTask(task, ctx.parent)) return false;
+	if (f.blocked && !task.blocked && !waitingFor(task, ctx.parent, ctx.known)) return false;
 	return true;
 }

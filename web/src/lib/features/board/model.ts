@@ -156,14 +156,54 @@ export function withSubtasks(
 	return out;
 }
 
+/** Where the board looks up tasks: the task cache. What it does not know is taken for unrelated. */
+export interface KnownTasks {
+	get(id: Id): TaskSummary | undefined;
+	subtasksOf(id: Id): readonly TaskSummary[];
+}
+
+/** What holds a card up. */
+export interface Waiting {
+	/** The task that waits: the one on the card, or the one it belongs to. */
+	task: TaskSummary;
+	/** What it waits for, as far as it holds up this card. */
+	blockers: readonly Id[];
+}
+
 /**
- * The task a card waits because of: itself, or the task it belongs to, whose blockers hold up its
- * subtasks too. Nothing that is done waits.
+ * Why a card waits: for its own blockers, or for those of the task it belongs to, which hold up its
+ * subtasks too. Not for a blocker that is a subtask of the same task or itself waits for this
+ * one: that would be waiting forever (rule 2 of the todo view, docs/api.md). Nothing that is done waits.
  */
-export function waitingTask(task: TaskSummary, parent?: TaskSummary): TaskSummary | null {
+export function waitingFor(
+	task: TaskSummary,
+	parent: TaskSummary | undefined,
+	known: KnownTasks
+): Waiting | null {
 	if (task.status_category === 'done') return null;
-	if (task.blocked) return task;
-	return parent?.blocked && parent.status_category !== 'done' ? parent : null;
+	if (task.blocked) return { task, blockers: task.open_blocker_ids };
+	if (!parent?.blocked || parent.status_category === 'done') return null;
+	const blockers = parent.open_blocker_ids.filter(
+		(id) => known.get(id)?.parent_id !== parent.id && !waitsFor(id, task.id, known)
+	);
+	return blockers.length ? { task: parent, blockers } : null;
+}
+
+/** Does `from` wait for `target`, itself or one of its subtasks, directly or through other tasks? */
+function waitsFor(from: Id, target: Id, known: KnownTasks): boolean {
+	const seen = new Set<Id>([from]);
+	for (const id of seen) {
+		if (id === target) return true;
+		const t = known.get(id);
+		if (!t || t.status_category === 'done') continue;
+		for (const b of t.open_blocker_ids) seen.add(b);
+		for (const s of known.subtasksOf(id)) seen.add(s.id);
+		// Its task's blockers hold it up as well, except its siblings.
+		const above = t.parent_id === null ? undefined : known.get(t.parent_id);
+		for (const b of above?.open_blocker_ids ?? [])
+			if (known.get(b)?.parent_id !== t.parent_id) seen.add(b);
+	}
+	return false;
 }
 
 /**

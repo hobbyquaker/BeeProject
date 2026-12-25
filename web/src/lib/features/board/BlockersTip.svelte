@@ -1,26 +1,30 @@
 <script lang="ts">
 	/** The content of the tooltip on a card's "waiting" marker: the tasks it waits for. */
-	import { isRestricted, type TaskLink, type TaskSummary } from '$lib/api';
+	import { isRestricted, type TaskLink } from '$lib/api';
 	import { t } from '$lib/i18n/index.svelte';
 	import { openBlockers } from './blockers';
 	import { m } from './messages';
+	import type { Waiting } from './model';
 
 	let {
-		task,
+		waiting,
 		inherited = false
 	}: {
-		task: TaskSummary;
+		waiting: Waiting;
 		/** It is the task of the subtask on the card that waits: say so. */
 		inherited?: boolean;
 	} = $props();
 
-	let list = $state<TaskLink[] | null>(null);
+	const task = $derived(waiting.task);
+	let all = $state<TaskLink[] | null>(null);
+	/** Only what holds up this card: a subtask does not wait for its siblings. */
+	const list = $derived(all && all.filter((b) => waiting.blockers.includes(b.id)));
 	let failed = $state(false);
 
 	$effect(() => {
 		let alive = true;
 		openBlockers(task).then(
-			(l) => alive && (list = l),
+			(l) => alive && (all = l),
 			() => alive && (failed = true)
 		);
 		return () => {
@@ -43,7 +47,7 @@
 			</span>
 		{/each}
 	{:else}
-		<span>{m('board.card.blockedBy', { count: Math.max(1, task.blocked_by_count) })}</span>
+		<span>{m('board.card.blockedBy', { count: waiting.blockers.length })}</span>
 		{#if !list && !failed}
 			<span class="h-3 w-40 animate-pulse rounded bg-current opacity-20"></span>
 		{/if}

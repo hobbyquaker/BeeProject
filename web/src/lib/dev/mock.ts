@@ -125,6 +125,7 @@ export function createMock(
 			subtask_count: 0,
 			subtask_done_count: 0,
 			blocked: false,
+			open_blocker_ids: [],
 			blocked_by_count: 0,
 			blocks_count: 0,
 			comment_count: 0,
@@ -170,7 +171,8 @@ export function createMock(
 				tasks.find((x) => x.id === id)
 			);
 			t.blocked_by_count = blockers.length;
-			t.blocked = blockers.some((b) => b && b.status_category !== 'done');
+			t.open_blocker_ids = blockers.flatMap((b) => (b && b.status_category !== 'done' ? b.id : []));
+			t.blocked = t.open_blocker_ids.length > 0;
 			t.blocks_count = tasks.filter((x) => details.get(x.id)?.blocked_by.includes(t.id)).length;
 			const items = shopping.filter((s) => s.task_id === t.id && s.state === 'open');
 			t.shopping_open_count = items.length;
@@ -401,11 +403,12 @@ export function createMock(
 		err(422, 'status_from_subtasks', 'follows from the subtasks of the task', {
 			status_id: 'follows from the subtasks of the task'
 		});
-	/** Where a new subtask starts if nobody says: where its task stands, but not done. */
+	/** Where a new subtask starts if nobody says: first column, the first one where its task stands. */
 	function subtaskStatus(p: T.ProjectDetail, parentId: number): number {
 		const parent = tasks.find((x) => x.id === parentId)!;
+		if (tasks.some((x) => x.parent_id === parentId)) return p.statuses[0].id;
 		if (parent.status_category !== 'done') return parent.status_id;
-		return (p.statuses.find((s) => s.category === 'ready') ?? p.statuses[0]).id;
+		return (p.statuses.find((s) => s.category === 'active') ?? p.statuses[0]).id;
 	}
 	const prioRank: Record<T.Priority, number> = { urgent: 3, high: 2, medium: 1, low: 0 };
 	function todo(p: T.ProjectDetail): T.Todo {
@@ -545,6 +548,34 @@ export function createMock(
 		}
 		const booked = booking.handle(method, path, body, query);
 		if (booked) return booked;
+		if (path === '/instance')
+			return me.id === 1
+				? {
+						status: 200,
+						body: {
+							version: 'v1.2.0',
+							base_url: 'https://bee.example.org',
+							sign_in: 'id.example.org',
+							dev_auth: false,
+							admins: [me.email],
+							users: users.length,
+							projects: projects.length,
+							max_upload_mb: 25,
+							default_locale: 'de',
+							default_timezone: 'Europe/Berlin',
+							wiki_mirror: false,
+							mail: {
+								available: settings.mail_available,
+								server: settings.mail_available ? 'mail.example.org:587' : '',
+								from: settings.mail_available ? 'bee@example.org' : '',
+								waiting: 0,
+								failed: 0,
+								last_sent_at: null,
+								last_error: null
+							}
+						} satisfies T.Instance
+					}
+				: err(403, 'forbidden', 'only an admin of this BeeProject can do this');
 		if (path === '/users') return { status: 200, body: users };
 		if (path === '/projects' && method === 'GET') {
 			const archived = query.get('archived') === 'true';

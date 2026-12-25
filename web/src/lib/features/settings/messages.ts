@@ -3,9 +3,9 @@ import { defineMessages } from '$lib/i18n/index.svelte';
 export const t = defineMessages({
 	en: {
 		title: 'Your settings',
-		hint: 'For you alone, in every project. Changes are saved right away.',
+		scope: 'Only for you, in every project.',
 		menuHint: 'Notifications, e-mail, language',
-		saved: 'Saved',
+		'nav.profile': 'Profile and sign-in',
 
 		'profile.title': 'Profile',
 		'profile.picture': 'Change picture',
@@ -99,9 +99,9 @@ export const t = defineMessages({
 	},
 	de: {
 		title: 'Meine Einstellungen',
-		hint: 'Nur für dich, in allen Projekten. Änderungen werden gleich gespeichert.',
+		scope: 'Nur für dich, in allen Projekten.',
 		menuHint: 'Benachrichtigungen, E-Mail, Sprache',
-		saved: 'Gespeichert',
+		'nav.profile': 'Profil und Anmeldung',
 
 		'profile.title': 'Profil',
 		'profile.picture': 'Bild ändern',

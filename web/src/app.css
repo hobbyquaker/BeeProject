@@ -64,6 +64,14 @@
 	--cat-active: #f08a00;
 	--cat-done: #2e9e62;
 
+	/* Projects (utils/projectColor.ts): lightness and chroma; the hue is the palette's, below. */
+	--project-fill-l: 0.875;
+	--project-fill-c: 0.062;
+	--project-mark-l: 0.62; /* 3:1 on canvas, surface and sunken */
+	--project-mark-c: 0.1;
+	--project-ink-l: 0.37; /* 7:1 on the fill */
+	--project-ink-c: 0.06;
+
 	--overlay: oklch(0.2 0.03 55 / 0.34);
 
 	--shadow-xs: 0 1px 2px oklch(0.25 0.03 60 / 0.06);
@@ -119,12 +127,67 @@
 	--cat-active: #ffb61e;
 	--cat-done: oklch(0.7 0.15 155);
 
+	--project-fill-l: 0.4;
+	--project-fill-c: 0.055;
+	--project-mark-l: 0.74;
+	--project-mark-c: 0.095;
+	--project-ink-l: 0.92;
+	--project-ink-c: 0.04;
+
 	--overlay: oklch(0.08 0.01 60 / 0.62);
 
 	--shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
 	--shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3), 0 2px 6px -1px oklch(0 0 0 / 0.3);
 	--shadow-md: 0 2px 4px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.45);
 	--shadow-lg: 0 4px 8px oklch(0 0 0 / 0.3), 0 20px 48px -8px oklch(0 0 0 / 0.6);
+}
+
+/* The palette of the projects: a hue each, and less chroma where a tone would stand out or leave sRGB.
+   Every tone has the same lightness, so no project is louder than another. */
+[data-project-color] {
+	--project-s: 1;
+	--project: oklch(
+		var(--project-mark-l) calc(var(--project-mark-c) * var(--project-s)) var(--project-h)
+	);
+	--project-fill: oklch(
+		var(--project-fill-l) calc(var(--project-fill-c) * var(--project-s)) var(--project-h)
+	);
+	--project-ink: oklch(
+		var(--project-ink-l) calc(var(--project-ink-c) * var(--project-s)) var(--project-h)
+	);
+}
+[data-project-color='rose'] {
+	--project-h: 8;
+}
+[data-project-color='peach'] {
+	--project-h: 48;
+}
+[data-project-color='vanilla'] {
+	--project-h: 90;
+}
+[data-project-color='pistachio'] {
+	--project-h: 125;
+}
+[data-project-color='sage'] {
+	--project-h: 158;
+	--project-s: 0.9;
+}
+[data-project-color='lagoon'] {
+	--project-h: 200;
+	--project-s: 0.85;
+}
+[data-project-color='sky'] {
+	--project-h: 242;
+}
+[data-project-color='lavender'] {
+	--project-h: 288;
+}
+[data-project-color='lilac'] {
+	--project-h: 328;
+}
+[data-project-color='stone'] {
+	--project-h: 75;
+	--project-s: 0.18;
 }
 
 @theme inline {
@@ -169,6 +232,9 @@
 	--color-cat-ready: var(--cat-ready);
 	--color-cat-active: var(--cat-active);
 	--color-cat-done: var(--cat-done);
+	--color-project: var(--project);
+	--color-project-fill: var(--project-fill);
+	--color-project-ink: var(--project-ink);
 	--color-overlay: var(--overlay);
 
 	--shadow-xs: var(--shadow-xs);

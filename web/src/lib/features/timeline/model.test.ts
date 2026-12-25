@@ -62,6 +62,7 @@ function task(part: Partial<TaskSummary> & { status_id?: 1 | 2 | 3 | 4 } = {}): 
 		subtask_count: 0,
 		subtask_done_count: 0,
 		blocked: false,
+		open_blocker_ids: [],
 		blocked_by_count: 0,
 		blocks_count: 0,
 		comment_count: 0,

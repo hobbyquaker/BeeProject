@@ -5,7 +5,7 @@
 	import { Button, Card, ErrorState, Skeleton, Switch, Textarea } from '$lib/components/ui';
 	import { failure } from '$lib/features/assistant/logic';
 	import Privacy from '$lib/features/assistant/Privacy.svelte';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { toast } from '$lib/stores/toasts.svelte';
 	import { t } from './assistant-messages';
 	import AssistantNotes from './AssistantNotes.svelte';

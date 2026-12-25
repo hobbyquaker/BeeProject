@@ -10,15 +10,18 @@ import {
 	Moon,
 	Plus,
 	Settings,
+	ShieldUser,
 	Sun
 } from '@lucide/svelte';
 import { allProjectViews, projectHref, type ProjectView } from '$lib/components/shell/nav';
 import { signOut } from '$lib/components/shell/sign-out';
+import { t as adminMessages } from '$lib/features/admin/messages';
 import { newProject } from '$lib/features/projects/new-project.svelte';
 import { setLocale, settingsMessages } from '$lib/features/settings';
 import { shortcuts } from '$lib/features/shortcuts/registry.svelte';
 import { i18n, LOCALE_NAMES, LOCALES, t as core, type Locale } from '$lib/i18n/index.svelte';
 import { currentProject, projects } from '$lib/stores/projects.svelte';
+import { session } from '$lib/stores/session.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { theme } from '$lib/stores/theme.svelte';
 import { t } from './messages';
@@ -36,7 +39,8 @@ const viewWords: Record<ProjectView, string> = {
 	decisions: 'entscheidung entscheidungen fragen options optionen log',
 	contractors:
 		'handwerker dienstleister caterer location kosten costs angebote quotes contractors firmen',
-	settings: 'einstellungen members leute labels columns spalten preferences archive archivieren'
+	settings:
+		'einstellungen members leute labels columns spalten preferences archive archivieren farbe colour color name währung currency'
 };
 
 const lookWords = {
@@ -140,6 +144,20 @@ export function buildCommands(): Command[] {
 				'einstellungen settings profil e-mail mail benachrichtigungen notifications zusammenfassung digest zeitzone timezone preferences',
 			href: '/settings'
 		},
+		...(session.user?.admin
+			? [
+					{
+						id: 'cmd:admin',
+						section: 'account' as const,
+						label: adminMessages('title'),
+						hint: adminMessages('menuHint'),
+						icon: ShieldUser,
+						keywords:
+							'verwaltung administration admin einstellungen settings assistent assistant anbieter provider mailserver smtp version instanz instance',
+						href: '/admin'
+					}
+				]
+			: []),
 		{
 			id: 'cmd:shortcuts',
 			section: 'account',

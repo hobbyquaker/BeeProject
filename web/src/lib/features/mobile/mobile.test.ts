@@ -42,12 +42,19 @@ describe('layout', () => {
 			'/wiki',
 			'/wiki/haus/heizung?edit',
 			'/wiki?new',
-			'/settings#notifications'
+			'/settings#notifications',
+			'/admin#mail'
 		]) {
 			expect(sameInBoth(at(path).pathname)).toBe(true);
 			for (const phone of [true, false]) expect(layoutRedirect(at(path), phone)).toBeNull();
 		}
-		for (const path of ['/wikipedia', '/m/WIKI/todo', '/p/BAD/wiki', '/p/BAD/settings'])
+		for (const path of [
+			'/wikipedia',
+			'/administer',
+			'/m/WIKI/todo',
+			'/p/BAD/wiki',
+			'/p/BAD/settings'
+		])
 			expect(sameInBoth(at(path).pathname)).toBe(false);
 	});
 	it('leads a phone link to the same page on the desktop', () => {
@@ -79,7 +86,14 @@ describe('areas and views', () => {
 		const areas = {
 			project: ['/m', '/m/projects', ...PROJECT_VIEWS.map((v) => `/m/BAD/${v}`)],
 			wiki: ['/wiki', '/wiki/haus/heizung', '/wiki/_search'],
-			more: ['/m/more', '/m/BAD/more', '/m/BAD/notifications', '/m/BAD/settings', '/settings']
+			more: [
+				'/m/more',
+				'/m/BAD/more',
+				'/m/BAD/notifications',
+				'/m/BAD/settings',
+				'/settings',
+				'/admin'
+			]
 		};
 		for (const [area, paths] of Object.entries(areas))
 			for (const path of paths) expect([path, areaOf(path)]).toEqual([path, area]);

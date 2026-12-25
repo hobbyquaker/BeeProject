@@ -32,13 +32,13 @@
 	} from '$lib/components/ui';
 	import { assistant } from '$lib/features/assistant';
 	import { failure, kindName, tokens } from '$lib/features/assistant/logic';
-	import SettingsSection from '$lib/features/projects/settings/SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import { formatDate, i18n } from '$lib/i18n/index.svelte';
 	import { toast } from '$lib/stores/toasts.svelte';
-	import { t } from './assistant-messages';
+	import { t } from '$lib/features/settings/assistant-messages';
 	import ProviderForm from './ProviderForm.svelte';
-	import SettingRow from './SettingRow.svelte';
-	import { settings } from './settings.svelte';
+	import SettingRow from '$lib/components/settings/SettingRow.svelte';
+	import { settings } from '$lib/features/settings/settings.svelte';
 
 	const uid = $props.id();
 

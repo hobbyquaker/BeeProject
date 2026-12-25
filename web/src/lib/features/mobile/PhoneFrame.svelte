@@ -13,7 +13,15 @@
 	import ConnectionBar from './ConnectionBar.svelte';
 	import { isTextField, onWake } from './device.svelte';
 	import Fab from './Fab.svelte';
-	import { areaOf, isProjectView, isSettings, isWiki, phoneView, wikiPage } from './layout';
+	import {
+		areaOf,
+		isAdmin,
+		isProjectView,
+		isSettings,
+		isWiki,
+		phoneView,
+		wikiPage
+	} from './layout';
 	import { frame, phone, provideFrame } from './phone.svelte';
 	import ProjectSwitcher from './ProjectSwitcher.svelte';
 	import PullToRefresh from './PullToRefresh.svelte';
@@ -21,6 +29,8 @@
 	import ViewBar from './ViewBar.svelte';
 	import ViewSwipe from './ViewSwipe.svelte';
 	import { notifications } from '$lib/features/notifications/notifications.svelte';
+	import { t as adminMessages } from '$lib/features/admin/messages';
+	import { settingsMessages } from '$lib/features/settings';
 	import SettingsBar from '$lib/features/settings/PhoneBar.svelte';
 	import PhoneBar from '$lib/features/wiki/PhoneBar.svelte';
 	import { isWriting } from '$lib/features/wiki/text';
@@ -124,7 +134,10 @@
 		{#if inWiki && !writing}
 			<PhoneBar />
 		{:else if inSettings}
-			<SettingsBar back={key ? `/m/${key}/more` : '/m/more'} />
+			<SettingsBar
+				title={isAdmin(page.url.pathname) ? adminMessages('title') : settingsMessages('title')}
+				back={key ? `/m/${key}/more` : '/m/more'}
+			/>
 		{:else if !inWiki}
 			<!-- A phone lying on its side has little height: there both share a line. -->
 			<div class="flex flex-col [@media(min-width:35rem)_and_(max-height:31rem)]:flex-row">

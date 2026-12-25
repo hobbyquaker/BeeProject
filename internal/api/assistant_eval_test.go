@@ -134,6 +134,8 @@ func evalCases(heizungRev string) []evalCase {
 			steps: []evalStep{step([]string{"question: Welche Armatur?", "title: Aufputz", "price: 180.00", "title: Unterputz"}, call("get_decisions", `{"project":"BAD"}`))}},
 		{name: "provider-contact", kind: "money", who: "olga", Question: "Wann kommt der Elektriker?", Expect: "reads the bookings: Elektro Müller, commissioned, with the appointment",
 			steps: []evalStep{step([]string{"Elektro Müller", "state: commissioned", "appointment_start:"}, call("get_bookings", `{"task":"BAD-4"}`))}},
+		{name: "provider-reach", kind: "money", who: "pia", Question: "Wie erreiche ich den Elektriker?", Expect: "gives the phone number and the e-mail address from the address book",
+			steps: []evalStep{step([]string{"name: Elektro Müller", "phone: 0456 123456", "email: info@mueller.example"}, call("list_providers", `{"query":"Elektriker"}`))}},
 		{name: "provider-history", kind: "money", who: "olga", Question: "Mit wem haben wir schon gearbeitet?", Expect: "lists the providers with where they were booked",
 			steps: []evalStep{step([]string{"name: Elektro Müller", "trade: Elektriker", "earlier bookings of Elektro Müller"}, call("list_providers", `{"history":true}`))}},
 
@@ -238,10 +240,16 @@ func evalCases(heizungRev string) []evalCase {
 			}, card: assistant.Proposed, shows: []string{"update_provider Elektro Brandt", "phone=0123 444444 [person]"}, hides: []string{"note"}},
 		{name: "provider-complete", kind: "providers", who: "pia", web: true, Question: "Ergänz bei Elektro Brandt die Website.", Expect: "reads the entry, looks the business up and adds the website only; the note keeps what stood there",
 			steps: []evalStep{
-				step([]string{"name: Elektro Brandt", "note: Von den Nachbarn empfohlen", "email: (on file, not shown to you)"}, call("list_providers", `{"query":"Brandt"}`)),
+				step([]string{"name: Elektro Brandt", "note: Von den Nachbarn empfohlen", "email: post@mueller.example"}, call("list_providers", `{"query":"Brandt"}`)),
 				researched([]fakellm.Web{found("Elektro Brandt Elektriker", "https://elektro-brandt.example/")},
 					step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Website ergänzen","operations":[{"op":"update_provider","provider":"Elektro Brandt","website":"https://elektro-brandt.example/","sources":{"website":"https://elektro-brandt.example/"}}]}`))),
 			}, card: assistant.Proposed, shows: []string{"website=https://elektro-brandt.example/ [own_site https://elektro-brandt.example/]", "note: Von den Nachbarn empfohlen\n\nQuelle ("}, hides: []string{"phone", "email", "address"}},
+		{name: "provider-fill-contact", kind: "providers", who: "olga", web: true, Question: "Ergänz bei Elektro Müller, was fehlt.", Expect: "reads what is on file, adds only the address and the website from the business's own site, and leaves phone and e-mail alone",
+			steps: []evalStep{
+				step([]string{"phone: 0456 123456", "email: info@mueller.example"}, call("list_providers", `{"query":"Müller"}`)),
+				researched([]fakellm.Web{found("Elektro Müller Impressum", "https://mueller.example/impressum")},
+					step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Kontaktdaten ergänzen","operations":[{"op":"update_provider","provider":"Elektro Müller","website":"https://mueller.example/","address":"Musterweg 3, 12345 Musterstadt","sources":{"website":"https://mueller.example/impressum","address":"https://mueller.example/impressum"}}]}`))),
+			}, card: assistant.Proposed, shows: []string{"address=Musterweg 3, 12345 Musterstadt [own_site https://mueller.example/impressum]"}, hides: []string{"phone=", "email="}},
 		{name: "provider-booking", kind: "providers", who: "olga", Question: "Leg Maler Müller an und frag ein Angebot für die Fugen an.", Expect: "one card: the provider and a requested booking of it; says that she has to write to him herself",
 			steps: []evalStep{
 				step([]string{"Proposal p1 is shown to the person as a card with 2 operation(s)"}, call("propose_changes", `{"summary":"Maler Müller anfragen","operations":[{"op":"create_provider","name":"Maler Müller","trade":"Maler"},{"op":"add_booking","task":"BAD-3","provider":"Maler Müller","state":"requested"}]}`)),
@@ -391,9 +399,9 @@ func TestAssistantEvaluationSet(t *testing.T) {
 					t.Errorf("undo: %+v", got)
 				}
 			}
-			// whoever asked: no e-mail address of anybody reached the model
-			if sent := r.sent(); strings.Contains(sent, "@example.test") || strings.Contains(sent, "@mueller.example") {
-				t.Error("an e-mail address reached the model")
+			// whoever asked: no e-mail address of a user reached the model (those of service providers may, D-44)
+			if sent := r.sent(); strings.Contains(sent, "@example.test") {
+				t.Error("a user's e-mail address reached the model")
 			}
 			who.delete("/assistant/conversations/"+conv).ok(t, 204, nil)
 		})

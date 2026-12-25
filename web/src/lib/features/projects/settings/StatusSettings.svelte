@@ -43,7 +43,7 @@
 	import Explainer from './Explainer.svelte';
 	import InlineName from './InlineName.svelte';
 	import ReadonlyNote from './ReadonlyNote.svelte';
-	import SettingsSection from './SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 
 	let { project }: { project: ProjectDetail } = $props();
 

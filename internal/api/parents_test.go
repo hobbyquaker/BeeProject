@@ -32,10 +32,10 @@ func TestParentFollowsSubtasks(t *testing.T) {
 		return tm.newTask(t, in)
 	}
 
-	// New subtasks leave the task where it is.
+	// The first subtask starts where the task is, any other in the first column (D-44); neither moves the task.
 	a := add(body{"title": "a"})
 	b := add(body{"title": "b"})
-	if a.StatusID != p.InProgress || b.StatusID != p.InProgress {
+	if a.StatusID != p.InProgress || b.StatusID != p.Idea {
 		t.Errorf("new subtasks: %d, %d", a.StatusID, b.StatusID)
 	}
 	if now := is("first subtasks", p.InProgress); *now.StartedAt != *parent.StartedAt {
@@ -80,7 +80,7 @@ func TestParentFollowsSubtasks(t *testing.T) {
 	is("moved", p.InProgress)
 	set(b.ID, p.Done)
 	c := add(body{"title": "c"})
-	if c.StatusID != p.Ready {
+	if c.StatusID != p.Idea {
 		t.Errorf("a subtask for a done task: %d", c.StatusID)
 	}
 	is("something new to do", p.InProgress)
@@ -116,7 +116,15 @@ func TestParentFollowsSubtasks(t *testing.T) {
 	tm.member.delete(taskPath(a.ID)).ok(t, 204, nil)
 	tm.member.patch(taskPath(b.ID), body{"parent_id": nil}).ok(t, 200, nil)
 	is("the last subtask left", p.Done)
-	set(parent.ID, p.Ready)
+
+	// The first subtask of a done task: there is more to do, and the task keeps its start.
+	was := tm.task(t, parent.ID)
+	if d := add(body{"title": "d"}); d.StatusID != p.InProgress {
+		t.Errorf("the first subtask of a done task: %d", d.StatusID)
+	}
+	if now := is("begun again", p.InProgress); now.CompletedAt != nil || *now.StartedAt != *was.StartedAt {
+		t.Errorf("dates: %+v", now)
+	}
 }
 
 // What waits for a task is free when its last subtask is done, and who watches hears it once.

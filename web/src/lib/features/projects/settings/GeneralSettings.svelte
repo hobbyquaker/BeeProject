@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Name, description, target date, currency; archiving and deleting. */
+	/** Name, description, target date, currency; the colour, the rule for assignees; archiving and deleting. */
 	import { Archive, ArchiveRestore, Trash2 } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { api, type ProjectDetail } from '$lib/api';
@@ -9,13 +9,20 @@
 	import { currencyItems } from '../logic';
 	import { t } from '../messages';
 	import AssigneeRule from './AssigneeRule.svelte';
+	import ColorSetting from './ColorSetting.svelte';
 	import DeleteProjectDialog from './DeleteProjectDialog.svelte';
 	import DescriptionField from './DescriptionField.svelte';
 	import type { GeneralForm } from './general-form.svelte';
 	import ReadonlyNote from './ReadonlyNote.svelte';
-	import SettingsSection from './SettingsSection.svelte';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 
-	let { project, form }: { project: ProjectDetail; form: GeneralForm } = $props();
+	interface Props {
+		project: ProjectDetail;
+		form: GeneralForm;
+		/** Something that applies at once was saved. */
+		onsaved?: () => void;
+	}
+	let { project, form, onsaved }: Props = $props();
 
 	const isOwner = $derived(project.role === 'owner');
 	let saving = $state(false);
@@ -154,8 +161,12 @@
 		{/if}
 	</form>
 
+	<SettingsSection title={t('color.title')} description={t('color.hint')}>
+		<ColorSetting {project} {onsaved} />
+	</SettingsSection>
+
 	<SettingsSection title={t('rules.title')}>
-		<AssigneeRule {project} />
+		<AssigneeRule {project} {onsaved} />
 	</SettingsSection>
 
 	{#if isOwner}
