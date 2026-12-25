@@ -54,7 +54,7 @@ func New(cfg *config.Config, st *store.Store, hub *events.Hub, authSvc *auth.Ser
 	if cfg.DefaultLocale != "" && cfg.DefaultTimezone != "" {
 		st.SetDefaults(cfg.DefaultLocale, cfg.DefaultTimezone)
 	}
-	settings := assistant.OpenSettings(cfg.DataDir, assistant.Options{Location: cfg.AssistantLocation(), Log: func(format string, args ...any) {
+	settings := assistant.OpenSettings(cfg.DataDir, assistant.Options{Location: cfg.AssistantLocation(), MaxUploadMB: cfg.MaxUploadMB, Log: func(format string, args ...any) {
 		log.Warn(fmt.Sprintf(format, args...))
 	}})
 	if len(cfg.Admins) == 0 {

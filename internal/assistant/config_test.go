@@ -403,3 +403,30 @@ func TestWebBounds(t *testing.T) {
 		t.Fatalf("the defaults are stored: %+v", c.Web)
 	}
 }
+
+// Whether files can be attached: always with Anthropic and OpenAI; with a router or a server of
+// one's own the admin says whether the model can look at pictures, and a page that does not know
+// the switch leaves it alone.
+func TestPicturesSwitch(t *testing.T) {
+	s := OpenSettings(t.TempDir(), Options{MaxUploadMB: 25})
+	key, yes, no := "sk-test-1", true, false
+	for _, c := range []struct {
+		kind string
+		set  *bool
+		want string
+	}{
+		{llm.KindAnthropic, &no, "image pdf text"}, {llm.KindOpenRouter, nil, "image pdf text"}, {llm.KindOpenRouter, &no, ""},
+		{llm.KindOpenRouter, nil, ""}, {llm.KindCompatible, nil, ""}, {llm.KindCompatible, &yes, "image text"}, {llm.KindCompatible, nil, "image text"},
+	} {
+		in := ProviderInput{ID: "p1", Kind: c.kind, Key: &key, Model: "some-model", Pictures: c.set}
+		if c.kind == llm.KindCompatible {
+			in.BaseURL = "http://localhost:11434/v1"
+		}
+		if err := s.Set(ConfigInput{Providers: []ProviderInput{in}}); err != nil {
+			t.Fatal(err)
+		}
+		if st := s.Status(); strings.Join(st.Attachments, " ") != c.want || st.MaxFileMB != 25 || st.MaxFiles != MaxAttachments {
+			t.Errorf("%s: %+v, want %q", c.kind, st, c.want)
+		}
+	}
+}

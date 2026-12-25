@@ -245,7 +245,8 @@ Optional, and off until an admin sets it up ([assistant.md](assistant.md)).
 2. The admin opens *Administration* in the account menu, section "Assistant", and enters a provider: Anthropic, OpenAI or OpenRouter with
    an API key, or the address of a server that speaks OpenAI's chat completions (Ollama, LM Studio …; plain `http`
    is accepted for addresses in the local network only). "Test connection" says what is wrong in words. The key is
-   one for the whole household, and so is the optional daily token limit.
+   one for the whole household, and so is the optional daily token limit. With OpenRouter or a server of your own, say
+   whether the model can look at pictures: only then can people attach pictures and files to their messages.
 3. There the admin also decides what the assistant may do: write access (off, with confirmation, always), wiki
    access, web research (off by default; available with Anthropic, whose servers do the searching and reading:
    BeeProject itself never fetches anything from the web), shared notes and instructions. For web research there
@@ -255,7 +256,8 @@ Optional, and off until an admin sets it up ([assistant.md](assistant.md)).
 The settings and the key live in `assistant.json` in the data directory, readable by the server's user only: not in
 the database, not in the environment, not in the wiki. The page never gets the key back, and error texts and log
 lines have it removed. What leaves the system: the conversation, and what the assistant reads through its tools for
-the person asking, goes to the provider the admin chose; nothing goes anywhere else. To switch the assistant off,
+the person asking, goes to the provider the admin chose, and so do pictures and files people attach to their messages
+(photos without the place and time they were taken); nothing goes anywhere else. To switch the assistant off,
 remove the provider there, or delete `assistant.json` and restart.
 
 ## The source link
@@ -345,6 +347,8 @@ would not give a key to the house, and do not open an instance to strangers with
   history for good, also after it is removed from the page, and goes to the mirror.
 - **Memory:** a wiki upload is held in memory whole while it is stored, more than once, and several at the same time add
   up. A profile picture (up to 10 MB) is held in memory too, and decoding a large one takes about 130 MB for a moment.
+  A photo attached to a message to the assistant is decoded as well, one at a time: a large one (up to 50 megapixels) takes a few
+  hundred MB for a moment. Every question of a conversation loads the files attached to it (at most 30 MB) for its request.
   On a host with little memory that can end the service; systemd starts it again.
 - **Time:** saving two very long versions of a wiki page with a great many short lines over each other can block the
   wiki for some seconds. The search looks through all descriptions, so very many and very long ones make it slow.

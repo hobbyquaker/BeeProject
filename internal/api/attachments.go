@@ -198,23 +198,27 @@ func (a *API) serveAttachment(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer f.Close()
+	serveUpload(w, r, f, att.ContentType, att.Filename, att.StoredName, att.CreatedAt.Time)
+	return nil
+}
 
+// serveUpload sends an uploaded file: pictures to be shown in place, everything else as a download.
+func serveUpload(w http.ResponseWriter, r *http.Request, f *os.File, contentType, filename, storedName string, created time.Time) {
 	disposition := "attachment"
-	if store.IsInlineImage(att.ContentType) {
+	if store.IsInlineImage(contentType) {
 		disposition = "inline"
 	}
 	h := w.Header()
-	h.Set("Content-Type", servedType(att.ContentType))
+	h.Set("Content-Type", servedType(contentType))
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Disposition", contentDisposition(disposition, att.Filename))
+	h.Set("Content-Disposition", contentDisposition(disposition, filename))
 	// Whatever a browser makes of the file, it runs no script and has no access to the origin.
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	// The content of an id never changes, but every use asks again whether the user may see it.
 	h.Set("Cache-Control", "private, no-cache")
-	h.Set("ETag", `"`+att.StoredName+`"`)
-	http.ServeContent(w, r, "", att.CreatedAt.Time, f)
-	return nil
+	h.Set("ETag", `"`+storedName+`"`)
+	http.ServeContent(w, r, "", created, f)
 }
 
 func (a *API) deleteAttachment(w http.ResponseWriter, r *http.Request) error {
@@ -253,7 +257,8 @@ func (a *API) requireResourceRole(r *http.Request, projectID int64, min store.Ro
 	return role, checkRole(role, min)
 }
 
-// cleanUploads is the periodic job: it removes inline images that no text references, and
+// cleanUploads is the periodic job: it removes inline images that no text references, files that
+// were attached to a message to the assistant and never sent, and
 // files that no row names (left behind when a task or a project is deleted, or by a crash).
 func (a *API) cleanUploads(ctx context.Context) error {
 	now := time.Now()
@@ -261,6 +266,12 @@ func (a *API) cleanUploads(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// attached to a message to the assistant that was never sent
+	unsent, err := a.store.DeleteUnsentAssistantAttachments(ctx, store.TimeOf(now.Add(-inlineGrace)))
+	if err != nil {
+		return err
+	}
+	unused = append(unused, unsent...)
 	for _, name := range unused {
 		a.removeUpload(name)
 	}
@@ -290,7 +301,7 @@ func (a *API) cleanUploads(ctx context.Context) error {
 		orphans++
 	}
 	if len(unused) > 0 || orphans > 0 {
-		a.log.Info("removed unused uploads", "inline_images", len(unused), "orphaned_files", orphans)
+		a.log.Info("removed unused uploads", "files", len(unused), "orphaned_files", orphans)
 	}
 	return nil
 }

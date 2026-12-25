@@ -68,10 +68,11 @@ func scanAssistantConversation(row rowScanner, transcript bool) (*AssistantConve
 }
 
 // CreateAssistantConversation stores a new conversation. A user keeps at most keep conversations:
-// the ones used longest ago that are not running go, and their ids are returned.
-func (s *Store) CreateAssistantConversation(ctx context.Context, c *AssistantConversation, keep int) (dropped []string, err error) {
+// the ones used longest ago that are not running go; their ids are returned, and the names of the
+// files of their attachments, which nothing needs any more.
+func (s *Store) CreateAssistantConversation(ctx context.Context, c *AssistantConversation, keep int) (dropped, files []string, err error) {
 	err = s.Tx(ctx, func(tx *Tx) error {
-		dropped = nil
+		dropped, files = nil, nil
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM assistant_conversations WHERE user_id = ? AND running = 0
 			ORDER BY updated_at DESC, created_at DESC, id LIMIT -1 OFFSET ?`, c.UserID, max(keep-1, 0))
 		if err != nil {
@@ -89,6 +90,11 @@ func (s *Store) CreateAssistantConversation(ctx context.Context, c *AssistantCon
 			return err
 		}
 		for _, id := range dropped {
+			free, err := dropAssistantAttachments(ctx, tx, `conversation_id = ?`, id)
+			if err != nil {
+				return err
+			}
+			files = append(files, free...)
 			if _, err := tx.ExecContext(ctx, `DELETE FROM assistant_conversations WHERE id = ?`, id); err != nil {
 				return err
 			}
@@ -103,7 +109,7 @@ func (s *Store) CreateAssistantConversation(ctx context.Context, c *AssistantCon
 			c.ID, c.UserID, c.Title, c.Lang, c.ProviderID, c.ProviderLabel, c.ProviderKind, c.Model, state, c.CreatedAt, c.UpdatedAt)
 		return err
 	})
-	return dropped, err
+	return dropped, files, err
 }
 
 // AssistantConversations lists a user's conversations, the one used last first, without their
@@ -138,9 +144,18 @@ func (s *Store) RenameAssistantConversation(ctx context.Context, userID int64, i
 	return affected(s.db.ExecContext(ctx, `UPDATE assistant_conversations SET title = ? WHERE id = ? AND user_id = ?`, title, id, userID))
 }
 
-// DeleteAssistantConversation removes a user's conversation with its events and proposals.
-func (s *Store) DeleteAssistantConversation(ctx context.Context, userID int64, id string) error {
-	return affected(s.db.ExecContext(ctx, `DELETE FROM assistant_conversations WHERE id = ? AND user_id = ?`, id, userID))
+// DeleteAssistantConversation removes a user's conversation with its events, proposals and
+// attachments, and returns the names of the files nothing needs any more.
+func (s *Store) DeleteAssistantConversation(ctx context.Context, userID int64, id string) (files []string, err error) {
+	err = s.Tx(ctx, func(tx *Tx) error {
+		// the user in the condition: nothing of somebody else's conversation is touched
+		files, err = dropAssistantAttachments(ctx, tx, `conversation_id = ? AND user_id = ?`, id, userID)
+		if err != nil {
+			return err
+		}
+		return affected(tx.ExecContext(ctx, `DELETE FROM assistant_conversations WHERE id = ? AND user_id = ?`, id, userID))
+	})
+	return files, err
 }
 
 // affected turns "no row changed" into ErrNotFound.

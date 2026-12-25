@@ -20,7 +20,7 @@ import (
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0010 (build v1.2.0-dev.12).
-// Waiting for the next deploy: none.
+// Waiting for the next deploy: 0011 (a new table; nothing to convert).
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -201,6 +201,14 @@ func TestUpgradeFromDeployed(t *testing.T) {
 		if table != "schema_migrations" && after[table] != n {
 			t.Errorf("%s has %d rows after the upgrade, had %d", table, after[table], n)
 		}
+	}
+	// 0011: the table is there and empty, and takes an attachment of a conversation from before it.
+	if n, ok := after["assistant_attachments"]; !ok || n != 0 {
+		t.Errorf("assistant_attachments: there %v, %d rows", ok, n)
+	}
+	if _, err := upgraded.Exec(`INSERT INTO assistant_attachments (id, user_id, conversation_id, number, kind, filename, content_type, size, stored_name, model_name, model_size, created_at)
+		VALUES ('a1', 2, 'c1', 1, 'pdf', 'Angebot.pdf', 'application/pdf', 10, 'f1', 'f1', 10, '2026-12-25T20:00:00.000Z')`); err != nil {
+		t.Errorf("an attachment of an old conversation: %v", err)
 	}
 	if now := queryRows(t, upgraded, `SELECT id, project_id, number, title, parent_id, status_id, created_by FROM tasks ORDER BY id`); !reflect.DeepEqual(now, tasks) {
 		t.Errorf("tasks = %v, were %v", now, tasks)

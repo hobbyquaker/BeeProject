@@ -14,6 +14,7 @@
 	<p>{t('privacy.what', { provider })}</p>
 	<ul class="flex list-disc flex-col gap-1 pl-4.5">
 		<li>{t('privacy.reads')}</li>
+		{#if status?.attachments?.length}<li>{t('privacy.files')}</li>{/if}
 		<li>{t(status?.wiki_access ? 'privacy.wikiOn' : 'privacy.wikiOff')}</li>
 		{#if status?.web_access}<li>{t('privacy.web', { provider })}</li>{/if}
 		<li>{t('privacy.not')}</li>

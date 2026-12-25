@@ -71,6 +71,18 @@ type ProviderConfig struct {
 	Model   string `json:"model,omitempty"`
 	Effort  string `json:"effort,omitempty"`
 	Key     string `json:"key,omitempty"`
+	// Pictures says the model can look at pictures, for the kinds where that depends on the model
+	// (llm.PicturesAsked); nil: what the kind assumes.
+	Pictures *bool `json:"pictures,omitempty"`
+}
+
+// pictures says whether a provider's model can look at pictures.
+func pictures(p ProviderConfig) bool {
+	asked, assumed := llm.PicturesAsked(p.Kind)
+	if !asked || p.Pictures == nil {
+		return assumed
+	}
+	return *p.Pictures
 }
 
 // WebConfig is the web research of the assistant (D-32): the providers' own search and fetch
@@ -121,6 +133,10 @@ type ProviderView struct {
 	Usable bool `json:"usable"`
 	// Web says the provider can research on the web (its kind and address have web tools).
 	Web bool `json:"web"`
+	// Pictures says the model can look at pictures; Attachments the kinds of files that can be
+	// attached to a message.
+	Pictures    bool     `json:"pictures"`
+	Attachments []string `json:"attachments"`
 }
 
 // WebView is the web research as the page sees it.
@@ -162,6 +178,10 @@ type KindView struct {
 	llm.KindInfo
 	// Web says providers of this kind (at the kind's own address) can research on the web.
 	Web bool `json:"web"`
+	// AsksPictures says an admin has to say whether the model can look at pictures; Pictures is
+	// what is assumed until then.
+	AsksPictures bool `json:"asks_pictures"`
+	Pictures     bool `json:"pictures"`
 }
 
 // Limits are the bounds of the settings, for the form.
@@ -188,6 +208,8 @@ type ProviderInput struct {
 	Model   string  `json:"model"`
 	Effort  string  `json:"effort"`
 	Key     *string `json:"key"`
+	// Pictures: nil keeps what there is.
+	Pictures *bool `json:"pictures"`
 }
 
 // WebInput is the web research as the page sends it; a nil field keeps what there is.
@@ -231,7 +253,13 @@ type Status struct {
 	WikiAccess  bool            `json:"wiki_access"`
 	SharedNotes bool            `json:"shared_notes"`
 	// WebAccess says web research is on and the provider in use can do it.
-	WebAccess bool      `json:"web_access"`
+	WebAccess bool `json:"web_access"`
+	// Attachments are the kinds of files the provider in use takes with a message: image, pdf,
+	// text. Empty: nothing can be attached.
+	Attachments []string `json:"attachments"`
+	// MaxFileMB is the largest file that can be uploaded, MaxFiles how many go with one message.
+	MaxFileMB int       `json:"max_file_mb"`
+	MaxFiles  int       `json:"max_files"`
 	Usage     UsageView `json:"usage"`
 }
 
@@ -241,6 +269,8 @@ type Settings struct {
 	mu   sync.Mutex
 	c    Config
 	log  func(format string, args ...any)
+	// maxUpload: Options.MaxUploadMB
+	maxUpload int
 
 	// The usage has a lock of its own, taken last and never held while another is taken: it is
 	// read from views that hold other locks (one lock taken in both
@@ -252,6 +282,8 @@ type Settings struct {
 type Options struct {
 	// Location is the time zone the day of the daily limit ends in (nil: UTC).
 	Location *time.Location
+	// MaxUploadMB is the instance's limit for an uploaded file, for the page.
+	MaxUploadMB int
 	// Now is the time (time.Now when nil).
 	Now func() time.Time
 	// Log receives a line when a file cannot be read or written.
@@ -267,7 +299,7 @@ func OpenSettings(dir string, o Options) *Settings {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	s := &Settings{path: filepath.Join(dir, ConfigFile), log: o.Log}
+	s := &Settings{path: filepath.Join(dir, ConfigFile), log: o.Log, maxUpload: o.MaxUploadMB}
 	s.usage = dayUsage{path: filepath.Join(dir, UsageFile), loc: o.Location, now: o.Now, log: s.logf}
 	s.usage.load()
 	data, err := os.ReadFile(s.path)
@@ -387,7 +419,7 @@ func webTools(c Config, p ProviderConfig) *llm.WebTools {
 // LLMConfig is the provider layer's configuration of a provider, with the web tools the
 // settings give it.
 func (s *Settings) LLMConfig(p ProviderConfig, userAgent string) llm.Config {
-	return llm.Config{Kind: p.Kind, BaseURL: p.BaseURL, Key: p.Key, Model: p.Model, Effort: p.Effort, UserAgent: userAgent, Web: s.WebTools(p)}
+	return llm.Config{Kind: p.Kind, BaseURL: p.BaseURL, Key: p.Key, Model: p.Model, Effort: p.Effort, UserAgent: userAgent, Web: s.WebTools(p), Pictures: pictures(p)}
 }
 
 // modelOf is the model a provider asks: its own or its kind's.
@@ -401,7 +433,7 @@ func modelOf(p ProviderConfig) string {
 // Status answers what every user may know.
 func (s *Settings) Status() Status {
 	c := s.Config()
-	st := Status{WriteAccess: writeAccess(c), WikiAccess: !c.NoWiki, SharedNotes: !c.NoSharedNotes, Usage: s.Usage()}
+	st := Status{WriteAccess: writeAccess(c), WikiAccess: !c.NoWiki, SharedNotes: !c.NoSharedNotes, Attachments: []string{}, MaxFileMB: s.maxUpload, MaxFiles: MaxAttachments, Usage: s.Usage()}
 	if p, ok := providerOf(c, ""); ok && usable(p) {
 		st.Ready = true
 		label := p.Label
@@ -410,6 +442,7 @@ func (s *Settings) Status() Status {
 		}
 		st.Provider = &StatusProvider{Label: label, Kind: p.Kind, Model: modelOf(p)}
 		st.WebAccess = webTools(c, p) != nil
+		st.Attachments = llm.FileKinds(p.Kind, pictures(p))
 	}
 	return st
 }
@@ -434,7 +467,8 @@ func (s *Settings) View() ConfigView {
 		v.Web.PageTokens = llm.DefaultPageTokens
 	}
 	for _, k := range llm.KindInfos() {
-		v.Kinds = append(v.Kinds, KindView{KindInfo: k, Web: llm.WebSupported(k.Kind, "")})
+		asked, assumed := llm.PicturesAsked(k.Kind)
+		v.Kinds = append(v.Kinds, KindView{KindInfo: k, Web: llm.WebSupported(k.Kind, ""), AsksPictures: asked, Pictures: assumed})
 	}
 	for _, p := range c.Providers {
 		v.Providers = append(v.Providers, viewOf(p))
@@ -452,7 +486,7 @@ func orEmpty(l []string) []string {
 func viewOf(p ProviderConfig) ProviderView {
 	return ProviderView{ID: p.ID, Label: p.Label, Kind: p.Kind, BaseURL: p.BaseURL, Model: p.Model, Effort: p.Effort, HasKey: p.Key != "",
 		Plain:  p.Key != "" && strings.HasPrefix(strings.ToLower(p.BaseURL), "http://"),
-		Usable: usable(p), Web: llm.WebSupported(p.Kind, p.BaseURL)}
+		Usable: usable(p), Web: llm.WebSupported(p.Kind, p.BaseURL), Pictures: pictures(p), Attachments: llm.FileKinds(p.Kind, pictures(p))}
 }
 
 // ConfigError is a refused setting, with the field it is about.
@@ -491,6 +525,12 @@ func (s *Settings) Resolve(in ProviderInput) (ProviderConfig, error) {
 	}
 	old, stored := s.Provider(in.ID)
 	stored = stored && in.ID != ""
+	if asked, _ := llm.PicturesAsked(p.Kind); asked {
+		p.Pictures = in.Pictures
+		if in.Pictures == nil && stored && old.Kind == p.Kind {
+			p.Pictures = old.Pictures
+		}
+	}
 	switch {
 	case in.Key != nil:
 		p.Key = strings.TrimSpace(*in.Key)

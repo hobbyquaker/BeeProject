@@ -16,6 +16,7 @@ import { goto } from '$app/navigation';
 import { i18n } from '$lib/i18n/index.svelte';
 import { assistant } from './assistant.svelte';
 import { messageContext } from './context';
+import { files } from './files.svelte';
 import { addressBookChanged } from '$lib/features/contractors/changed';
 import { touchesProviders } from './proposal';
 import {
@@ -214,9 +215,10 @@ async function refresh() {
 	await loadList().catch(() => {});
 }
 
-async function send(message = text): Promise<void> {
+/** `attached`: ids of uploaded files; with them the text may be empty. */
+async function send(message = text, attached: string[] = []): Promise<void> {
 	const body = message.trim();
-	if (!body || running) return;
+	if ((!body && !attached.length) || running) return;
 	sending = true;
 	clear();
 	try {
@@ -228,10 +230,11 @@ async function send(message = text): Promise<void> {
 			current = made;
 		}
 		const mine = round;
-		const now = await api.assistant.send(current.id, body, context);
+		const now = await api.assistant.send(current.id, body, context, attached);
 		if (mine !== round) return;
 		// Written in the meantime: that is the next question.
 		if (text.trim() === body) text = '';
+		files.sent(attached);
 		current = { ...now, running: true };
 		remember(current);
 		deaf();
@@ -247,19 +250,27 @@ async function send(message = text): Promise<void> {
 	}
 }
 
-/** The person's last message, '' when there is none. */
-function lastQuestion(): string {
-	const last = shown.items.findLast((i) => i.kind === 'user');
-	return last?.kind === 'user' ? last.text : '';
-}
+/** What is in the input, files included. */
+const sendInput = () =>
+	send(
+		text,
+		files.ready.map((f) => f.id)
+	);
+
+type Question = Extract<Item, { kind: 'user' }>;
+const sendAgain = (q: Question) =>
+	send(
+		q.text,
+		q.files.map((f) => f.id)
+	);
 
 /** The last message was never answered: after it come only steps and what went wrong. */
-function unanswered(): string {
+function unanswered(): Question | null {
 	const at = shown.items.findLastIndex((i) => i.kind === 'user');
 	const asked = shown.items[at];
 	if (asked?.kind !== 'user' || shown.items.slice(at + 1).some((i) => i.kind === 'answer'))
-		return '';
-	return asked.text;
+		return null;
+	return asked;
 }
 
 /**
@@ -286,7 +297,7 @@ async function carry(): Promise<void> {
 	} finally {
 		sending = false;
 	}
-	if (open) await send(open);
+	if (open) await sendAgain(open);
 }
 
 /** What the button beside something that went wrong does. */
@@ -296,7 +307,11 @@ async function resolve(action: Action): Promise<void> {
 			return send(t('action.continueText'));
 		case 'resend':
 			// What could not be sent is still in the input.
-			return send(error && text.trim() ? text : lastQuestion() || text);
+			if (!(error && (text.trim() || files.ready.length))) {
+				const last = shown.items.findLast((i) => i.kind === 'user');
+				if (last?.kind === 'user') return sendAgain(last);
+			}
+			return sendInput();
 		case 'carry':
 			return carry();
 		case 'stop':
@@ -428,7 +443,7 @@ export const chat = {
 	refresh,
 	open,
 	fresh,
-	send,
+	send: sendInput,
 	ask,
 	stop,
 	resolve,
@@ -442,6 +457,7 @@ export const chat = {
 		fresh();
 		list = [];
 		text = '';
+		files.clear();
 		starting = null;
 	}
 };

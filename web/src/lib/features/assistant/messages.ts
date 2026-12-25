@@ -38,6 +38,22 @@ export const t = defineMessages({
 		'input.sees': 'Sees: {what}',
 		'input.draft': '{what}, with your unsaved text',
 		'input.tooLong': 'That is too long for one message.',
+		'attach.add': 'Attach something',
+		'attach.addDesktop': 'Attach pictures or files',
+		'attach.camera': 'Camera',
+		'attach.picture': 'Photo or picture',
+		'attach.file': 'File',
+		'attach.drop': 'Drop to show it to the assistant',
+		'file.attached': 'Goes with your message',
+		'file.remove': 'Remove {name}',
+		'file.uploading': 'Uploading {name}',
+		'file.tooLarge': 'Too large, at most {mb} MB.',
+		'file.tooMany': {
+			one: 'At most {count} file per message.',
+			other: 'At most {count} files per message.'
+		},
+		'file.open': 'Enlarge {name}',
+		'file.pages': { one: '{count} page', other: '{count} pages' },
 		'state.working': 'Working on it…',
 		'state.writing': 'Writing…',
 		'state.connecting': 'The connection was lost. Trying again…',
@@ -122,6 +138,8 @@ export const t = defineMessages({
 		'do.decision': 'Add a decision to “{at}”: {title}',
 		'do.booking': 'Add a booking to “{at}”: {title}',
 		'do.bookingOpen': 'Add a booking to “{at}”, nobody chosen yet',
+		'do.file': 'Put the file “{title}” on “{at}”',
+		'do.files': 'Put {count} files on “{at}”',
 		'do.comment': 'Comment on “{at}”',
 		'do.page': 'Create wiki page “{title}”',
 		'do.pageChange': 'Change wiki page “{at}”',
@@ -139,6 +157,7 @@ export const t = defineMessages({
 		'field.quantity': 'Quantity',
 		'field.unit_price_cents': 'Price each',
 		'field.url': 'Link',
+		'field.file': 'Attached as',
 		'field.note': 'Note',
 		'field.context': 'Background',
 		'field.option': 'Option',
@@ -218,6 +237,19 @@ export const t = defineMessages({
 		'error.state': 'That has already been done elsewhere.',
 		'error.off': 'That is switched off in the settings.',
 		'error.invalid': 'That does not work like this.',
+		'error.file-type':
+			'It can only read pictures, PDFs and text files. Save anything else as a PDF first.',
+		'error.file-heic':
+			'It cannot read photos in the HEIC format. On an iPhone, choose it under “Photo or picture”; otherwise save it as JPEG.',
+		'error.file-broken': 'This file is damaged and cannot be read.',
+		'error.file-locked': 'This PDF is protected with a password. Save it without one.',
+		'error.file-pages': 'This PDF is too long: at most 100 pages.',
+		'error.file-long': 'This text is too long: at most 200 KB.',
+		'error.file-pixels': 'This picture is too large: at most 50 megapixels.',
+		'error.file-empty': 'This file is empty.',
+		'error.file-gone': 'An attached file is not there any more. Attach it again.',
+		'error.files-many': 'That is too much for one message. Send the files in several.',
+		'error.files-long': 'What is attached is too long for this model. Try a shorter file.',
 		'error.interrupted': 'The server was restarted in the middle of the answer.',
 		'error.unknown': 'Something went wrong.',
 
@@ -237,11 +269,13 @@ export const t = defineMessages({
 		'privacy.what': 'While you talk to it, this goes to {provider}:',
 		'privacy.reads':
 			'your messages, instructions and notes, and what it looks up for the answer: tasks, comments, shopping lists, decisions, bookings, service providers with their phone number, e-mail and address, names of people.',
+		'privacy.files':
+			'the pictures and files you attach to a message. Photos go without the place and time they were taken; PDFs and texts go as they are.',
 		'privacy.wikiOn': 'pages of the wiki, when it reads them.',
 		'privacy.wikiOff': 'nothing from the wiki. It may not read it.',
 		'privacy.web': 'what it searches the web for. {provider} does the search and opens the pages.',
 		'privacy.not':
-			'no e-mail addresses of the people who use BeeProject, and no contents of pictures and files.',
+			'no e-mail addresses of the people who use BeeProject, and no contents of pictures and files on tasks.',
 		'privacy.others':
 			'It only sees what you may see yourself. While nobody uses it, nothing is sent.',
 
@@ -288,6 +322,22 @@ export const t = defineMessages({
 		'input.sees': 'Sieht: {what}',
 		'input.draft': '{what}, mit deinem ungespeicherten Text',
 		'input.tooLong': 'Das ist zu lang für eine Nachricht.',
+		'attach.add': 'Etwas anhängen',
+		'attach.addDesktop': 'Bilder oder Dateien anhängen',
+		'attach.camera': 'Kamera',
+		'attach.picture': 'Foto oder Bild',
+		'attach.file': 'Datei',
+		'attach.drop': 'Loslassen, um es dem Assistenten zu zeigen',
+		'file.attached': 'Geht mit deiner Nachricht mit',
+		'file.remove': '{name} entfernen',
+		'file.uploading': '{name} wird hochgeladen',
+		'file.tooLarge': 'Zu groß, höchstens {mb} MB.',
+		'file.tooMany': {
+			one: 'Höchstens {count} Datei pro Nachricht.',
+			other: 'Höchstens {count} Dateien pro Nachricht.'
+		},
+		'file.open': '{name} vergrößern',
+		'file.pages': { one: '{count} Seite', other: '{count} Seiten' },
 		'state.working': 'Arbeitet…',
 		'state.writing': 'Schreibt…',
 		'state.connecting': 'Die Verbindung ist abgerissen. Neuer Versuch…',
@@ -372,6 +422,8 @@ export const t = defineMessages({
 		'do.decision': 'Entscheidung bei „{at}“ anlegen: {title}',
 		'do.booking': 'Beauftragung bei „{at}“ anlegen: {title}',
 		'do.bookingOpen': 'Beauftragung bei „{at}“ anlegen, noch ohne Dienstleister',
+		'do.file': 'Datei „{title}“ bei „{at}“ ablegen',
+		'do.files': '{count} Dateien bei „{at}“ ablegen',
 		'do.comment': '„{at}“ kommentieren',
 		'do.page': 'Wiki-Seite „{title}“ anlegen',
 		'do.pageChange': 'Wiki-Seite „{at}“ ändern',
@@ -389,6 +441,7 @@ export const t = defineMessages({
 		'field.quantity': 'Menge',
 		'field.unit_price_cents': 'Einzelpreis',
 		'field.url': 'Link',
+		'field.file': 'Angehängt als',
 		'field.note': 'Notiz',
 		'field.context': 'Hintergrund',
 		'field.option': 'Option',
@@ -470,6 +523,20 @@ export const t = defineMessages({
 		'error.state': 'Das wurde schon an anderer Stelle erledigt.',
 		'error.off': 'Das ist in den Einstellungen ausgeschaltet.',
 		'error.invalid': 'So geht das nicht.',
+		'error.file-type':
+			'Er kann nur Bilder, PDFs und Textdateien lesen. Speichere anderes vorher als PDF.',
+		'error.file-heic':
+			'Fotos im Format HEIC kann er nicht lesen. Wähl es auf dem iPhone unter „Foto oder Bild“, sonst speichere es als JPEG.',
+		'error.file-broken': 'Diese Datei ist beschädigt und lässt sich nicht lesen.',
+		'error.file-locked': 'Dieses PDF ist mit einem Passwort geschützt. Speichere es ohne.',
+		'error.file-pages': 'Dieses PDF ist zu lang: höchstens 100 Seiten.',
+		'error.file-long': 'Dieser Text ist zu lang: höchstens 200 KB.',
+		'error.file-pixels': 'Dieses Bild ist zu groß: höchstens 50 Megapixel.',
+		'error.file-empty': 'Diese Datei ist leer.',
+		'error.file-gone': 'Eine angehängte Datei gibt es nicht mehr. Häng sie noch einmal an.',
+		'error.files-many': 'Das ist zu viel für eine Nachricht. Schick die Dateien in mehreren.',
+		'error.files-long':
+			'Der Anhang ist zu lang für dieses Modell. Versuch es mit einer kürzeren Datei.',
 		'error.interrupted': 'Der Server wurde mitten in der Antwort neu gestartet.',
 		'error.unknown': 'Etwas ist schiefgegangen.',
 
@@ -489,11 +556,13 @@ export const t = defineMessages({
 		'privacy.what': 'Während du mit ihm sprichst, geht an {provider}:',
 		'privacy.reads':
 			'deine Nachrichten, Anweisungen und Notizen, und was er für die Antwort nachsieht: Aufgaben, Kommentare, Einkaufslisten, Entscheidungen, Beauftragungen, Dienstleister mit Telefonnummer, E-Mail und Adresse, Namen von Personen.',
+		'privacy.files':
+			'die Bilder und Dateien, die du an eine Nachricht anhängst. Fotos gehen ohne Ort und Zeit der Aufnahme, PDFs und Texte so, wie sie sind.',
 		'privacy.wikiOn': 'Seiten aus dem Wiki, wenn er sie liest.',
 		'privacy.wikiOff': 'nichts aus dem Wiki. Das darf er nicht lesen.',
 		'privacy.web': 'wonach er im Web sucht. Die Suche und die Seiten übernimmt {provider}.',
 		'privacy.not':
-			'keine E-Mail-Adressen der Personen, die BeeProject benutzen, und keine Inhalte von Bildern und Dateien.',
+			'keine E-Mail-Adressen der Personen, die BeeProject benutzen, und keine Inhalte von Bildern und Dateien an Aufgaben.',
 		'privacy.others':
 			'Er sieht nur, was du selbst sehen darfst. Solange ihn niemand benutzt, wird nichts gesendet.',
 

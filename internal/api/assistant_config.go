@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -134,7 +135,8 @@ func (a *API) putAssistantConfig(w http.ResponseWriter, r *http.Request) error {
 	a.log.Info("assistant settings changed", "user_id", currentUser(r).ID, "providers", len(in.Providers), "ready", after.Ready,
 		"write_access", after.WriteAccess, "wiki_access", after.WikiAccess, "web_access", after.WebAccess)
 	if before.Ready != after.Ready || before.WriteAccess != after.WriteAccess || before.WikiAccess != after.WikiAccess ||
-		before.WebAccess != after.WebAccess || before.SharedNotes != after.SharedNotes || !sameProvider(before.Provider, after.Provider) {
+		before.WebAccess != after.WebAccess || before.SharedNotes != after.SharedNotes || !sameProvider(before.Provider, after.Provider) ||
+		!slices.Equal(before.Attachments, after.Attachments) {
 		a.hub.PublishToAll(eventAssistantStatus, after)
 	}
 	w.Header().Set("Cache-Control", "no-store")

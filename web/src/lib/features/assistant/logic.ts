@@ -4,6 +4,7 @@
  */
 import type {
 	AssistantEvent,
+	AssistantFile,
 	NoteEvent,
 	Proposal,
 	ProviderKind,
@@ -18,7 +19,7 @@ import { t } from './messages';
 
 /** One item of the conversation. `seq` is that of the event it began with, its key in the list. */
 export type Item =
-	| { kind: 'user'; seq: number; text: string }
+	| { kind: 'user'; seq: number; text: string; files: AssistantFile[] }
 	| { kind: 'answer'; seq: number; text: string }
 	| { kind: 'tool'; seq: number; tool: ToolEvent }
 	| { kind: 'proposal'; seq: number; proposal: Proposal }
@@ -76,7 +77,7 @@ export function apply(shown: Shown, events: readonly AssistantEvent[]): Shown {
 		const last = items.at(-1);
 		switch (e.type) {
 			case 'user':
-				items.push({ kind: 'user', seq, text: e.text ?? '' });
+				items.push({ kind: 'user', seq, text: e.text ?? '', files: e.attachments ?? [] });
 				state = 'thinking';
 				break;
 			case 'text':
@@ -179,6 +180,17 @@ const ERRORS = [
 	'state',
 	'off',
 	'invalid',
+	'file-type',
+	'file-heic',
+	'file-broken',
+	'file-locked',
+	'file-pages',
+	'file-long',
+	'file-pixels',
+	'file-empty',
+	'file-gone',
+	'files-many',
+	'files-long',
 	'unknown'
 ] as const;
 

@@ -2,7 +2,7 @@
  * The assistant's part of the contract (docs/api.md, *Assistant*): what is set up, conversations and
  * their events, proposals, notes and the admins' settings.
  */
-import { API_BASE, http, type RequestOptions } from './http';
+import { API_BASE, http, upload, type RequestOptions } from './http';
 import type { Id } from './types';
 
 type Sig = Pick<RequestOptions, 'signal'>;
@@ -32,7 +32,33 @@ export interface AssistantStatus {
 	shared_notes: boolean;
 	/** Web research is on, and the provider in use has tools for it. */
 	web_access: boolean;
+	/** The files that can go with a message; none: nothing can be attached. */
+	attachments: FileKind[];
+	max_file_mb: number;
+	/** With one message. */
+	max_files: number;
 	usage: AssistantUsage;
+}
+
+/** How the model gets a file: as a picture, a document, or its text. */
+export type FileKind = 'image' | 'pdf' | 'text';
+/** A file attached to a message. */
+export interface AssistantFile {
+	id: string;
+	/** What the assistant calls it (att1), once its message is sent. */
+	name?: string;
+	kind: FileKind;
+	filename: string;
+	content_type: string;
+	size: number;
+	/** As it was uploaded. */
+	url: string;
+	/** A picture as the model gets it: upright, scaled down; `width` and `height` are its size. */
+	view_url?: string;
+	width?: number;
+	height?: number;
+	/** Of a PDF, where known. */
+	pages?: number;
 }
 
 export type ProviderKind = 'anthropic' | 'openai' | 'openrouter' | 'openai-compatible';
@@ -51,6 +77,9 @@ export interface AssistantProvider {
 	usable: boolean;
 	/** It can research on the web. */
 	web: boolean;
+	/** Its model can look at pictures. */
+	pictures: boolean;
+	attachments: FileKind[];
 }
 /** `key` absent: the stored one stays; empty: it is removed. */
 export interface AssistantProviderInput {
@@ -61,6 +90,8 @@ export interface AssistantProviderInput {
 	model: string;
 	effort: string;
 	key?: string;
+	/** Only where the kind asks for it (`asks_pictures`). */
+	pictures?: boolean;
 }
 
 export interface ProviderKindInfo {
@@ -72,6 +103,9 @@ export interface ProviderKindInfo {
 	needs_base_url: boolean;
 	effort: boolean;
 	web: boolean;
+	/** Whether its models can look at pictures differs: an admin says so; `pictures` until then. */
+	asks_pictures: boolean;
+	pictures: boolean;
 }
 
 export interface AssistantConfig {
@@ -248,6 +282,7 @@ export type ProposalOp =
 	| 'add_decision'
 	| 'add_booking'
 	| 'add_comment'
+	| 'add_attachment'
 	| 'create_provider'
 	| 'update_provider'
 	| 'create_wiki_page'
@@ -326,6 +361,8 @@ export interface AssistantEvent {
 	proposal?: Proposal;
 	note?: NoteEvent;
 	sources?: Source[];
+	/** What was attached to the person's message. */
+	attachments?: AssistantFile[];
 }
 
 const conversation = (id: string) => `/assistant/conversations/${id}`;
@@ -371,8 +408,17 @@ export const assistant = {
 	conversation: (id: string) => http.get<Conversation>(conversation(id)),
 	rename: (id: string, title: string) => http.patch<Conversation>(conversation(id), { title }),
 	remove: (id: string) => http.delete(conversation(id)),
-	send: (id: string, text: string, context: MessageContext) =>
-		http.post<Conversation>(`${conversation(id)}/messages`, { text, context }),
+	/** `attachments`: the ids of uploaded files. With them the text may be empty. */
+	send: (id: string, text: string, context: MessageContext, attachments: string[] = []) =>
+		http.post<Conversation>(`${conversation(id)}/messages`, { text, context, attachments }),
+	/** Upload a file for the next message. */
+	attach: (file: File, onprogress: (part: number) => void, signal?: AbortSignal) => {
+		const form = new FormData();
+		form.append('file', file, file.name);
+		return upload<AssistantFile>('/assistant/attachments', form, onprogress, signal);
+	},
+	/** Take one back that was not sent. */
+	detach: (id: string) => http.delete(`/assistant/attachments/${id}`),
 	cancel: (id: string) => http.post<unknown>(`${conversation(id)}/cancel`),
 	/** The events after a number. While a turn runs and there is nothing new it waits up to 25 s. */
 	events: (id: string, after: number) =>

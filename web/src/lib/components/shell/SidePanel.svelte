@@ -35,6 +35,8 @@
 		head: Snippet;
 		footer?: Snippet;
 		children: Snippet;
+		/** For the whole panel, head and footer included (files dropped on it). */
+		attach?: Attachment<HTMLElement>;
 	}
 	let {
 		label,
@@ -49,7 +51,8 @@
 		onresize,
 		head,
 		footer,
-		children
+		children,
+		attach
 	}: Props = $props();
 
 	/** Nothing of the page is to be seen beside it. */
@@ -133,6 +136,7 @@
 <div
 	bind:this={panel}
 	{@attach keys}
+	{@attach attach}
 	data-side-panel
 	role={covers ? 'dialog' : area ? 'region' : 'complementary'}
 	aria-modal={covers ? 'true' : undefined}

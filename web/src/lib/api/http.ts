@@ -143,18 +143,21 @@ export async function request<T>(
 	const date = Date.parse(res.headers.get('Date') ?? '');
 	if (!Number.isNaN(date)) ahead = date - Date.now();
 
-	if (res.ok) {
-		if (res.status === 204) return undefined as T;
-		const text = await res.text();
-		return (text ? JSON.parse(text) : undefined) as T;
-	}
+	// An error's body that breaks off still leaves its status.
+	const text = res.ok ? await res.text() : await res.text().catch(() => '');
+	return answerOf<T>(res.status, res.statusText, text, opts.quiet401);
+}
 
-	let code: ApiErrorCode = STATUS_CODES[res.status] ?? 'internal';
-	let message = res.statusText || `HTTP ${res.status}`;
+/** An answer's value, or its error in the contract's shape. */
+function answerOf<T>(status: number, statusText: string, text: string, quiet401 = false): T {
+	if (status >= 200 && status < 300) return (text ? JSON.parse(text) : undefined) as T;
+
+	let code: ApiErrorCode = STATUS_CODES[status] ?? 'internal';
+	let message = statusText || `HTTP ${status}`;
 	let fields: Record<string, string> = {};
 	let answer: unknown;
 	try {
-		answer = await res.json();
+		answer = JSON.parse(text);
 		const data = answer as {
 			error?: { code?: ApiErrorCode; message?: string; fields?: Record<string, string> };
 		};
@@ -166,8 +169,34 @@ export async function request<T>(
 	} catch {
 		// not JSON (a proxy's error page): keep the status-derived values
 	}
-	if (res.status === 401 && !opts.quiet401) onUnauthorized();
-	throw new ApiError(res.status, code, message, fields, answer);
+	if (status === 401 && !quiet401) onUnauthorized();
+	throw new ApiError(status, code, message, fields, answer);
+}
+
+/** Upload a form and hear how far it is, 0 to 1 (`fetch` does not say). */
+export function upload<T>(
+	path: string,
+	form: FormData,
+	onprogress: (part: number) => void,
+	signal?: AbortSignal
+): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open('POST', buildUrl(path));
+		xhr.setRequestHeader('Accept', 'application/json');
+		xhr.upload.onprogress = (e) => e.lengthComputable && onprogress(e.loaded / e.total);
+		xhr.onload = () => {
+			try {
+				resolve(answerOf<T>(xhr.status, xhr.statusText, xhr.responseText));
+			} catch (e) {
+				reject(e);
+			}
+		};
+		xhr.onerror = () => reject(new ApiError(0, 'network', 'network error'));
+		xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'));
+		signal?.addEventListener('abort', () => xhr.abort());
+		xhr.send(form);
+	});
 }
 
 export const http = {

@@ -189,6 +189,7 @@
 	let travelling = false;
 	let touching = false;
 	let quiet: ReturnType<typeof setTimeout> | undefined;
+	let frameId = 0;
 	const behavior = () => (reducedMotion() ? 'instant' : 'smooth');
 
 	function show(index: number, how: 'smooth' | 'instant' = behavior()) {
@@ -202,17 +203,26 @@
 	}
 	/**
 	 * Once nothing has moved for a moment: is it where it was sent, and not between two columns?
-	 * (Not every browser has `scrollend`.)
+	 * (Not every browser has `scrollend`.) On a busy phone the moment can be over before the page has
+	 * heard that the board glides, and Chromium adds a jump made then to the glide: it ended a column or
+	 * more too far (B-29). Two frames later the page knows; a scroll in them starts the moment again.
 	 */
 	function settle() {
-		clearTimeout(quiet);
+		stopWaiting();
 		quiet = setTimeout(() => {
-			if (touching) return; // when the finger is lifted
-			travelling = false;
-			if (!pager) return;
-			const left = leftOf(current, pager);
-			if (Math.abs(pager.scrollLeft - left) > 1) pager.scrollTo({ left, behavior: 'instant' });
+			frameId = requestAnimationFrame(() => (frameId = requestAnimationFrame(settled)));
 		}, 250);
+	}
+	function stopWaiting() {
+		clearTimeout(quiet);
+		cancelAnimationFrame(frameId);
+	}
+	function settled() {
+		if (touching) return; // when the finger is lifted
+		travelling = false;
+		if (!pager) return;
+		const left = leftOf(current, pager);
+		if (Math.abs(pager.scrollLeft - left) > 1) pager.scrollTo({ left, behavior: 'instant' });
 	}
 	/** A finger or a wheel takes over: from here on the board is where it is moved to. */
 	function takeOver() {
@@ -220,7 +230,7 @@
 		travelling = false;
 		onscroll();
 	}
-	onMount(() => () => clearTimeout(quiet));
+	onMount(() => stopWaiting);
 	let placed = $state(false);
 	$effect(() => {
 		if (!loaded || !pager || !room || placed) return;

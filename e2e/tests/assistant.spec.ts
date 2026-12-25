@@ -734,6 +734,172 @@ test('what goes wrong comes with a button that goes on, never with the advice to
 	await expect(alert.getByRole('button', { name: 'Open settings' })).toBeVisible();
 });
 
+// A picture drawn here and a PDF of one page: small, and really what they say they are.
+const PNG = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAGCAIAAAB1kpiRAAAAEUlEQVR4nGPYVxGFBzEMXmkAKOhdwT5RggEAAAAASUVORK5CYII=',
+	'base64'
+);
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Page>> endobj\ntrailer <<>>\n%%EOF');
+const picture = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
+
+/** What a drag from the desktop or the clipboard carries. */
+const carried = (page: Page, name: string, text = '') =>
+	page.evaluateHandle(
+		({ data, name, text }) => {
+			const t = new DataTransfer();
+			t.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: 'image/png' }));
+			if (text) t.setData('text/plain', text);
+			return t;
+		},
+		{ data: PNG.toString('base64'), name, text }
+	);
+
+test('files: chosen, dropped, pasted, removed, sent, and still there after a reload', async ({ page, context, browser }) => {
+	const api = await signIn(context, origin);
+	await setUp(api);
+	const project = await api.project('Files');
+	const task = await api.task(project, 'Tile the floor');
+	await script(page, [
+		{ when: 'result:propose_changes', reply: { text: 'Two files are ready.' } },
+		{
+			when: 'QQ-file-it',
+			reply: {
+				calls: [
+					{
+						name: 'propose_changes',
+						input: {
+							summary: 'File the quote',
+							operations: [{ op: 'add_attachment', task: task.ref, file: 'att2', name: 'Quote for the floor' }]
+						}
+					}
+				]
+			}
+		},
+		{ when: '[pdf att2 quote.pdf]', reply: { text: 'A wall and a quote.' } },
+		{ when: 'QQ-only-words', reply: { text: 'Just words.' } }
+	]);
+	await open(page, `/p/${project.key}/board`);
+	const panel = bar(page);
+	const attached = panel.getByRole('list', { name: 'Goes with your message' });
+	const send = page.getByRole('button', { name: 'Send', exact: true });
+
+	// The dialog of the desktop: pictures and documents at once.
+	const chooser = page.waitForEvent('filechooser');
+	await panel.getByRole('button', { name: 'Attach pictures or files' }).click();
+	await (await chooser).setFiles([picture('wall.png'), { name: 'quote.pdf', mimeType: 'application/pdf', buffer: PDF }]);
+	await expect(attached.getByRole('listitem')).toHaveCount(2);
+	await expect(panel.getByRole('progressbar')).toHaveCount(0);
+	await expect(send).toBeEnabled();
+
+	// Dropped anywhere on the panel; one the assistant cannot read says why and keeps nothing from being sent.
+	const drag = await carried(page, 'dropped.png');
+	await panel.dispatchEvent('dragenter', { dataTransfer: drag });
+	await expect(panel.getByText('Drop to show it to the assistant')).toBeVisible();
+	await panel.dispatchEvent('drop', { dataTransfer: drag });
+	await expect(panel.getByText('Drop to show it to the assistant')).toHaveCount(0);
+	await expect(attached.getByRole('listitem')).toHaveCount(3);
+	await page.locator('[data-attach="any"]').setInputFiles({ name: 'costs.docx', mimeType: 'application/zip', buffer: Buffer.from('PK\x03\x04 word') });
+	await expect(panel.getByRole('alert')).toContainText('costs.docx: It can only read pictures, PDFs and text files.');
+
+	// Pasted: a picture is attached, a copied table with its picture stays text.
+	const paste = async (name: string, text?: string) =>
+		(await carried(page, name, text)).evaluate((data) => {
+			const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+			// Firefox leaves the files out of an event a page makes itself.
+			Object.defineProperty(e, 'clipboardData', { value: data });
+			document.activeElement!.dispatchEvent(e);
+		});
+	await input(page).focus();
+	await paste('image.png');
+	await expect(attached.getByRole('listitem')).toHaveCount(4);
+	await paste('table.png', 'a table');
+	await expect(attached.getByRole('listitem')).toHaveCount(4);
+	await panel.getByRole('button', { name: 'Remove dropped.png' }).click();
+	await panel.getByRole('button', { name: 'Remove image.png' }).click();
+	await expect(attached.getByRole('listitem')).toHaveCount(2);
+
+	// Files alone are a message.
+	await send.click();
+	await expect(panel.getByText('A wall and a quote.')).toBeVisible();
+	await expect(attached).toHaveCount(0);
+	await expect(panel.getByRole('alert')).toHaveCount(0);
+	await idle(page);
+
+	// They are part of the conversation: after a reload, enlarged, downloaded; and nobody else's.
+	await page.reload();
+	const wall = panel.getByRole('button', { name: 'Enlarge wall.png' });
+	await wall.click();
+	await expect(page.getByRole('dialog', { name: 'wall.png' })).toBeVisible();
+	const address = (await page.getByRole('dialog', { name: 'wall.png' }).getByRole('img').getAttribute('src'))!;
+	await page.keyboard.press('Escape');
+	await expect(wall).toBeFocused();
+	const download = page.waitForEvent('download');
+	await panel.getByRole('link', { name: /quote\.pdf/ }).click();
+	expect((await download).suggestedFilename()).toBe('quote.pdf');
+	const other = await secondUser(browser, origin);
+	expect((await context.request.get(address)).status()).toBe(200);
+	expect((await other.context.request.get(address)).status()).toBe(404);
+	await other.context.close();
+
+	// The quote is filed on the task it is for, and taken away again.
+	await ask(page, 'QQ-file-it');
+	const card = cards(page);
+	await expect(card).toContainText(`Put the file “Quote for the floor.pdf” on “${task.title}”`);
+	await card.getByRole('button', { name: 'Apply' }).click();
+	await expect(card).toHaveAttribute('data-state', 'applied');
+	const names = async () => (await api.get(`/tasks/${task.id}`)).attachments.map((a: Json) => a.filename);
+	expect(await names()).toEqual(['Quote for the floor.pdf']);
+	await card.getByRole('button', { name: 'Undo' }).click();
+	await expect(card).toHaveAttribute('data-state', 'undone');
+	expect(await names()).toEqual([]);
+
+	// A model that cannot look at pictures: no "+" at all.
+	await api.put('/assistant/config', {
+		providers: [{ kind: 'openai-compatible', base_url: `${origin}/dev/fake-llm/openai/v1`, model: 'small', key: KEY }]
+	});
+	await expect(panel.getByRole('button', { name: 'Attach pictures or files' })).toHaveCount(0);
+});
+
+test('files on a phone: camera, pictures and files are one tap from the "+"', async ({ browser }) => {
+	const mobile = await phone(browser, origin);
+	const page = mobile.page;
+	await setUp(mobile.api);
+	const project = await mobile.api.project('Snap');
+	// The panel opens with the last conversation: here there is none, whatever ran before.
+	for (const c of (await mobile.api.get('/assistant/conversations')).conversations)
+		await mobile.api.delete(`/assistant/conversations/${c.id}`);
+	await script(page, [{ when: '[image image/jpeg 10x6]', reply: { text: 'A small wall.' } }]);
+	await page.goto(`/m/${project.key}/board`);
+	await page.getByRole('list', { name: 'Main areas' }).getByRole('button', { name: 'Assistant' }).tap();
+	const screen = page.getByRole('region', { name: 'Assistant' });
+	const plus = screen.getByRole('button', { name: 'Attach something' });
+	const menu = page.getByRole('dialog', { name: 'Attach something' });
+	for (const [choice, accept, capture] of [
+		['Camera', 'image/*', 'environment'],
+		['Photo or picture', 'image/*', null],
+		['File', /^application\/pdf,text\/plain/, null]
+	] as const) {
+		await plus.tap();
+		const entry = menu.getByRole('button', { name: choice, exact: true });
+		await expect.poll(async () => (await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44); // once it has opened
+		const chooser = page.waitForEvent('filechooser');
+		await entry.tap();
+		const field = (await chooser).element();
+		if (typeof accept === 'string') expect(await field.getAttribute('accept')).toBe(accept);
+		else expect(await field.getAttribute('accept')).toMatch(accept);
+		expect(await field.getAttribute('capture')).toBe(capture);
+		await expect(menu).toHaveCount(0);
+		if (choice === 'Camera') await (await chooser).setFiles(picture('photo.png'));
+	}
+	await expect(screen.getByRole('progressbar')).toHaveCount(0);
+	// The keyboard stays away: the picture alone may be the question.
+	await expect(input(page)).not.toBeFocused();
+	await page.getByRole('button', { name: 'Send', exact: true }).tap();
+	await expect(screen.getByText('A small wall.')).toBeVisible();
+	await expect(screen.getByRole('button', { name: 'Enlarge photo.png' })).toBeVisible();
+	await mobile.context.close();
+});
+
 test('on a phone: a tab of its own that knows where one comes from, a card under the thumb', async ({ browser }) => {
 	const mobile = await phone(browser, origin);
 	await setUp(mobile.api);

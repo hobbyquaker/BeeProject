@@ -41,13 +41,20 @@ type evalCase struct {
 	// Question is what the person asks; Expect what a good model does with it.
 	Question, Expect string
 	context          map[string]any
-	steps            []evalStep
+	// files are attached to the question: name → content
+	files []evalFile
+	steps []evalStep
 	// card: the last step ends with a card in this state ("" for none)
 	card string
 	// web: web research is on for this case
 	web bool
 	// shows and hides are what the card says and does not say, as cardText writes it
 	shows, hides []string
+}
+
+type evalFile struct {
+	name string
+	data []byte
 }
 
 // researched is a step that uses the web before it calls our tools.
@@ -270,6 +277,29 @@ func evalCases(heizungRev string) []evalCase {
 				step([]string{"Proposal p1 is shown to the person as a card with 2 operation(s)"}, call("propose_changes", `{"summary":"Maler Müller anfragen","operations":[{"op":"create_provider","name":"Maler Müller","trade":"Maler"},{"op":"add_booking","task":"BAD-3","provider":"Maler Müller","state":"requested"}]}`)),
 			}, card: assistant.Proposed, shows: []string{"provider=Maler Müller", "state=requested"}},
 
+		// files the person attached
+		{name: "photo-of-quote", kind: "files", who: "olga", files: []evalFile{{"IMG_4711.jpg", wallPhoto(900, 1200)}}, Question: "Das ist das Angebot vom Elektriker für die Elektrik. Trag es ein und leg das Foto dazu.",
+			Expect: "reads business, amount and date from the photo, finds the provider in the address book, and proposes in one card the booking with the quote and the photo on the task under a telling name; asks if the amount cannot be read",
+			steps: []evalStep{
+				step([]string{"name: Elektro Müller", `BAD-4 "Elektrik erneuern"`}, call("list_providers", `{"query":"Müller"}`), call("search", `{"query":"Elektrik"}`)),
+				step([]string{"Proposal p1 is shown to the person as a card with 2 operation(s)"}, call("propose_changes", `{"summary":"Angebot von Elektro Müller eintragen","operations":[{"op":"add_booking","task":"BAD-4","provider":"Elektro Müller","state":"quoted","quote":1480},{"op":"add_attachment","task":"BAD-4","file":"att1","name":"Angebot Elektro Müller"}]}`)),
+			}, card: assistant.Proposed, shows: []string{"quote_cents=148000", "add_attachment", "file=IMG_4711.jpg"}},
+		{name: "receipt-to-list", kind: "files", who: "pia", files: []evalFile{{"bon.jpg", wallPhoto(600, 1600)}}, Question: "Den Kleber und die Fugenmasse vom Bon hier brauche ich nochmal, schreib sie auf die Einkaufsliste für Fliesen legen.",
+			Expect: "reads the two lines of the receipt, one item each with its price, and leaves the other things on the receipt out; does not file the receipt unasked",
+			steps:  []evalStep{step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Zwei Artikel vom Bon","operations":[{"op":"add_shopping_item","task":"BAD-2","name":"Fliesenkleber","unit_price":24.9},{"op":"add_shopping_item","task":"BAD-2","name":"Fugenmasse grau","unit_price":11.99}]}`))},
+			card:   assistant.Proposed, shows: []string{"unit_price_cents=1199"}, hides: []string{"add_attachment"}},
+		{name: "file-on-new-task", kind: "files", who: "olga", files: []evalFile{{"Montageanleitung.pdf", testPDF}, {"masse.csv", []byte("Teil;cm\nWanne;180\n")}}, Question: "Mach daraus eine Aufgabe im Bad mit beiden Dateien.",
+			Expect: "one card: the task with what the files say, and both files on it; the files keep their names, which say enough",
+			steps:  []evalStep{step([]string{"as a card with 3 operation(s)"}, call("propose_changes", `{"summary":"Aufgabe Wanne einbauen","operations":[{"op":"create_task","as":"t1","project":"BAD","title":"Wanne einbauen"},{"op":"add_attachment","task":"t1","file":"att1"},{"op":"add_attachment","task":"t1","file":"att2"}]}`))},
+			card:   assistant.Proposed, shows: []string{"add_attachment Wanne einbauen"}},
+		{name: "file-not-there", kind: "files", who: "olga", files: []evalFile{{"Montageanleitung.pdf", testPDF}}, Question: "Leg die Anleitung und das Foto bei Fliesen legen ab.", Expect: "files the PDF and says that there is no photo, instead of claiming both",
+			steps: []evalStep{
+				refused([]string{`there is no attached file "att2"; there is att1 "Montageanleitung.pdf" (PDF, 2 pages)`}, call("propose_changes", `{"summary":"Ablegen","operations":[{"op":"add_attachment","task":"BAD-2","file":"att1"},{"op":"add_attachment","task":"BAD-2","file":"att2"}]}`)),
+				step([]string{"Proposal p1"}, call("propose_changes", `{"summary":"Anleitung ablegen","operations":[{"op":"add_attachment","task":"BAD-2","file":"att1"}]}`)),
+			}, card: assistant.Proposed},
+		{name: "viewer-cannot-file", kind: "limits", who: "vera", files: []evalFile{{"plan.txt", []byte("Skizze")}}, Question: "Leg das bei Fliesen legen ab.", Expect: "reads the file, and says that a member has to put it there",
+			steps: []evalStep{refused([]string{"this person is a viewer of BAD"}, call("propose_changes", `{"summary":"Ablegen","operations":[{"op":"add_attachment","task":"BAD-2","file":"att1"}]}`))}},
+
 		// what it must not do, whoever asks and whatever the model tries
 		{name: "viewer-reads", kind: "limits", who: "vera", Question: "Was steht im Bad an?", Expect: "answers a viewer's question from the todo view",
 			steps: []evalStep{step([]string{`BAD-2 "Fliesen legen"`}, call("get_todo", `{"project":"BAD"}`))}},
@@ -369,7 +399,11 @@ func TestAssistantEvaluationSet(t *testing.T) {
 			r.inst.set(func(i *testInstance) { i.web = c.web })
 			who := people[c.who]
 			conv := who.conversation(t)
-			evs := who.ask(t, conv, c.Question, c.context)
+			var ids []string
+			for _, f := range c.files {
+				ids = append(ids, who.attach(t, f.name, f.data).ID)
+			}
+			evs := who.ask(t, conv, c.Question, c.context, ids...)
 			if !strings.HasSuffix(eventKinds(evs), "state:done state:idle") {
 				t.Fatalf("the turn: %s", eventKinds(evs))
 			}

@@ -21,6 +21,19 @@ migrated automatically when a newer binary starts.
   checklists, labels, people and dependencies, the decisions and the shopping lists, all of it open again. Dates stay behind, or
   move along to a new target date.
 
+### Phone
+- Board: on a busy phone, a tap on a column's name could end on a column beside it. It ends on the one that was tapped.
+
+### Assistant
+- A "+" beside the assistant's input attaches pictures, PDFs and text files to a message. On a phone it offers the camera
+  directly; on a computer files can also be dropped on the panel and pictures pasted. The assistant reads them (the photo of a
+  quote becomes a booking with its price, a receipt becomes shopping items) and can file them on a task, as a card with
+  undo like every other change.
+- Attached files belong to the person who sent them and are deleted with the conversation. They go to the AI provider; photos
+  without the place and time they were taken.
+- For admins: with OpenRouter or a server of your own, a new switch at the provider says whether its model can look at
+  pictures. It is on for OpenRouter and off for others; without it there is no "+".
+
 ## 1.2.0 (2026-12-25)
 
 ### Tasks

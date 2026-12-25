@@ -30,7 +30,7 @@ type scriptSession struct {
 	messages []string
 }
 
-func (s *scriptSession) User(text string) {
+func (s *scriptSession) User(text string, _ ...llm.File) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.open) > 0 {
@@ -168,7 +168,7 @@ func TestStopWhileToolsRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Send(ctx, c, "Was gibt es?", Context{}); err != nil {
+	if err := a.Send(ctx, c, "Was gibt es?", nil, Context{}); err != nil {
 		t.Fatal(err)
 	}
 	<-backend.started
@@ -186,7 +186,7 @@ func TestStopWhileToolsRun(t *testing.T) {
 	sess.steps = []llm.Step{{Text: "Weiter.", Stop: llm.StopEnd}}
 	sess.mu.Unlock()
 	backend.started = nil
-	if err := a.Send(ctx, c, "weiter", Context{}); err != nil {
+	if err := a.Send(ctx, c, "weiter", nil, Context{}); err != nil {
 		t.Fatal(err)
 	}
 	if k := kindsOf(waitIdle(t, c)); !strings.HasSuffix(k, "state:done state:idle") {
@@ -202,7 +202,7 @@ func TestEveryCallIsAnswered(t *testing.T) {
 	for _, stop := range []llm.Stop{llm.StopMaxTokens, llm.StopRefusal, llm.StopEnd} {
 		a, sess, user := newLoopRig(t, &slowBackend{}, llm.Step{Stop: stop, Calls: []llm.ToolCall{{ID: "c1", Name: "list_projects", Input: json.RawMessage(`{}`)}}})
 		c, _ := a.Create(context.Background(), user, "de", "")
-		if err := a.Send(context.Background(), c, "x", Context{}); err != nil {
+		if err := a.Send(context.Background(), c, "x", nil, Context{}); err != nil {
 			t.Fatal(err)
 		}
 		waitIdle(t, c)
@@ -264,7 +264,7 @@ func TestViewsAndLookupsDoNotDeadlock(t *testing.T) {
 		sess.steps = append(sess.steps, llm.Step{Text: "ok", Stop: llm.StopEnd, Usage: llm.Usage{Input: 1}})
 		sess.mu.Unlock()
 		var e *Error
-		if err := a.Send(ctx, c, "hallo", Context{}); err != nil && !errors.As(err, &e) {
+		if err := a.Send(ctx, c, "hallo", nil, Context{}); err != nil && !errors.As(err, &e) {
 			t.Error(err)
 		}
 	})
@@ -286,7 +286,7 @@ func TestViewsAndLookupsDoNotDeadlock(t *testing.T) {
 // Every tool the assistant can offer has its words for the page, in German and English, and a
 // description for the model; so has each web step of the provider.
 func TestEveryToolHasWords(t *testing.T) {
-	sets := []map[string]*tool{readTools(), wikiTools(), proposalTools(Access{Wiki: true}), noteTools(true, true)}
+	sets := []map[string]*tool{readTools(), wikiTools(), proposalTools(Access{Wiki: true}, true), fileTools(), noteTools(true, true)}
 	n := 0
 	for _, set := range sets {
 		for name, tl := range set {
@@ -313,7 +313,7 @@ func TestEveryToolHasWords(t *testing.T) {
 	// the sets follow the settings
 	a := &Assistant{o: Setup{Applier: nopApplier{}}}
 	has := func(acc Access, us store.AssistantUserSettings, name string) bool {
-		_, ok := a.toolSet(acc, us)[name]
+		_, ok := a.toolSet(acc, us, false)[name]
 		return ok
 	}
 	on := store.AssistantUserSettings{Notes: true}
@@ -339,7 +339,7 @@ func TestEveryToolHasWords(t *testing.T) {
 		}
 	}
 	// without wiki access the proposing tool does not even name the wiki operations
-	raw, _ := json.Marshal(proposalTools(Access{})["propose_changes"].def)
+	raw, _ := json.Marshal(proposalTools(Access{}, false)["propose_changes"].def)
 	if strings.Contains(string(raw), "wiki") {
 		t.Error("propose_changes names wiki operations although wiki access is off")
 	}

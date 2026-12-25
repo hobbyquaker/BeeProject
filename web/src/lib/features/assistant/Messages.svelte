@@ -7,6 +7,7 @@
 	import { session } from '$lib/stores/session.svelte';
 	import { actionLabel, actionsOf, codeText, noteLine } from './logic';
 	import { t } from './messages';
+	import MessageFiles from './MessageFiles.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 	import Sources from './Sources.svelte';
 	import ToolLine from './ToolLine.svelte';
@@ -31,10 +32,15 @@
 <div class="flex flex-col gap-3" role="log" aria-label={t('title')} aria-live="off">
 	{#each chat.shown.items as item (item.seq)}
 		{#if item.kind === 'user'}
-			<div
-				class="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-accent-soft px-3.5 py-2 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-fg not-first:mt-3"
-			>
-				{item.text}
+			<div class="ml-auto flex max-w-[88%] flex-col items-end gap-1.5 not-first:mt-3">
+				{#if item.files.length}<MessageFiles files={item.files} />{/if}
+				{#if item.text}
+					<div
+						class="max-w-full rounded-2xl rounded-br-md bg-accent-soft px-3.5 py-2 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-fg"
+					>
+						{item.text}
+					</div>
+				{/if}
 			</div>
 		{:else if item.kind === 'answer'}
 			<Markdown source={item.text} size="sm" />

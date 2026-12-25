@@ -50,7 +50,9 @@ export function mockAssistant(taskRef: () => string) {
 		needs_key: kind !== 'openai-compatible',
 		needs_base_url: kind === 'openai-compatible',
 		effort: true,
-		web: web as boolean
+		web: web as boolean,
+		asks_pictures: kind === 'openrouter' || kind === 'openai-compatible',
+		pictures: kind !== 'openai-compatible'
 	}));
 	const config: T.AssistantConfig = {
 		providers: [
@@ -64,7 +66,9 @@ export function mockAssistant(taskRef: () => string) {
 				has_key: true,
 				plain: false,
 				usable: true,
-				web: true
+				web: true,
+				pictures: true,
+				attachments: []
 			}
 		],
 		default: 'p1',
@@ -252,6 +256,10 @@ export function mockAssistant(taskRef: () => string) {
 				wiki_access: config.wiki_access,
 				shared_notes: config.shared_notes,
 				web_access: config.web.access && !!p?.web,
+				// Uploads need the real server.
+				attachments: [],
+				max_file_mb: 25,
+				max_files: 10,
 				usage: day
 			};
 			return ok(status);
@@ -264,7 +272,16 @@ export function mockAssistant(taskRef: () => string) {
 					const before = config.providers.find((x) => x.id === p.id);
 					const has_key = key === undefined ? (before?.has_key ?? false) : key !== '';
 					const web = p.kind === 'anthropic' || p.kind === 'openrouter';
-					return { ...p, id: p.id || `p${++next}`, has_key, plain: false, usable: true, web };
+					return {
+						...p,
+						id: p.id || `p${++next}`,
+						has_key,
+						plain: false,
+						usable: true,
+						web,
+						pictures: true,
+						attachments: []
+					};
 				});
 				Object.assign(config, rest);
 				Object.assign(config.web, web);

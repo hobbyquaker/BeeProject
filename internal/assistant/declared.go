@@ -56,6 +56,9 @@ type declared struct {
 	// Web is the provider's web tools as declared ("" for none): their settings are part of
 	// the tool definitions.
 	Web string `json:"web,omitempty"`
+	// Files: the tools for attached files. A conversation from before there were any gets them with
+	// its first attachment.
+	Files bool `json:"files,omitempty"`
 	// Facts is what the model was told last, by fact: a digest of the text.
 	Facts map[string]string `json:"facts,omitempty"`
 }
@@ -94,6 +97,7 @@ func (a *Assistant) declare(ctx context.Context, t *turn, cfg llm.Config) *decla
 		Wiki:     t.access.Wiki,
 		Personal: t.settings.Notes,
 		Shared:   t.access.SharedNotes,
+		Files:    len(FilesTaken(cfg)) > 0,
 		Facts:    map[string]string{},
 	}
 	if cfg.Web != nil {

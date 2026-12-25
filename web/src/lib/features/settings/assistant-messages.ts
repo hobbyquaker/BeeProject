@@ -87,6 +87,8 @@ export const t = defineMessages({
 		'form.base': 'Address',
 		'form.baseDefault': 'Empty: the address of the provider',
 		'form.baseNeeded': 'Where the server answers, for example http://192.168.1.20:11434/v1',
+		'form.pictures': 'The model can look at pictures',
+		'form.picturesHint': 'Then pictures and files can be attached to a message to the assistant.',
 		'form.effort': 'How long it thinks',
 		'form.effortHint': 'Longer: better answers to hard questions, more cost.',
 		'effort.default': 'Standard ({level})',
@@ -230,6 +232,9 @@ export const t = defineMessages({
 		'form.base': 'Adresse',
 		'form.baseDefault': 'Leer: die Adresse des Anbieters',
 		'form.baseNeeded': 'Wo der Server antwortet, zum Beispiel http://192.168.1.20:11434/v1',
+		'form.pictures': 'Das Modell kann Bilder ansehen',
+		'form.picturesHint':
+			'Dann lassen sich Bilder und Dateien an eine Nachricht an den Assistenten anhängen.',
 		'form.effort': 'Wie lange er nachdenkt',
 		'form.effortHint': 'Länger: bessere Antworten auf schwere Fragen, mehr Kosten.',
 		'effort.default': 'Standard ({level})',

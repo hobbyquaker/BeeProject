@@ -868,6 +868,8 @@ while the server was down is sent late, up to 12 hours.
  "write_access": "off" | "ask" | "always",
  "wiki_access": true, "shared_notes": true,
  "web_access": false,                 // web research is switched on AND the provider in use can do it
+ "attachments": ["image", "pdf", "text"],   // the kinds of files the provider in use takes with a message; [] : nothing can be attached, show no "+"
+ "max_file_mb": 25, "max_files": 10,  // BEE_MAX_UPLOAD_MB; files with one message
  "usage": AssistantUsage}
 
 // AssistantUsage – today, for the whole instance; the day ends at midnight in BEE_DEFAULT_TIMEZONE
@@ -884,7 +886,8 @@ while the server was down is sent late, up to 12 hours.
  "ready": true, "usage": AssistantUsage,
  // for the form:
  "kinds": [{"kind": "anthropic", "base_url": "https://api.anthropic.com", "model": "claude-opus-5-6",   // the kind's address and default model
-            "needs_key": true, "needs_base_url": false, "effort": true, "web": true}],                 // web: this kind can research on the web
+            "needs_key": true, "needs_base_url": false, "effort": true, "web": true,                   // web: this kind can research on the web
+            "asks_pictures": false, "pictures": true}],   // asks_pictures: whether a model of this kind can look at pictures is the admin's to say; pictures: what is assumed until then
  "efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "medium",
  "write_modes": ["off", "ask", "always"],
  "limits": {"providers": 8, "instructions": 2000, "domains": 50, "web_searches": 20, "default_web_searches": 5},
@@ -898,7 +901,9 @@ while the server was down is sent late, up to 12 hours.
  "has_key": true,       // the key itself is never sent
  "plain": false,        // the key travels over plain http (warn)
  "usable": true,        // has what its kind needs (a key; for openai-compatible an address and a model)
- "web": true}           // can research on the web
+ "web": true,           // can research on the web
+ "pictures": true,      // its model can look at pictures
+ "attachments": ["image", "pdf", "text"]}   // as in AssistantStatus
 
 // AssistantProbe – the answer of `test` and `models`
 {"ok": true, "model": "claude-opus-5-6", "ms": 812, "usage": {"input": 20, "output": 2, "cache_read": 0, "cache_write": 0},   // test
@@ -909,7 +914,7 @@ while the server was down is sent late, up to 12 hours.
 - `GET /assistant/status` → `AssistantStatus`, for every signed-in user. The UI shows the assistant only while `ready`.
   `assistant.status` (SSE) carries the new status when an admin changed something a user can see.
 - `GET /assistant/config` → `AssistantConfig` (admins; everybody else 403 `forbidden`, as for the three below).
-- `PUT /assistant/config` → `AssistantConfig`. Body: `{providers: [{id?, label?, kind, base_url?, model?, effort?, key?}],
+- `PUT /assistant/config` → `AssistantConfig`. Body: `{providers: [{id?, label?, kind, base_url?, model?, effort?, key?, pictures?}],
   default?, daily_limit?, write_access?, wiki_access?, shared_notes?, shared_instructions?, web?: {access?,
   allowed_domains?, blocked_domains?, max_searches?, max_pages?, page_tokens?}}`. **`providers` is the whole list**: one that is not named is
   removed (at most 8); a provider without `id` is new and gets one (`p1`, `p2` …); `default` empty means the first.
@@ -921,6 +926,8 @@ while the server was down is sent late, up to 12 hours.
   `write_access`, `shared_instructions`, `web.allowed_domains`, `web.blocked_domains` (also: both lists given),
   `web.max_searches` (1 to 20), `web.max_pages` (1 to 20), `web.page_tokens` (1,000 to 50,000; `limits` has the
   bounds). Domains are `example.org` or `example.org/path`, without scheme, port or wildcard.
+  `pictures` counts for `openrouter` and `openai-compatible` only (absent: as it was, for a new provider true and
+  false); without it nothing can be attached to a message.
 - `POST /assistant/test` `{provider: {id?, kind, base_url?, model?, effort?, key?}}` → `AssistantProbe`: one tiny
   request to the provider as the form has it, saved or not (with the stored key of `id` under the rule above).
   `POST /assistant/models` (same body) → `AssistantProbe` with `models` (at most 500). **A provider's failure is an
@@ -959,6 +966,8 @@ while the server was down is sent late, up to 12 hours.
   `{key?, rules: [{when, times?, reply: {text?, calls?: [{name, input}], web?: [{search, results: [{url, title}]} |
   {fetch, title, text} | {…, error}], cite?, thinking?, stop?, status?, error?, delay_ms?, hang?, usage?}}], models?, meter?, window?}`;
   a rule answers when `when` occurs in the newest user message (for tool results: a line `result:<tool> <content>`).
+  An attached picture is the line `[image image/jpeg 800x600]` there, a PDF `[pdf <name>]`, a text `[text <name>] <text>`;
+  a file that is not what it says it is, or larger than the providers allow, is refused.
   `GET /dev/fake-llm/fake/requests` shows the requests the server sent. No test reaches a real provider.
   Like Anthropic, the fake binds a `thinking` block to the system prompt, the tools and the messages it was produced
   under and refuses a request that sends it back under others (400, in Anthropic's words), and it refuses a tool call
@@ -998,7 +1007,8 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 
 // Event – one step of a conversation. `seq` counts from 1 per conversation and never repeats.
 {"seq": 7, "type": "…", "time": "…", …}
-//  user      {"text": "…", "context": Context?}             the person's message; context as sent, the draft's text left out
+//  user      {"text": "…", "context": Context?, "attachments": [AssistantAttachment]?}
+//            the person's message; context as sent, the draft's text left out; text is absent when only files were sent
 //  state     {"state": "thinking" | "calling" | "done" | "stopped" | "idle" | "fresh" | "rolled" | "carried", "text"?, "code"?}
 //            thinking: a request to the model starts. calling: it writes a tool call (text: the tool's name).
 //            done: the answer is complete. stopped: the person stopped it. idle: the turn is over (always the last event
@@ -1026,6 +1036,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 //  error     {"code": "…", "text": "…"}                      the turn failed; text is English detail, have words for the codes:
 //            the provider's (config, network, auth, rate, model, request, provider, clock, timeout, empty, redirect,
 //            no-tools, refusal) and limit (daily limit), max_tokens (the answer was cut off),
+//            files_long (what is attached is too long for the model),
 //            interrupted (the server restarted while it answered: the person sends the message again or goes on).
 //            full is no longer given out (a conversation has no end); events stored by older versions carry it,
 //            and such a conversation goes on with its next message.
@@ -1036,6 +1047,14 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 //            request: the provider refused the request (HTTP 400) although the server already tried the stored
 //            conversation without the model's reasoning and from its texts; never a reason to start a new
 //            conversation: say "send it again", and that an admin can test the connection.
+
+// AssistantAttachment – a file attached to a message
+{"id": "9f…", "name": "att1",             // name: what the assistant calls it, once its message is sent
+ "kind": "image" | "pdf" | "text",        // how the model gets it
+ "filename": "IMG_4711.jpg", "content_type": "image/jpeg", "size": 3145728,     // of the file as uploaded; the type is detected from the content
+ "url": "/api/v1/assistant/attachments/9f…/raw",
+ "view_url": "/api/v1/assistant/attachments/9f…/view", "width": 1677, "height": 2236,   // pictures only: as the model gets it, and its size
+ "pages": 3}                              // PDFs only, where known
 
 // Context – what the person looks at, sent with a message. All fields optional.
 {"path": "/p/BAD/board",                 // the page's address
@@ -1057,7 +1076,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 
 // Item – one operation, as it will be written
 {"op": "create_task" | "update_task" | "add_dependency" | "remove_dependency" | "add_option_dependency" | "remove_option_dependency" | "add_decision_dependency" | "remove_decision_dependency" | "add_shopping_item" | "add_decision"
-     | "add_booking" | "add_comment" | "create_provider" | "update_provider" | "create_wiki_page" | "update_wiki_page",
+     | "add_booking" | "add_comment" | "add_attachment" | "create_provider" | "update_provider" | "create_wiki_page" | "update_wiki_page",
  "project": "BAD",                                           // absent for the wiki and the address book
  "target": {"kind": "task", "ref": "BAD-2", "title": "Bad renovieren: Fliesen legen"}     // the existing thing: the task changed,
          | {"kind": "wiki_page", "path": "haus/heizung", "title": "Heizung"},              // the task a new item goes to, the parent of a new
@@ -1068,6 +1087,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
                                                              // status, priority, assignee, planned_start_date, due_date, labels (lists of names),
                                                              // blocked_by ("BAD-2 Fliesen legen"), question and option (of a decision the task depends on), quantity, unit_price_cents, url, provider,
                                                              // state, quote_cents, appointment_start, appointment_end, option, option_price_cents;
+                                                             // of an attached file: file (the name it was attached under, when it gets another);
                                                              // of a service provider: name (a rename), trade, contact_person, phone, email,
                                                              // website, address, each with where it comes from ("source", absent for name and
                                                              // possibly for trade): {"field": "phone", "to": "0123 …", "source": {"kind":
@@ -1086,13 +1106,25 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
   50; a new one drops the one used longest ago.
 - `POST /assistant/conversations` `{lang?, from?}` → `Conversation` (201) with the default provider. `409 not_ready`
   without one. `from`: the id of a conversation of the caller that the new one continues: it is told that one's
-  questions, answers and the web pages they rested on as texts with its first message, has its title, counts as one
+  questions, answers and the web pages they rested on as texts with its first message, has its title and its attachments, counts as one
   that used the web when that one did, and begins with a `state: carried` event. Cards and usage do not come along.
   `404 not_found` for somebody else's, `409 busy` while that one answers.
 - `GET /assistant/conversations/{id}` → `Conversation` with `proposals` and `pending_notes`;
-  `PATCH …` `{title}` (1 to 120 characters) → `Conversation`; `DELETE …` → 204 (stops its turn; events and proposals go).
-- `POST /assistant/conversations/{id}/messages` `{text, context?: Context}` → `202` with the `Conversation`. The turn runs
-  in the server and goes on when the page is closed. `text` has 1 to 8,000 characters (`422 invalid`); `409 busy` while a
+  `PATCH …` `{title}` (1 to 120 characters) → `Conversation`; `DELETE …` → 204 (stops its turn; events, proposals and attachments go).
+- `POST /assistant/attachments` multipart, one part `file` → `AssistantAttachment` (201): a file for a message that is
+  still being written. `GET /assistant/attachments/{id}/raw` is the file as uploaded, `…/view` the picture as the model
+  gets it (JPEG, upright, scaled down, without metadata); headers as for `GET /attachments/{id}/raw`.
+  `DELETE /assistant/attachments/{id}` → 204 while its message is not sent, then `409 state`: it goes with the
+  conversation. One that is never sent is deleted after a day. An attachment is its owner's alone: `404` for
+  everybody else. Refused: `413 too_large` (`BEE_MAX_UPLOAD_MB`; a PDF 30 MB), `409 off` (the provider in use takes no
+  files), and with 422 `file_type` (no JPEG, PNG, WebP, GIF, PDF or text), `file_heic`, `file_broken`, `file_locked` (a
+  PDF with a password), `file_pages` (over 100 pages), `file_long` (a text over 200 KB), `file_pixels` (over 50
+  megapixels), `file_empty`.
+- `POST /assistant/conversations/{id}/messages` `{text, attachments?: [id], context?: Context}` → `202` with the `Conversation`. The turn runs
+  in the server and goes on when the page is closed. `text` has 1 to 8,000 characters (`422 invalid`) and may be empty
+  when there are `attachments` (ids of uploads; at most 10 and 30 MB together, `422 files_many`; `422 file_gone`, `422
+  file_type` when the conversation's provider does not take one). A message that is sent again names the same ids, also
+  in another conversation of the caller. `409 busy` while a
   turn runs, `409 not_ready`, `429 limit` (the daily limit). A conversation is never too long for a message: when
   its record at the provider has grown long, the turn goes on from the conversation's texts (`state: rolled`).
 - `POST /assistant/conversations/{id}/cancel` → `Conversation`. Stops the turn, at the provider too.
@@ -1122,7 +1154,8 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 - **What a proposal can do**: create tasks and subtasks; change a task's title, description, status (also "done"),
   priority, assignee, dates and labels; add or remove a dependency on a task, on an option of a decision or on a decision as a whole; add a shopping item, a decision with options, a
   booking (states planned to commissioned, with a service provider that exists or that the same batch creates), a
-  comment; create or change a service provider; create or change a wiki page (wiki access on). Never: delete anything, project settings, statuses, labels, members, payments, files. At most 30
+  comment, a file the person attached to the conversation (`add_attachment`: it becomes an ordinary attachment of the
+  task, as uploaded; an undo deletes that again); create or change a service provider; create or change a wiki page (wiki access on). Never: delete anything, project settings, statuses, labels, members, payments. At most 30
   operations a proposal, 100 proposals a conversation. A batch is checked before it becomes a card, with the validators of
   the endpoints it will use; the model gets the refusal and repairs it, so no invalid card is shown.
 - **Service providers in a proposal.** Every contact detail needs a source, or the check refuses it; a source that is a

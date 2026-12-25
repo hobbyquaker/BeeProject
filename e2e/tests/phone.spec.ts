@@ -176,9 +176,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 				},
 				{ list, pause }
 			);
-		/** Moves the board like something that is not a finger: a screen reader, the focus, Playwright. */
-		const drop = (column: number) =>
-			columns.first().evaluate((el, i) => el.parentElement!.scrollTo({ left: i * el.clientWidth, behavior: 'instant' }), column);
 		/** The board stands still, and name, column and what can be used agree. */
 		async function settledOn(index: number) {
 			const state = () =>
@@ -206,6 +203,21 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 			}
 		});
 
+		await test.step('the phone is busy right after the tap', async () => {
+			// The board was put right while it still glided, went too far and stayed there (B-29).
+			for (const [from, to] of [[3, 2], [2, 3], [4, 1]]) {
+				await taps([from], 0);
+				await settledOn(from);
+				await names.nth(to).evaluate(async (name) => {
+					(name as HTMLElement).click();
+					// Two frames: the glide is under way in the browser, and the page has not heard of it yet.
+					for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+					for (const end = performance.now() + 300; performance.now() < end; );
+				});
+				await settledOn(to);
+			}
+		});
+
 		await test.step('a column on the way is not the one on screen', async () => {
 			await taps([0], 0);
 			await settledOn(0);
@@ -222,8 +234,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 		});
 
 		await test.step('something else scrolls on the way', async () => {
-			await taps([3, 2], 80);
-			await drop(3);
+			// Both in the page, or on a slow machine the jump comes after the board has arrived, and then it counts.
+			await names.evaluateAll(async (els) => {
+				const pager = document.querySelector('main [role=tabpanel]')!.parentElement!;
+				for (const i of [3, 2]) {
+					(els[i] as HTMLElement).click();
+					await new Promise((r) => setTimeout(r, 80));
+				}
+				pager.scrollTo({ left: 3 * pager.clientWidth, behavior: 'instant' });
+			});
 			await settledOn(2);
 			await page.getByRole('button', { name: 'Move Card in Ready' }).click();
 			await page.keyboard.press('Escape');
@@ -234,9 +253,17 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 			await page.mouse.move(195, 500);
 			await page.mouse.wheel(390, 0);
 			await settledOn(3);
-			await taps([0], 0);
-			await page.mouse.wheel(1, 0);
-			await drop(2);
+			// A tap, the wheel while the board glides, and a jump as the glide ends: the tap no longer counts, or the board
+			// would return to its column. Not a jump in the middle of the glide: Chromium adds the way the glide has
+			// already made to it, on any page, so where that ends depends on how fast the machine is (B-29).
+			await names.first().evaluate(async (name) => {
+				const pager = document.querySelector('main [role=tabpanel]')!.parentElement!;
+				const ended = new Promise((r) => pager.addEventListener('scrollend', r, { once: true }));
+				(name as HTMLElement).click();
+				pager.dispatchEvent(new WheelEvent('wheel', { deltaX: 1, bubbles: true }));
+				await ended;
+				pager.scrollTo({ left: 2 * pager.clientWidth, behavior: 'instant' });
+			});
 			await settledOn(2);
 		});
 

@@ -18,10 +18,11 @@ type guard struct {
 	fire   bool
 }
 
-func idleGuard(ctx context.Context, d time.Duration) (context.Context, *guard) {
+// idleGuard gives the first piece extra on top: the request has to be sent before it can come.
+func idleGuard(ctx context.Context, d, extra time.Duration) (context.Context, *guard) {
 	ctx, cancel := context.WithCancel(ctx)
 	g := &guard{d: d, cancel: cancel}
-	g.t = time.AfterFunc(d, func() {
+	g.t = time.AfterFunc(d+extra, func() {
 		g.mu.Lock()
 		g.fire = true
 		g.mu.Unlock()

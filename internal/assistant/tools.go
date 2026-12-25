@@ -37,6 +37,8 @@ type tool struct {
 	// serial: the tool changes something; a round with such a call runs in its order
 	serial bool
 	run    func(ctx context.Context, t *turn, in map[string]any) (string, error)
+	// files: attached files the answer of a call that ran shows the model
+	files func(ctx context.Context, t *turn, in map[string]any) []llm.File
 }
 
 // turn is one turn's working state for the tools.
@@ -55,6 +57,8 @@ type turn struct {
 	cfg   llm.Config
 	out   outgoing
 	facts []fact
+	// files are attached to the person's message
+	files []Attachment
 	// recovered: what the turn tried after the provider refused its first request; before: the
 	// session it replaced, until the provider takes a request; fresh: the try is a new session
 	recovered int
@@ -73,6 +77,7 @@ type sessionState struct {
 	session  llm.Session
 	declared *declared
 	rebuild  bool
+	attached []attached
 }
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -213,8 +218,9 @@ func toolMap(ts ...*tool) map[string]*tool {
 
 // toolSet is every tool a turn gets under the instance's and the user's settings: the read
 // tools always; the wiki tools with wiki access; the proposing tool unless write access is off;
-// the memory tools while there is a memory to write to.
-func (a *Assistant) toolSet(acc Access, us store.AssistantUserSettings) map[string]*tool {
+// the memory tools while there is a memory to write to; view_attachment and the operation that
+// files an attachment when the provider takes files.
+func (a *Assistant) toolSet(acc Access, us store.AssistantUserSettings, files bool) map[string]*tool {
 	all := readTools()
 	if acc.Wiki {
 		for k, v := range wikiTools() {
@@ -222,7 +228,12 @@ func (a *Assistant) toolSet(acc Access, us store.AssistantUserSettings) map[stri
 		}
 	}
 	if a.o.Applier != nil && (acc.Write == WriteAsk || acc.Write == WriteAlways) {
-		for k, v := range proposalTools(acc) {
+		for k, v := range proposalTools(acc, files) {
+			all[k] = v
+		}
+	}
+	if files {
+		for k, v := range fileTools() {
 			all[k] = v
 		}
 	}
@@ -263,6 +274,13 @@ func (t *turn) call(ctx context.Context, c llm.ToolCall) (out string, failed boo
 		return "failed: " + err.Error(), true
 	}
 	return capText(out), false
+}
+
+// show answers the files a call that ran shows the model.
+func (t *turn) show(ctx context.Context, tl *tool, c llm.ToolCall) []llm.File {
+	var in map[string]any
+	_ = json.Unmarshal(c.Input, &in)
+	return tl.files(ctx, t, in)
 }
 
 // apiRefusal is an API error in words the model can act on. A 404 never says more than "not

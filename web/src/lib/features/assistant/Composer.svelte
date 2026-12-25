@@ -10,8 +10,11 @@
 	import { screenSize } from '$lib/stores/screen.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { assistant } from './assistant.svelte';
+	import AttachButton from './AttachButton.svelte';
 	import { chat } from './chat.svelte';
 	import { seen } from './context';
+	import FileRow from './FileRow.svelte';
+	import { files } from './files.svelte';
 	import {
 		actionLabel,
 		actionsOf,
@@ -46,7 +49,9 @@
 	const usage = $derived(chat.shown.usage);
 	const full = $derived(fullness(usage));
 	const tooLong = $derived(chat.text.length > MAX);
-	const canSend = $derived(chat.text.trim() !== '' && !tooLong);
+	const canSend = $derived(
+		(chat.text.trim() !== '' || files.ready.length > 0) && !tooLong && !files.uploading
+	);
 	const money = $derived(cost(usage, i18n.tag));
 	const today = $derived(usage?.today ?? assistant.status?.usage.tokens ?? 0);
 	const limit = $derived(usage?.limit ?? assistant.status?.usage.limit ?? 0);
@@ -74,6 +79,13 @@
 		if (e.key !== 'Enter' || e.shiftKey || e.isComposing || viewport.isTouch) return;
 		e.preventDefault();
 		if (canSend) void chat.send();
+	}
+	/** A picture from the clipboard. Where there is text too (a table, a page), the text is meant. */
+	function onpaste(e: ClipboardEvent) {
+		const data = e.clipboardData;
+		if (!files.possible || !data?.files.length || data.types.includes('text/plain')) return;
+		e.preventDefault();
+		files.add([...data.files]);
 	}
 </script>
 
@@ -106,6 +118,7 @@
 			</Button>
 		{/if}
 	</p>
+	{#if files.list.length}<FileRow />{/if}
 	<div class="relative">
 		<Textarea
 			bind:ref={field}
@@ -116,9 +129,15 @@
 			placeholder={viewport.isTouch
 				? t('input.placeholder')
 				: `${t('input.placeholder')} (${t('input.keys')})`}
-			inputClass="pr-12"
+			inputClass={files.possible ? 'pr-12 pl-12 touch:pl-14' : 'pr-12'}
 			{onkeydown}
+			{onpaste}
 		/>
+		{#if files.possible}
+			<div class="absolute bottom-1.5 left-1.5 lying:bottom-1 lying:left-1 lying:[&_button]:h-9">
+				<AttachButton onadd={() => viewport.isTouch || focus()} />
+			</div>
+		{/if}
 		<div class="absolute right-1.5 bottom-1.5 lying:right-1 lying:bottom-1 lying:[&_button]:h-9">
 			{#if chat.running}
 				<IconButton

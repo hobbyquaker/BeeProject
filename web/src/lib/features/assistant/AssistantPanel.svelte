@@ -9,7 +9,15 @@
 	 * comes in as it is written, every step it takes is one quiet line, every change a card. `full`:
 	 * over the whole screen; `area`: a tab of the phone layout. All state is in `chat`.
 	 */
-	import { ChevronDown, Ellipsis, Globe, Pencil, SquarePen, Trash2 } from '@lucide/svelte';
+	import {
+		ChevronDown,
+		Ellipsis,
+		Globe,
+		Paperclip,
+		Pencil,
+		SquarePen,
+		Trash2
+	} from '@lucide/svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { SidePanel } from '$lib/components/shell';
@@ -32,6 +40,7 @@
 	import ChatList from './ChatList.svelte';
 	import Composer from './Composer.svelte';
 	import EmptyChat from './EmptyChat.svelte';
+	import { files } from './files.svelte';
 	import { failure } from './logic';
 	import Messages from './Messages.svelte';
 	import { t } from './messages';
@@ -41,7 +50,8 @@
 	const title = $derived(chat.current?.title || firstQuestion() || t('chats.untitled'));
 	function firstQuestion(): string {
 		const first = chat.shown.items.find((i) => i.kind === 'user');
-		return first?.kind === 'user' ? first.text.slice(0, 80) : '';
+		if (first?.kind !== 'user') return '';
+		return (first.text || first.files.map((f) => f.filename).join(', ')).slice(0, 80);
 	}
 
 	onMount(() => {
@@ -130,6 +140,37 @@
 		const link = (e.target as Element).closest('a');
 		if (link && !link.target && link.origin === location.origin && !link.hash) assistant.hide();
 	}
+
+	// ── files dropped anywhere on the panel ──
+	let dropping = $state(false);
+	function drops(el: HTMLElement) {
+		const ctl = new AbortController();
+		/** Entering a child comes before leaving its parent. */
+		let depth = 0;
+		const on = (
+			type: 'dragenter' | 'dragover' | 'dragleave' | 'drop',
+			run: (e: DragEvent) => void
+		) =>
+			el.addEventListener(
+				type,
+				(e) => files.possible && e.dataTransfer?.types.includes('Files') && run(e),
+				{ signal: ctl.signal }
+			);
+		on('dragenter', () => (dropping = ++depth > 0));
+		on('dragleave', () => (dropping = --depth > 0));
+		on('dragover', (e) => {
+			e.preventDefault();
+			e.dataTransfer!.dropEffect = 'copy';
+		});
+		on('drop', (e) => {
+			e.preventDefault();
+			depth = 0;
+			dropping = false;
+			files.add([...e.dataTransfer!.files]);
+			composer?.focus();
+		});
+		return () => ctl.abort();
+	}
 	const failed = $derived(chat.error !== null && !chat.current && chat.list.length === 0);
 </script>
 
@@ -141,6 +182,7 @@
 	onback={area && page.state.assistant === 'button' ? () => assistant.hide() : undefined}
 	bind:width={assistant.width}
 	onclose={() => assistant.hide()}
+	attach={drops}
 >
 	{#snippet head()}
 		<ChatList align="start">
@@ -233,6 +275,17 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if dropping}
+		<div
+			class="pointer-events-none absolute inset-2 z-20 flex animate-fade-in items-center justify-center rounded-xl border-2 border-dashed border-accent bg-surface/85"
+		>
+			<p class="flex items-center gap-2 text-sm font-semibold text-accent-text">
+				<Paperclip size={18} aria-hidden="true" />
+				{t('attach.drop')}
+			</p>
+		</div>
+	{/if}
 
 	{#snippet footer()}
 		<Composer bind:this={composer} />

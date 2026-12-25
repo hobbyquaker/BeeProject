@@ -26,6 +26,7 @@ function groupKey(item: ProposalItem, index: number): string {
 	switch (item.op) {
 		case 'create_task':
 		case 'add_shopping_item':
+		case 'add_attachment':
 			return `${item.op}/${item.project}/${item.target?.ref ?? item.target?.title ?? ''}`;
 		default:
 			return String(index);
@@ -92,6 +93,8 @@ function sentence(items: readonly ProposalItem[]): string {
 		}
 		case 'add_comment':
 			return t('do.comment', { at });
+		case 'add_attachment':
+			return count > 1 ? t('do.files', { count, at }) : t('do.file', { title, at });
 		case 'create_provider':
 			return t('do.provider', { title });
 		case 'update_provider':
@@ -147,6 +150,7 @@ const FIELDS = [
 	'quantity',
 	'unit_price_cents',
 	'url',
+	'file',
 	'note',
 	'context',
 	'option',

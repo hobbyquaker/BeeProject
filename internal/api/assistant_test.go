@@ -31,8 +31,10 @@ type testInstance struct {
 	model string
 	// pageTokens: the length a page from the web is cut at (0: the default)
 	pageTokens int
-	acc        assistant.Access
-	tokens     int
+	// pictures: the model of a compatible server can look at pictures
+	pictures bool
+	acc      assistant.Access
+	tokens   int
 }
 
 func (i *testInstance) Provider(string) (assistant.ProviderInfo, llm.Config, bool) {
@@ -48,7 +50,7 @@ func (i *testInstance) Provider(string) (assistant.ProviderInfo, llm.Config, boo
 	if i.model != "" {
 		model = i.model
 	}
-	cfg := llm.Config{Kind: i.kind, BaseURL: base, Key: testKey, Model: model}
+	cfg := llm.Config{Kind: i.kind, BaseURL: base, Key: testKey, Model: model, Pictures: i.pictures}
 	if i.web && i.kind == llm.KindAnthropic {
 		cfg.Web = &llm.WebTools{MaxUses: 5, MaxFetches: 5, MaxContentTokens: i.pageTokens}
 	}
@@ -125,12 +127,12 @@ func (c *testClient) conversation(t *testing.T) string {
 	return v.ID
 }
 
-// ask sends a message and collects the turn's events through the long poll.
-func (c *testClient) ask(t *testing.T, conv, text string, cx map[string]any) []assistant.Event {
+// ask sends a message, with uploaded files, and collects the turn's events through the long poll.
+func (c *testClient) ask(t *testing.T, conv, text string, cx map[string]any, files ...string) []assistant.Event {
 	t.Helper()
 	var v assistant.View
 	c.get("/assistant/conversations/"+conv).ok(t, 200, &v)
-	c.post("/assistant/conversations/"+conv+"/messages", map[string]any{"text": text, "context": cx}).ok(t, 202, nil)
+	c.post("/assistant/conversations/"+conv+"/messages", map[string]any{"text": text, "context": cx, "attachments": files}).ok(t, 202, nil)
 	return c.turn(t, conv, v.Seq)
 }
 

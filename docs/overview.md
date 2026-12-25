@@ -89,7 +89,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 
 **The assistant** (once an admin has set up a provider; [assistant.md](assistant.md))
 - A chat beside the page that knows what is open: answers questions about the projects, suggests changes as cards to
-  apply and undo (tasks, bookings, service providers with their public details …), keeps short notes, and can search the
+  apply and undo (tasks, bookings, service providers with their public details …), looks at attached photos, PDFs and text
+  files (a quote, a receipt, a wall) and files them on a task, keeps short notes, and can search the
   web and read the wiki where that is switched on.
 
 **Watching and e-mail**

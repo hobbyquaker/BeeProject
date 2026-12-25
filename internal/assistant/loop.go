@@ -1,10 +1,12 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,11 +14,12 @@ import (
 	"github.com/hobbyquaker/BeeProject/internal/llm"
 )
 
-// Send starts a turn: the person's message, with what they are looking at. The turn runs in
+// Send starts a turn: the person's message, with the files they attached (by id) and what they are
+// looking at. A message may be files only. The turn runs in
 // the background; its steps are the conversation's events.
-func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx Context) error {
+func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, files []string, cx Context) error {
 	text = strings.TrimSpace(text)
-	if text == "" || len([]rune(text)) > MaxMessage {
+	if (text == "" && len(files) == 0) || len([]rune(text)) > MaxMessage {
 		return &Error{CodeInvalid, fmt.Sprintf("the message is empty or longer than %d characters", MaxMessage)}
 	}
 	if cx.Draft != nil && len(cx.Draft.Text) > MaxDraft {
@@ -29,8 +32,11 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 		return &Error{CodeBusy, "the server is stopping"}
 	}
 	c.mu.Lock()
-	providerID := c.provider.ID
+	providerID, running := c.provider.ID, c.running
 	c.mu.Unlock()
+	if running {
+		return &Error{CodeBusy, "the assistant is still answering"}
+	}
 	info, cfg, ok := a.o.Instance.Provider(providerID)
 	if !ok {
 		return &Error{CodeNotReady, "no provider is set up: an admin does that in the settings"}
@@ -40,6 +46,11 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 		return err
 	}
 	acc := a.o.Instance.Access()
+	sent, err := a.take(ctx, c, files, cfg)
+	if err != nil {
+		return err
+	}
+	cfg.Load = a.load(c)
 
 	c.mu.Lock()
 	switch {
@@ -54,13 +65,13 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 		c.lang = cx.Lang
 	}
 	if c.title == "" {
-		c.title = title(text)
+		c.title = title(cmp.Or(text, fileNames(sent)))
 	}
 	tctx, cancel := context.WithTimeout(context.Background(), MaxTurn)
 	now := a.o.Now()
 	c.running, c.cancel, c.last = true, cancel, now
 	c.st.Turn, c.st.TurnCost = llm.Usage{}, 0
-	ev := Event{Type: "user", Text: text}
+	ev := Event{Type: "user", Text: text, Attachments: viewFiles(sent)}
 	if !acc.Wiki {
 		cx.WikiPage = "" // not accepted as context while the wiki may not be read
 		if cx.Draft != nil && cx.Draft.Kind == "wiki_page" {
@@ -76,7 +87,7 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 		ev.Context = &shown
 	}
 	c.emitLocked(ev, now)
-	t := &turn{a: a, c: c, userID: c.UserID, lang: c.lang, access: acc, settings: us}
+	t := &turn{a: a, c: c, userID: c.UserID, lang: c.lang, access: acc, settings: us, files: sent}
 	c.mu.Unlock()
 
 	// from here on the turn is running: what fails is an event of it, not an error of the request
@@ -95,7 +106,7 @@ func (a *Assistant) Send(ctx context.Context, c *Conversation, text string, cx C
 			return
 		}
 		t.out = a.compose(tctx, t, text, cx)
-		c.session.User(t.out.render(c.earlier()))
+		t.tell()
 		a.run(tctx, t)
 	}()
 	return nil
@@ -126,7 +137,7 @@ const (
 func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg llm.Config) error {
 	c := t.c
 	// what may run is always what is allowed now, whatever a session was declared with
-	t.tools = a.toolSet(t.access, t.settings)
+	t.tools = a.toolSet(t.access, t.settings, len(FilesTaken(cfg)) > 0)
 	t.web = cfg.Web != nil
 	t.cfg = cfg
 	want := a.declare(ctx, t, cfg)
@@ -139,6 +150,9 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 		size = session.Size()
 	}
 	over := c.rollsLocked(a.o.Now(), size)
+	if over == "" && !c.roomLocked(t.files) {
+		over = RolledLength
+	}
 	// a session from the texts that was never answered (its first request failed): the next
 	// message starts it again, so the earlier texts are told once and not once per try
 	again := session != nil && rebuild
@@ -161,6 +175,9 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 		how, why = sessionFresh, "the settings no longer allow what this conversation was given"
 	case !have.offers(want):
 		how, why = sessionRedeclare, "the settings allow more than this conversation was given"
+	case len(t.files) > 0 && !have.Files:
+		// begun before files could be attached: it needs the tools for them now, not before
+		how, why = sessionRedeclare, "files were attached for the first time"
 	}
 	if how == sessionKept && session != nil && oldConn == conn {
 		return nil
@@ -211,9 +228,9 @@ func (a *Assistant) prepare(ctx context.Context, t *turn, info ProviderInfo, cfg
 			c.transcript, c.transDirty, c.st.Declared = tr, true, want.clone()
 		}
 	case sessionFresh:
-		c.declared, c.rebuild = want, true
+		c.declared, c.rebuild, c.attached = want, true, nil
 		if history {
-			c.transcript, c.transDirty, c.st.Declared = nil, true, nil
+			c.transcript, c.transDirty, c.st.Declared, c.st.Attached = nil, true, nil, nil
 			if rolled != "" {
 				c.rolledLocked(rolled, a.o.Now())
 			} else {
@@ -256,7 +273,7 @@ func (a *Assistant) recover(ctx context.Context, t *turn, refused error) bool {
 	}
 	if t.before == nil {
 		c.mu.Lock()
-		t.before = &sessionState{c.session, c.declared.clone(), c.rebuild}
+		t.before = &sessionState{c.session, c.declared.clone(), c.rebuild, slices.Clone(c.attached)}
 		c.mu.Unlock()
 	}
 	if t.recovered < sessionRedeclare && llm.ThinkingRefused(refused) {
@@ -278,9 +295,9 @@ func (a *Assistant) recover(ctx context.Context, t *turn, refused error) bool {
 	a.told(ctx, t, want)
 	s := prov.NewSession(a.system(ctx, t), a.defs(t))
 	c.mu.Lock()
-	c.session, c.declared, c.rebuild = s, want, true
+	c.session, c.declared, c.rebuild, c.attached = s, want, true, nil
 	c.mu.Unlock()
-	s.User(t.out.render(c.earlier()))
+	t.tell()
 	t.fresh, t.long = true, long
 	a.o.Log.Warn("assistant: the provider refused the stored conversation; it goes on in a new session, from its texts", "conversation", c.ID, "err", refused)
 	return true
@@ -293,7 +310,7 @@ func (a *Assistant) unrecovered(t *turn) {
 	}
 	c := t.c
 	c.mu.Lock()
-	c.session, c.declared, c.rebuild = t.before.session, t.before.declared, t.before.rebuild
+	c.session, c.declared, c.rebuild, c.attached = t.before.session, t.before.declared, t.before.rebuild, t.before.attached
 	c.mu.Unlock()
 	t.before, t.fresh, t.long = nil, false, false
 }
@@ -310,7 +327,8 @@ func (a *Assistant) snapshot(c *Conversation) {
 	c.transcript, c.transDirty, c.rebuild = tr, true, false
 	// the record of the prefix is written with the transcript it describes
 	c.st.Declared = c.declared.clone()
-	c.st.Lost = ""
+	c.st.Attached = slices.Clone(c.attached)
+	c.st.Lost, c.st.LostFiles = "", ""
 	c.mu.Unlock()
 }
 
@@ -419,6 +437,9 @@ func (a *Assistant) run(ctx context.Context, t *turn) {
 				continue
 			}
 			a.unrecovered(t)
+			if llm.TooLong(err) && len(t.files) > 0 {
+				code = CodeFilesLong // not the conversation, which was set aside already: the files
+			}
 			a.o.Log.Error("assistant: the provider failed", "code", code, "err", err)
 			a.emit(c, Event{Type: "error", Code: code, Text: err.Error()})
 			return
@@ -593,6 +614,9 @@ func (a *Assistant) runTools(ctx context.Context, t *turn, calls []llm.ToolCall,
 			began := time.Now()
 			out, failed := t.call(ctx, call)
 			results[i] = llm.ToolResult{ID: call.ID, Content: out, IsError: failed}
+			if tl := t.tools[call.Name]; !failed && tl.files != nil {
+				results[i].Files = t.show(ctx, tl, call)
+			}
 			ev.Done, ev.Failed, ev.MS = true, failed, int(time.Since(began).Milliseconds())
 			if failed {
 				ev.Error = toolError(out)

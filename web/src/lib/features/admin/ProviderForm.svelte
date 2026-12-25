@@ -11,7 +11,7 @@
 		type AssistantProviderInput,
 		type ProviderKind
 	} from '$lib/api';
-	import { Button, FormActions, Input, Select } from '$lib/components/ui';
+	import { Button, Checkbox, FormActions, Input, Select } from '$lib/components/ui';
 	import { codeText, failure, kindName } from '$lib/features/assistant/logic';
 	import { i18n } from '$lib/i18n/index.svelte';
 	import { t } from '$lib/features/settings/assistant-messages';
@@ -32,6 +32,8 @@
 	let address = $state(from?.base_url ?? '');
 	let model = $state(from?.model ?? '');
 	let effort = $state(from?.effort ?? '');
+	/** Unset until somebody says so: then what the kind assumes. */
+	let pictures = $state<boolean | undefined>(from?.pictures);
 	let key = $state('');
 	let dropKey = $state(false);
 
@@ -58,6 +60,7 @@
 			model: model.trim(),
 			effort
 		};
+		if (info?.asks_pictures) out.pictures = pictures ?? info.pictures;
 		if (key.trim()) out.key = key.trim();
 		else if (dropKey || moved) out.key = '';
 		return out;
@@ -135,6 +138,7 @@
 		onchange={() => {
 			models = null;
 			result = null;
+			pictures = undefined;
 		}}
 	/>
 	{#if own}{@render addressField()}{/if}
@@ -188,6 +192,13 @@
 			{#each models ?? [] as m (m.id)}<option value={m.id}>{m.name ?? m.id}</option>{/each}
 		</datalist>
 	</div>
+	{#if info?.asks_pictures}
+		<Checkbox
+			bind:checked={() => pictures ?? info.pictures, (on) => (pictures = on)}
+			label={t('form.pictures')}
+			description={t('form.picturesHint')}
+		/>
+	{/if}
 	<div>
 		<button
 			type="button"

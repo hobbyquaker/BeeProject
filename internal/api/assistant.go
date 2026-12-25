@@ -39,6 +39,9 @@ func (a *API) registerAssistantRoutes(mux *http.ServeMux) {
 	a.route(mux, "POST /assistant/conversations/{id}/proposals/{proposal}/{action}", a.proposalAction)
 	a.route(mux, "POST /assistant/conversations/{id}/note-events/{seq}/undo", a.undoNoteEvent)
 	a.route(mux, "POST /assistant/conversations/{id}/pending-notes/{pending}/{action}", a.pendingNoteAction)
+	a.route(mux, "POST /assistant/attachments", a.uploadAssistantAttachment)
+	a.route(mux, "GET /assistant/attachments/{id}/{form}", a.serveAssistantAttachment)
+	a.route(mux, "DELETE /assistant/attachments/{id}", a.deleteAssistantAttachment)
 	a.route(mux, "GET /assistant/notes", a.listNotes)
 	a.route(mux, "POST /assistant/notes", a.addNote)
 	a.route(mux, "PATCH /assistant/notes/{id}", a.editNote)
@@ -57,6 +60,7 @@ func (a *API) newAssistant() *assistant.Assistant {
 		Store:    a.store,
 		Backend:  assistantBackend{a},
 		Applier:  &assistantApplier{a},
+		Files:    assistantFiles{a},
 		Log:      a.log,
 	})
 }
@@ -185,13 +189,15 @@ func (a *API) sendMessage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var in struct {
-		Text    string            `json:"text"`
-		Context assistant.Context `json:"context"`
+		Text string `json:"text"`
+		// Attachments are the ids of uploaded files, in their order.
+		Attachments []string          `json:"attachments"`
+		Context     assistant.Context `json:"context"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
 	}
-	if err := a.assist.Send(r.Context(), c, in.Text, in.Context); err != nil {
+	if err := a.assist.Send(r.Context(), c, in.Text, in.Attachments, in.Context); err != nil {
 		return conversationError(err)
 	}
 	httpx.WriteJSON(w, http.StatusAccepted, a.assist.View(c))
@@ -478,7 +484,10 @@ func (a *API) inProcess(ctx context.Context, userID int64, method, path string, 
 		return 0, nil, errors.New("the assistant does not call itself")
 	}
 	var reader *bytes.Reader
-	if body != nil {
+	contentType := "application/json"
+	if up, ok := body.(*uploadBody); ok {
+		reader, contentType = bytes.NewReader(up.data), up.contentType
+	} else if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			return 0, nil, err
@@ -496,7 +505,7 @@ func (a *API) inProcess(ctx context.Context, userID int64, method, path string, 
 		return 0, nil, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	rec := &memoryResponse{header: http.Header{}}
 	a.inner.ServeHTTP(rec, req)

@@ -4,9 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/anthropics/anthropic-sdk-go/v2"
-	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 )
 
 // A stored transcript: the request's prefix (system prompt and tool definitions) and the
@@ -146,21 +143,12 @@ func StripThinking(data []byte) (out []byte, n int, err error) {
 }
 
 func (s *anthropicSession) Transcript() ([]byte, error) {
-	msgs := make([]json.RawMessage, 0, len(s.messages))
-	for _, m := range s.messages {
-		b, err := json.Marshal(m)
-		if err != nil {
-			return nil, err
-		}
-		msgs = append(msgs, b)
-	}
-	return encodeTranscript(formatAnthropic, s.system, s.tools, msgs)
+	return encodeTranscript(formatAnthropic, s.system, s.tools, s.messages)
 }
 
 func (p *anthropicProvider) resume(s *anthropicSession, msgs []json.RawMessage) *anthropicSession {
 	for _, raw := range msgs {
-		// the stored bytes are what is sent: nothing is parsed into fields and written again
-		s.messages = append(s.messages, param.Override[anthropic.MessageParam](raw))
+		s.messages = append(s.messages, raw)
 		s.size += len(raw)
 	}
 	return s

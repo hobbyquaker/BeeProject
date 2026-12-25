@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -147,6 +148,8 @@ type Setup struct {
 	Backend  Backend
 	// Applier checks and applies proposals (nil: proposals are off whatever the settings say).
 	Applier Applier
+	// Files is where uploaded files are kept.
+	Files Files
 	// Now is the time (time.Now when nil).
 	Now func() time.Time
 	// NewProvider makes a provider (llm.New when nil).
@@ -215,6 +218,8 @@ type Event struct {
 	State string `json:"state,omitempty"`
 	// Tool: a call (tool): its id, name, words, what it asked, ok, how long.
 	Tool *ToolEvent `json:"tool,omitempty"`
+	// Attachments are the files the person sent along (user).
+	Attachments []FileView `json:"attachments,omitempty"`
 	// Usage after an answer (usage).
 	Usage *UsageEvent `json:"usage,omitempty"`
 	// Code of an error (error): llm's codes and the assistant's.
@@ -356,6 +361,10 @@ type convState struct {
 	// Lost is the person's message of a turn the model's transcript may not hold (a restart
 	// interrupted it): it goes along with the next one.
 	Lost string `json:"lost,omitempty"`
+	// LostFiles names what was attached to it.
+	LostFiles string `json:"lost_files,omitempty"`
+	// Attached are the files the stored transcript holds: written with it.
+	Attached []attached `json:"attached,omitempty"`
 }
 
 // Conversation is one conversation, in memory.
@@ -377,6 +386,8 @@ type Conversation struct {
 	// prefix (st.Declared: that of the stored transcript)
 	conn     string
 	declared *declared
+	// attached are the files the session's record holds (st.Attached: the stored transcript's)
+	attached []attached
 	// transcript is the stored transcript the session can be resumed from; rebuild says the
 	// session must be told the earlier texts instead (no transcript, or none that fits)
 	transcript []byte
@@ -416,6 +427,13 @@ type View struct {
 	// searches the provider ran (billed on top of the tokens).
 	Web      bool `json:"web"`
 	Searches int  `json:"searches"`
+}
+
+// NewFileID names an attachment.
+func NewFileID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func newID() string {
@@ -464,12 +482,19 @@ func (a *Assistant) Create(ctx context.Context, userID int64, language, from str
 		}
 		c.rebuild = len(c.st.Carried) > 0
 	}
-	dropped, err := a.o.Store.CreateAssistantConversation(ctx, &store.AssistantConversation{
+	dropped, files, err := a.o.Store.CreateAssistantConversation(ctx, &store.AssistantConversation{
 		ID: c.ID, UserID: userID, Lang: c.lang, ProviderID: info.ID, ProviderLabel: info.Label, ProviderKind: info.Kind, Model: info.Model,
 		CreatedAt: store.TimeOf(now), UpdatedAt: store.TimeOf(now),
 	}, MaxConversations)
 	if err != nil {
 		return nil, err
+	}
+	a.removeFiles(files)
+	if from != "" {
+		// the files come along too: they can be looked at again and filed on a task
+		if err := a.o.Store.CopyAssistantAttachments(ctx, from, c.ID, NewFileID); err != nil {
+			return nil, err
+		}
 	}
 	var old []*Conversation
 	a.mu.Lock()
@@ -492,6 +517,12 @@ func (a *Assistant) Create(ctx context.Context, userID int64, language, from str
 		a.flush(c)
 	}
 	return c, nil
+}
+
+func (a *Assistant) removeFiles(names []string) {
+	if a.o.Files != nil && len(names) > 0 {
+		a.o.Files.Remove(names)
+	}
 }
 
 // drop marks a conversation as gone from the memory and stops its turn.
@@ -539,7 +570,7 @@ func (a *Assistant) Get(ctx context.Context, userID int64, id string) (*Conversa
 		transcript: row.Transcript, rebuild: len(row.Transcript) == 0 && row.Seq > 0,
 		seq: row.Seq, wake: make(chan struct{}), last: row.UpdatedAt.Time, dirtyProp: map[string]bool{}}
 	_ = json.Unmarshal(row.State, &c.st)
-	c.declared = c.st.Declared.clone()
+	c.declared, c.attached = c.st.Declared.clone(), slices.Clone(c.st.Attached)
 	for _, e := range evs {
 		var ev Event
 		_ = json.Unmarshal(e.Data, &ev)
@@ -672,7 +703,8 @@ func (a *Assistant) Delete(ctx context.Context, userID int64, id string) error {
 		c.flushMu.Lock()
 		defer c.flushMu.Unlock()
 	}
-	err := a.o.Store.DeleteAssistantConversation(ctx, userID, id)
+	files, err := a.o.Store.DeleteAssistantConversation(ctx, userID, id)
+	a.removeFiles(files)
 	if errors.Is(err, store.ErrNotFound) {
 		return &Error{CodeNotFound, "no such conversation"}
 	}
@@ -707,7 +739,7 @@ func (a *Assistant) interruptedLocked(c *Conversation) {
 	// that message either, so it goes along with the next one
 	for i := len(c.events) - 1; i >= 0; i-- {
 		if c.events[i].Type == "user" {
-			c.st.Lost = c.events[i].Text
+			c.st.Lost, c.st.LostFiles = c.events[i].Text, describeFiles(c.events[i].Attachments)
 			break
 		}
 	}
@@ -832,7 +864,7 @@ func (a *Assistant) flush(c *Conversation) {
 	in := &store.AssistantSave{ID: c.ID, Title: c.title, Lang: c.lang, Seq: c.seq, Running: c.running && !c.ending, UpdatedAt: store.TimeOf(c.last)}
 	in.State, _ = json.Marshal(c.st)
 	for _, e := range c.pending {
-		raw, _ := json.Marshal(eventData{e.Text, e.State, e.Tool, e.Usage, e.Code, e.Context, e.Proposal, e.Note, e.Sources})
+		raw, _ := json.Marshal(eventData{e.Text, e.State, e.Tool, e.Usage, e.Code, e.Context, e.Proposal, e.Note, e.Sources, e.Attachments})
 		in.Events = append(in.Events, store.AssistantEvent{Seq: e.Seq, Type: e.Type, Data: raw, CreatedAt: store.TimeOf(e.Time)})
 	}
 	for _, r := range c.proposals {
@@ -870,6 +902,8 @@ type eventData struct {
 	Proposal *Proposal   `json:"proposal,omitempty"`
 	Note     *NoteEvent  `json:"note,omitempty"`
 	Sources  []Source    `json:"sources,omitempty"`
+	// Attachments of the person's message
+	Attachments []FileView `json:"attachments,omitempty"`
 }
 
 // usageOf is the usage event of a conversation's state.

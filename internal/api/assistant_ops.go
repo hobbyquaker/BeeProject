@@ -530,6 +530,8 @@ func (c *opCheck) one(args opArgs) (*assistant.Item, *plannedOp, error) {
 		return c.booking(args)
 	case "add_comment":
 		return c.comment(args)
+	case "add_attachment":
+		return c.attachment(args)
 	case "create_provider":
 		return c.createProvider(args)
 	case "update_provider":
@@ -1654,6 +1656,8 @@ func (r *opRun) apply(op *plannedOp, item *assistant.Item) error {
 				r.ids[optionPlaceholder(op.As, i)] = o.ID
 			}
 		}
+	case "add_attachment":
+		return r.applyAttachment(op, path)
 	case "create_wiki_page":
 		var page opWikiPage
 		if err := r.do(op.Method, path, body, &page); err != nil {
@@ -1919,6 +1923,15 @@ func (r *opRun) undoOne(op *plannedOp, deleting map[int64]bool, keepWhy map[int6
 			return "", nil
 		}
 		return "", nil // gone already
+	case "add_attachment":
+		// a file is what it was: there is nothing on it that could have changed
+		if onDeleted {
+			return "", nil
+		}
+		if err := r.do(http.MethodDelete, fmt.Sprintf("/attachments/%d", op.ID), nil, nil); err != nil && !gone(err) {
+			return "", err
+		}
+		return "", nil
 	case "create_wiki_page", "update_wiki_page":
 		var cur opWikiPage
 		if err := r.do(http.MethodGet, wikiAPIPath(op.WikiPath), nil, &cur); err != nil {

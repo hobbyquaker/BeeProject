@@ -49,6 +49,12 @@ type Config struct {
 	// Web switches the provider's own web tools on (nil: off). Ignored by a kind that has none
 	// (WebSupported).
 	Web *WebTools
+	// Pictures says the model can look at pictures, for the kinds where that depends on the model
+	// (PicturesAsked).
+	Pictures bool
+	// Load answers the content of an attached file by its id, known false for an id that is none:
+	// the same bytes every time (files.go). nil: no files.
+	Load func(id string) (data []byte, known bool, err error)
 	// HTTP replaces the client (tests); nil: a client with the package's timeouts.
 	HTTP *http.Client
 }
@@ -80,6 +86,8 @@ type ToolResult struct {
 	ID      string
 	Content string
 	IsError bool
+	// Files are attached files the answer shows the model.
+	Files []File
 }
 
 // Stop says why an answer ended.
@@ -154,15 +162,15 @@ type Delta struct {
 
 // Session is one conversation with a provider.
 type Session interface {
-	// User appends the person's message.
-	User(text string)
+	// User appends the person's message, with the files attached to it before the text.
+	User(text string, files ...File)
 	// Results appends the answers to the calls of the last step (all of them in one message).
 	Results(rs []ToolResult)
 	// Step sends the conversation and appends the answer, verbatim; emit gets the pieces as they
 	// stream. On an error nothing is appended.
 	Step(ctx context.Context, emit func(Delta)) (Step, error)
 	// Size is the transcript's length in bytes (what the next request carries besides the
-	// system prompt and the tools).
+	// system prompt, the tools and the content of attached files).
 	Size() int
 	// Transcript is the conversation so far in a form Provider.Resume takes: the provider's own
 	// messages, byte for byte (thinking blocks and their signatures included), to be stored and

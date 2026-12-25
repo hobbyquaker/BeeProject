@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -186,7 +187,7 @@ func (m outgoing) render(earlier string) string {
 	}
 	b.WriteString(m.notices)
 	b.WriteString("</context>\n\n")
-	b.WriteString(m.text)
+	b.WriteString(cmp.Or(m.text, "(The person wrote nothing and only attached the files.)"))
 	return b.String()
 }
 
@@ -226,13 +227,21 @@ func (a *Assistant) compose(ctx context.Context, t *turn, text string, cx Contex
 	if d := cx.Draft; d != nil && strings.TrimSpace(d.Text) != "" && (d.Kind != "wiki_page" || t.access.Wiki) {
 		fmt.Fprintf(&b, "unsaved text in the editor (%s; what the person is writing now, not saved):\n%s\n", oneLine(d.Kind, 40), indent(d.Text))
 	}
+	attached := describeFiles(viewFiles(t.files))
+	if attached != "" {
+		fmt.Fprintf(&b, "attached to this message: %s. They stand before this text in this order (one that was attached before stands further up)\n", attached)
+	}
 	m := outgoing{head: b.String(), text: text, changes: a.changes(ctx, t)}
 	c.mu.Lock()
-	notices, lost := c.st.Notices, c.st.Lost
+	notices, lost, lostFiles := c.st.Notices, c.st.Lost, c.st.LostFiles
 	c.st.Notices = nil
 	c.mu.Unlock()
-	if lost != "" && lost != text {
-		m.lost = fmt.Sprintf("the server restarted while you were answering the person's previous message, which you may not have seen: %q\n", oneLine(lost, 2000))
+	if (lost != "" && lost != text) || (lostFiles != "" && lostFiles != attached) {
+		m.lost = fmt.Sprintf("the server restarted while you were answering the person's previous message, which you may not have seen: %q", oneLine(lost, 2000))
+		if lostFiles != "" {
+			m.lost += fmt.Sprintf(", with the attached files %s (view_attachment shows one)", lostFiles)
+		}
+		m.lost += "\n"
 	}
 	if len(notices) > 0 {
 		m.notices = fmt.Sprintf("since your last answer: %s\n", strings.Join(notices, "; "))

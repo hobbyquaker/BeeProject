@@ -37,6 +37,8 @@ type Earlier struct {
 	Role    string   `json:"role"`
 	Text    string   `json:"text"`
 	Sources []Source `json:"sources,omitempty"`
+	// Files names what was attached to the person's message, in words.
+	Files string `json:"files,omitempty"`
 }
 
 // earlierOf collects the texts of a conversation's events. current: the newest message is the
@@ -56,7 +58,7 @@ func earlierOf(evs []Event, current bool) []Earlier {
 		switch e.Type {
 		case "user":
 			flush()
-			out = append(out, Earlier{Role: "user", Text: e.Text})
+			out = append(out, Earlier{Role: "user", Text: e.Text, Files: describeFiles(e.Attachments)})
 		case "text":
 			answer.WriteString(e.Text)
 		case "sources":
@@ -87,18 +89,18 @@ func trimEarlier(in []Earlier) (out []Earlier, dropped bool) {
 	var kept []Earlier
 	for _, e := range in {
 		t := strings.TrimSpace(e.Text)
-		if t == "" || (e.Role != "user" && e.Role != "assistant") {
+		if (t == "" && e.Files == "") || (e.Role != "user" && e.Role != "assistant") {
 			continue
 		}
 		if r := []rune(t); len(r) > MaxEarlierText {
 			t = string(r[:MaxEarlierText-1]) + "…"
 		}
-		kept = append(kept, Earlier{Role: e.Role, Text: t, Sources: e.Sources})
+		kept = append(kept, Earlier{Role: e.Role, Text: t, Sources: e.Sources, Files: e.Files})
 	}
 	size := 0
 	start := len(kept)
 	for start > 0 && len(kept)-start < MaxEarlierTurns {
-		n := len([]rune(kept[start-1].Text))
+		n := len([]rune(kept[start-1].Text)) + len([]rune(kept[start-1].Files))
 		if size+n > MaxEarlier {
 			break
 		}
@@ -154,6 +156,9 @@ func earlierBlock(in []Earlier, pages WebPages) string {
 	for _, e := range turns {
 		if e.Role != "assistant" {
 			fmt.Fprintf(&b, "person: %s\n", e.Text)
+			if e.Files != "" {
+				fmt.Fprintf(&b, "  attached to this message: %s; what is in them was set aside, view_attachment shows one again\n", e.Files)
+			}
 			continue
 		}
 		fmt.Fprintf(&b, "you: %s\n", ownLinks(e.Text, known))

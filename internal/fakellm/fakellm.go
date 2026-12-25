@@ -12,7 +12,8 @@
 // their result blocks, citations and usage, as the real API streams them.
 //
 // A rule matches when its When text occurs in the newest user message: the person's text, or for
-// the answers to tool calls one line per answer "result:<tool> <content>". The first rule that
+// the answers to tool calls one line per answer "result:<tool> <content>". An attached picture is the
+// line "[image image/jpeg 800x600]", a PDF "[pdf <name>]", a text document its name and text. The first rule that
 // matches answers; a rule with Times stops matching after that many answers. Without a match the
 // answer is the text "(no rule matched)".
 package fakellm
@@ -380,6 +381,10 @@ type block struct {
 	Name      string          `json:"name"`
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
+	Title     string          `json:"title"`
+	Source    json.RawMessage `json:"source"`
+	ImageURL  json.RawMessage `json:"image_url"`
+	File      json.RawMessage `json:"file"`
 	Thinking  string          `json:"thinking"`
 	Signature string          `json:"signature"`
 }
@@ -428,13 +433,20 @@ func lastUser(body []byte) (string, []string) {
 		}
 		var blocks []block
 		_ = json.Unmarshal(m.Content, &blocks)
+		shown := false
 		for _, b := range blocks {
 			switch b.Type {
 			case "text":
 				lines = append(lines, b.Text)
+				shown = shown || strings.HasPrefix(b.Text, shownPrefix)
 			case "tool_result":
 				lines = append(lines, "result:"+names[b.ToolUseID]+" "+contentText(b.Content))
+			default:
+				lines = append(lines, seen(b))
 			}
+		}
+		if shown {
+			continue // the files belong to the tool answers before them
 		}
 		break
 	}
@@ -450,7 +462,11 @@ func contentText(raw json.RawMessage) string {
 	_ = json.Unmarshal(raw, &blocks)
 	var out []string
 	for _, b := range blocks {
-		out = append(out, b.Text)
+		if b.Type == "text" || b.Type == "" {
+			out = append(out, b.Text)
+		} else {
+			out = append(out, seen(b))
+		}
 	}
 	return strings.Join(out, "")
 }
@@ -493,6 +509,11 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, anthropic bool
 		bind = bindAnthropic(body)
 	}
 	refusal := bind.problem
+	if refusal == "" {
+		refusal = badFile(body)
+	}
+	// what is counted and compared below has no use for a photo's megabytes
+	body = light(body)
 	if refusal == "" {
 		refusal = bind.check()
 	}

@@ -241,23 +241,61 @@ func (s *oaiSession) add(m any) {
 	s.messages = append(s.messages, b)
 }
 
-func (s *oaiSession) User(text string) { s.add(map[string]any{"role": "user", "content": text}) }
+func (s *oaiSession) User(text string, files ...File) {
+	if len(files) == 0 {
+		s.add(map[string]any{"role": "user", "content": text})
+		return
+	}
+	parts := make([]map[string]any, 0, len(files)+1)
+	for _, f := range files {
+		parts = append(parts, filePart(f))
+	}
+	s.add(map[string]any{"role": "user", "content": append(parts, map[string]any{"type": "text", "text": text})})
+}
+
+// filePart is an attached file as a content part, with a mark for its content.
+func filePart(f File) map[string]any {
+	switch f.Kind {
+	case FileImage:
+		return map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + f.MediaType + ";base64," + f.mark()}}
+	case FilePDF:
+		return map[string]any{"type": "file", "file": map[string]any{"filename": f.title(), "file_data": "data:application/pdf;base64," + f.mark()}}
+	}
+	return map[string]any{"type": "text", "text": f.textPart()}
+}
+
+// FilesShown begins the message that carries what a tool's answer shows: in this format an answer to
+// a tool call is text only, so the files follow in a message of their own.
+const FilesShown = "(from BeeProject) The attached files you asked for: "
 
 func (s *oaiSession) Results(rs []ToolResult) {
+	var files []File
 	for _, r := range rs {
+		files = append(files, r.Files...)
 		c := r.Content
 		if r.IsError {
 			c = "Error: " + c
 		}
 		s.add(map[string]any{"role": "tool", "tool_call_id": r.ID, "content": c})
 	}
+	if len(files) > 0 {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = strconv.Quote(f.title())
+		}
+		s.User(FilesShown+strings.Join(names, ", "), files...)
+	}
 }
 
 func (s *oaiSession) Size() int { return s.size }
 
-func (s *oaiSession) body() []byte {
+func (s *oaiSession) body() ([]byte, error) {
 	c := s.p.c
-	msgs := append([]json.RawMessage{s.system}, s.messages...)
+	full, _, err := withAllFiles(s.messages, c.Load)
+	if err != nil {
+		return nil, err
+	}
+	msgs := append([]json.RawMessage{s.system}, full...)
 	req := map[string]any{
 		"model":          c.Model,
 		"messages":       msgs,
@@ -289,7 +327,7 @@ func (s *oaiSession) body() []byte {
 		}
 	}
 	b, _ := json.Marshal(req)
-	return b
+	return b, nil
 }
 
 type oaiChunk struct {
@@ -323,9 +361,13 @@ type oaiChunk struct {
 }
 
 func (s *oaiSession) Step(ctx context.Context, emit func(Delta)) (Step, error) {
-	ctx, g := idleGuard(ctx, IdleTimeout)
+	body, err := s.body()
+	if err != nil {
+		return Step{}, err
+	}
+	ctx, g := idleGuard(ctx, IdleTimeout, sendTime(len(body)))
 	defer g.stop()
-	resp, err := s.p.do(ctx, http.MethodPost, "/chat/completions", s.body())
+	resp, err := s.p.do(ctx, http.MethodPost, "/chat/completions", body)
 	if err != nil {
 		if g.fired() {
 			return Step{}, &Error{Code: CodeTimeout, Msg: "the provider did not answer in time"}

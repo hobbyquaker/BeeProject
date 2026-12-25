@@ -12,7 +12,7 @@ import (
 
 // Proposals: the model proposes a small batch of typed operations on BeeProject's objects
 // (create and change tasks, dependencies, shopping items, decisions, bookings, service
-// providers, comments, wiki pages; never a delete, a project's settings or members, or a payment). The Applier checks the
+// providers, comments, attached files on tasks, wiki pages; never a delete, a project's settings or members, or a payment). The Applier checks the
 // batch with the API's own validators as the asking user - a failed check is the tool's error,
 // so the model repairs its own batch and the person never sees an invalid card - and derives
 // the card from the requests that will really be sent (a card must not claim
@@ -70,7 +70,7 @@ type Proposal struct {
 type Item struct {
 	// Op: create_task, update_task, add_dependency, remove_dependency, add_shopping_item,
 	// add_decision, add_option_dependency, remove_option_dependency, add_decision_dependency, remove_decision_dependency,
-	// add_booking, add_comment, create_provider, update_provider, create_wiki_page, update_wiki_page.
+	// add_booking, add_comment, add_attachment, create_provider, update_provider, create_wiki_page, update_wiki_page.
 	Op string `json:"op"`
 	// Project is the key of the project it happens in ("" for the wiki and the address book).
 	Project string `json:"project,omitempty"`
@@ -157,6 +157,8 @@ type CheckInput struct {
 	Lang string
 	// Pages are the web pages this conversation has seen.
 	Pages WebPages
+	// Files are the files the person attached in this conversation.
+	Files []Attachment
 	Now   time.Time
 }
 
@@ -373,11 +375,15 @@ func (t *turn) propose(ctx context.Context, in map[string]any) (string, error) {
 		}
 		ops[i], _ = json.Marshal(o)
 	}
+	files, err := t.attachmentsOf(ctx)
+	if err != nil {
+		return "", err
+	}
 	c := t.c
 	c.mu.Lock()
 	pages := append(WebPages(nil), c.st.Pages...)
 	c.mu.Unlock()
-	checked, err := t.a.o.Applier.Check(ctx, t.userID, ops, CheckInput{Access: acc, Lang: t.lang, Pages: pages, Now: t.a.o.Now()})
+	checked, err := t.a.o.Applier.Check(ctx, t.userID, ops, CheckInput{Access: acc, Lang: t.lang, Pages: pages, Files: files, Now: t.a.o.Now()})
 	if err != nil {
 		return "", refuse("the check refused it, nothing was proposed - fix it and propose again: %v", err)
 	}
@@ -438,10 +444,13 @@ func (t *turn) propose(ctx context.Context, in map[string]any) (string, error) {
 
 // opSchema is the shape of one operation. One flat object for every kind of operation: models
 // fill a flat schema more reliably than a union, and the check says exactly what is missing.
-func opSchema(wiki bool) map[string]any {
+func opSchema(wiki, files bool) map[string]any {
 	ops := []string{"create_task", "update_task", "add_dependency", "remove_dependency", "add_shopping_item", "add_decision", "add_option_dependency", "remove_option_dependency", "add_decision_dependency", "remove_decision_dependency", "add_booking", "add_comment", "create_provider", "update_provider"}
 	if wiki {
 		ops = append(ops, "create_wiki_page", "update_wiki_page")
+	}
+	if files {
+		ops = append(ops, "add_attachment")
 	}
 	origin := str("a web page's address, \"person\" or \"beeproject\"")
 	props := map[string]any{
@@ -494,14 +503,21 @@ func opSchema(wiki bool) map[string]any {
 		props["base_revision"] = str("update_wiki_page: the revision wiki_page showed; read the page first")
 		props["parent_path"] = str("create_wiki_page: the path of the parent page; empty for the top level")
 	}
+	if files {
+		props["file"] = str("add_attachment: the file the person attached in this conversation, as it is named there (att1)")
+		props["name"] = str(props["name"].(map[string]any)["description"].(string) + "; add_attachment: a telling file name, when the file's own says nothing (IMG_1234.jpg)")
+	}
 	return map[string]any{"type": "object", "properties": props, "required": []string{"op"}, "additionalProperties": false}
 }
 
-func proposalTools(acc Access) map[string]*tool {
+func proposalTools(acc Access, files bool) map[string]*tool {
 	desc := "Propose changes: a small batch of operations that belong together, shown to the person as ONE card. " +
 		"Operations: create_task (also subtasks, with parent), update_task (title, description, status or done, priority, assignees, dates, labels), add_dependency and remove_dependency (task waits for blocked_by), add_shopping_item, add_decision (a question with options), add_option_dependency and remove_option_dependency (the task is only needed if that option of a decision is chosen), add_decision_dependency and remove_decision_dependency (the task waits until a decision is taken, whatever is chosen; also one on the task itself), add_booking (planning to hire or book a service provider), create_provider and update_provider (the address book of service providers, shared by everybody here; each detail with its source; look the name up with list_providers first), add_comment"
 	if acc.Wiki {
 		desc += ", create_wiki_page, update_wiki_page"
+	}
+	if files {
+		desc += ", add_attachment (put a file the person attached to this conversation on a task, where everybody in the project finds it)"
 	}
 	desc += ". You can never delete anything, change a project's settings or members, or record payments: say so and tell the person where they do it. " +
 		"The batch is checked like the app checks its forms; an error comes back saying which operation is wrong and what to send instead - fix it and call again. " +
@@ -511,7 +527,7 @@ func proposalTools(acc Access) map[string]*tool {
 		def: llm.Tool{Name: "propose_changes", Description: desc,
 			Schema: obj(map[string]any{
 				"summary":    str("one line saying what the proposal does, in the person's language: the card's heading"),
-				"operations": map[string]any{"type": "array", "description": fmt.Sprintf("the operations, in the order to carry them out; at most %d", MaxOps), "items": opSchema(acc.Wiki)},
+				"operations": map[string]any{"type": "array", "description": fmt.Sprintf("the operations, in the order to carry them out; at most %d", MaxOps), "items": opSchema(acc.Wiki, files)},
 			}, "summary", "operations")},
 		words:    Words{"Schlägt Änderungen vor", "Proposes changes"},
 		serial:   true,

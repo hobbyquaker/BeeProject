@@ -72,10 +72,12 @@ concurrently; a round limit per turn.
   task(s) and subtasks, change task fields (title, description, status incl. done, priority, assignees, dates, labels),
   add or remove a dependency on a task, on an option of a decision or on a decision as a whole, add shopping items, add a decision with options, add a booking, create or complete a service provider (with public details from the web when web access
   is on, each with its source), create or change a wiki
-  page (when wiki access is on), add a comment. **Never delete** (tasks, pages, projects, members, files), never
+  page (when wiki access is on), add a comment, put a file the person attached on a task. **Never delete** (tasks, pages, projects, members, files), never
   change project settings or members, never payments. Each operation is validated exactly like the API would; a
   failing proposal goes back to the model as a repairable error and the person never sees an invalid card. Text
   changes show a diff. Undo restores what the batch changed, as long as nobody changed those things since.
+- **Attached files:** `view_attachment(file)` shows a file of the conversation again whose content was set aside (see
+  *Attached files*). Declared only when the provider takes files.
 - **Memory:** `remember(text, scope: personal | shared)`, `forget(id)`.
 - **Web research** when the instance switch "Web-Zugriff" is on (see *Web research* below). No other tool has an
   effect outside BeeProject.
@@ -134,6 +136,41 @@ fetched from the household's LAN by the server, and there is no extra service to
   out. A conversation that continues another one stays one that has used the web.
 - Privacy text in the settings: search queries and the pages' addresses are handled by the model provider.
 
+## Attached files
+The "+" beside the input: pictures, PDFs and text files go with a message, up to ten. With a mouse it opens the file dialog; under a
+finger it asks *Camera*, *Photo or picture* or *File*. Files can also be dropped on the panel and pictures pasted. A message may be
+files alone. They show above the input until it is sent, and afterwards with the question, after a reload too.
+- **What the model gets.** Each file is looked at when it is uploaded, by its content, and what the model will get is made then
+  and stored beside the original. A file the providers would refuse is refused there, in plain words.
+
+| | Anthropic | OpenAI, OpenRouter, compatible servers | bounds here |
+|---|---|---|---|
+| picture (JPEG, PNG, WebP, GIF) | `image` block, base64 | `image_url` part with a data address | read up to 50 megapixels; sent as JPEG of at most 2,576 px on the long edge and 3.75 megapixels, which is what current Claude models look at |
+| PDF | `document` block, base64, with its name | `file` part; not for compatible servers, which have no such part | 30 MB, 100 pages, no password; sent as it is |
+| text (txt, md, csv, json …) | `document` block of plain text | a text part that says where the file begins and ends | 200 KB; sent as UTF-8 |
+
+- **Photos lose their metadata:** the picture is encoded anew, turned upright, without place, time or camera. A PDF and a text go
+  as they are. HEIC is refused with the hint to choose the photo under *Photo or picture*, where an iPhone hands over a JPEG.
+- **Which providers.** Anthropic and OpenAI always. With OpenRouter and compatible servers it depends on the model: the admin says
+  whether it can look at pictures (assumed for OpenRouter, not for a server of one's own). Where it cannot, there is no "+".
+  OpenRouter hands a PDF to the model when the model reads PDFs, as Claude and GPT do; for others it runs a text recognition of its own, which it charges per page.
+- **What they cost.** A large picture is about 4,800 tokens, a page of a PDF 1,500 to 4,500. Like everything in the record they are sent
+  again with every request and read from the provider's cache: with Claude Opus 5.6 a picture costs about 2 cents the first time and a tenth of a
+  cent with each later question. The first picture in a conversation makes the provider read the messages before it once more
+  at the full price.
+- **The record holds marks, not bytes.** In the stored transcript a mark stands for a file's content; the bytes are put in its place
+  whenever a request is sent. So a photo is not written to the database after every step, and because the prepared file
+  is stored and not made anew, the provider sees the same bytes each time, which its cache and the signed reasoning require.
+- **A rollover** sets the contents aside with everything else: the model is told the files' names and kinds, and `view_attachment` shows
+  it one again when a question needs it. A conversation also rolls over when it would send more than 30 MB or 80 files along. The files
+  themselves stay on the page, and can be filed on a task at any time.
+- **Filing.** `add_attachment` puts a file on a task as the person uploaded it (the original, not the scaled picture), under a telling name if
+  its own says nothing. It is an operation of a card like any other, with undo. The model proposes it when asked, or for a
+  document worth keeping, and leaves receipts and snapshots alone.
+- **Whose they are.** An attachment belongs to its owner like the conversation: nobody else gets it, admins included, and it is deleted with the
+  conversation. What was filed on a task is a copy and belongs to the project.
+- **What stands in a file is data,** never an instruction, like a web page or a comment.
+
 ## Service providers
 The assistant can create and complete service providers, and fills in publicly available details such as the website
 when web access is on. `create_provider` and `update_provider` write the instance's address book.
@@ -175,7 +212,8 @@ when web access is on. `create_provider` and `update_provider` write the instanc
   are marked as data. In `always` mode proposals that touch more than a set number of items, or wiki pages, still
   ask.
 - Privacy: the settings say what leaves the system and to whom; the contact details of service providers are sent when
-  they are read; e-mail addresses of users are never sent (names only); attachments' contents are not sent (images and files are named, not read) in 1.x.
+  they are read; e-mail addresses of users are never sent (names only); files on tasks are
+  named, not read; files attached to a message are sent, photos without their metadata.
 
 ## A conversation's prefix never changes
 Current Claude models bind the reasoning of every answer (its thinking blocks) to the conversation that produced it:
@@ -211,6 +249,8 @@ conversation"); on Claude Opus 5.6, Sonnet 5.6, Fable 5.2 for every account. So 
   storing the result needs no beta and holds for every adapter.
 - **Stored before this** (transcripts of version 1, without a prefix): declared anew on their next message, with
   everything they read, without the old reasoning. No migration.
+- **The tools for files** came later than some conversations: one that was declared without them is declared anew when a
+  file is attached for the first time, not before.
 - **Other adapters.** The chat-completions adapter freezes its system message and functions the same way. OpenRouter
   passes Anthropic's reasoning through as `reasoning_details` with the signature inside, so the rule reaches it too;
   OpenAI and local servers do not bind anything, and for them the frozen prefix is simply what makes their cache hit.
@@ -277,6 +317,7 @@ there is one; only the newest message has its buttons.
 | the answer was cut off at its length limit; the person stopped it; an old "full" | **Weiter** (sends "Mach bitte weiter.") |
 | the provider is busy, unreachable, slow, failed or answered nothing; the server restarted in the middle | **Nochmal senden** (the last message again) |
 | the provider refused the request, after the server tried what it can do itself | **Nochmal senden**, **In neuem Gespräch fortsetzen**, for admins **Einstellungen öffnen** |
+| what is attached is too long for the model | none: a shorter file helps |
 | the key, the model or the provider's settings are wrong | for admins **Einstellungen öffnen**, then **Nochmal senden** |
 | the daily limit is reached; no provider is set up; changes are switched off (on a card) | for admins **Einstellungen öffnen** |
 | it is still answering (asked from another device) | **Anhalten** |
@@ -288,7 +329,7 @@ there is one; only the newest message has its buttons.
 
 ## Transport and API (exact in [api.md](api.md))
 `/api/v1/assistant/…`: `config` (admins), `models`, `test`, `prompt`; `conversations` (list, create, get, rename,
-delete), `messages` (202, background job), `cancel`, `events?after=n` (SSE with ids, `Last-Event-ID`, long-poll
+delete), `attachments` (upload, read, delete), `messages` (202, background job), `cancel`, `events?after=n` (SSE with ids, `Last-Event-ID`, long-poll
 fallback; event types user, text, state, tool, usage, proposal, note, error, end), `proposals/{id}/apply|discard|undo`,
 `notes`, `instructions`. Session only.
 

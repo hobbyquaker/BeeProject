@@ -144,7 +144,8 @@ func (s *Store) DeleteAttachment(ctx context.Context, id, actorID int64) (*Attac
 
 // StoredNames returns the names of all files that the database knows.
 func (s *Store) StoredNames(ctx context.Context, q Queryer) (map[string]bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT stored_name FROM attachments`)
+	rows, err := q.QueryContext(ctx, `SELECT stored_name FROM attachments
+		UNION SELECT stored_name FROM assistant_attachments UNION SELECT model_name FROM assistant_attachments`)
 	if err != nil {
 		return nil, err
 	}

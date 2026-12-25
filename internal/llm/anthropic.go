@@ -123,21 +123,38 @@ type anthropicSession struct {
 	// system and tools are the session's prefix as it is sent, fixed when the session was made
 	system   []json.RawMessage
 	tools    []json.RawMessage
-	messages []anthropic.MessageParam
+	messages []json.RawMessage
 	size     int
 }
 
 func (s *anthropicSession) add(m anthropic.MessageParam) []byte {
-	b, err := json.Marshal(m)
-	if err == nil {
-		s.size += len(b)
-	}
-	s.messages = append(s.messages, m)
+	b := mustJSON(m)
+	s.size += len(b)
+	s.messages = append(s.messages, b)
 	return b
 }
 
-func (s *anthropicSession) User(text string) {
-	s.add(anthropic.NewUserMessage(anthropic.NewTextBlock(text)))
+// fileBlock is an attached file as a content block, with a mark for its content.
+func fileBlock(f File) anthropic.ContentBlockParamUnion {
+	switch f.Kind {
+	case FileImage:
+		return anthropic.NewImageBlockBase64(f.MediaType, f.mark())
+	case FilePDF:
+		b := anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: f.mark()})
+		b.OfDocument.Title = anthropic.String(f.title())
+		return b
+	}
+	b := anthropic.NewDocumentBlock(anthropic.PlainTextSourceParam{Data: f.mark()})
+	b.OfDocument.Title = anthropic.String(f.title())
+	return b
+}
+
+func (s *anthropicSession) User(text string, files ...File) {
+	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(files)+1)
+	for _, f := range files {
+		blocks = append(blocks, fileBlock(f))
+	}
+	s.add(anthropic.NewUserMessage(append(blocks, anthropic.NewTextBlock(text))...))
 }
 
 func (s *anthropicSession) Results(rs []ToolResult) {
@@ -146,15 +163,30 @@ func (s *anthropicSession) Results(rs []ToolResult) {
 	}
 	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(rs))
 	for _, r := range rs {
-		blocks = append(blocks, anthropic.NewToolResultBlock(r.ID, r.Content, r.IsError))
+		b := anthropic.NewToolResultBlock(r.ID, r.Content, r.IsError)
+		for _, f := range r.Files {
+			u := fileBlock(f)
+			b.OfToolResult.Content = append(b.OfToolResult.Content, anthropic.ToolResultBlockParamContentUnion{OfImage: u.OfImage, OfDocument: u.OfDocument})
+		}
+		blocks = append(blocks, b)
 	}
 	s.add(anthropic.NewUserMessage(blocks...))
 }
 
 func (s *anthropicSession) Size() int { return s.size }
 
-func (s *anthropicSession) params() anthropic.MessageNewParams {
+// params is the next request; size is the length of its messages with the attached files in them.
+func (s *anthropicSession) params() (params anthropic.MessageNewParams, size int, err error) {
 	c := s.p.c
+	full, size, err := withAllFiles(s.messages, c.Load)
+	if err != nil {
+		return params, 0, err
+	}
+	// the stored bytes are what is sent: nothing is parsed into fields and written again
+	messages := make([]anthropic.MessageParam, len(full))
+	for i, raw := range full {
+		messages[i] = param.Override[anthropic.MessageParam](raw)
+	}
 	system := make([]anthropic.TextBlockParam, len(s.system))
 	for i, raw := range s.system {
 		system[i] = param.Override[anthropic.TextBlockParam](raw)
@@ -163,12 +195,12 @@ func (s *anthropicSession) params() anthropic.MessageNewParams {
 	for i, raw := range s.tools {
 		tools[i] = param.Override[anthropic.ToolUnionParam](raw)
 	}
-	params := anthropic.MessageNewParams{
+	params = anthropic.MessageNewParams{
 		Model:        anthropic.Model(c.Model),
 		MaxTokens:    int64(c.MaxTokens),
 		System:       system,
 		Tools:        tools,
-		Messages:     s.messages,
+		Messages:     messages,
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 	}
 	if supportsEffort(c.Model) {
@@ -178,13 +210,17 @@ func (s *anthropicSession) params() anthropic.MessageNewParams {
 		}
 		params.OutputConfig = anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(effort)}
 	}
-	return params
+	return params, size, nil
 }
 
 func (s *anthropicSession) Step(ctx context.Context, emit func(Delta)) (Step, error) {
-	ctx, guard := idleGuard(ctx, IdleTimeout)
+	params, size, err := s.params()
+	if err != nil {
+		return Step{}, err
+	}
+	ctx, guard := idleGuard(ctx, IdleTimeout, sendTime(size))
 	defer guard.stop()
-	stream := s.p.client.Messages.NewStreaming(ctx, s.params())
+	stream := s.p.client.Messages.NewStreaming(ctx, params)
 	defer stream.Close()
 	msg := anthropic.Message{}
 	streamed := false
