@@ -15,7 +15,7 @@
 	import { Kbd } from '$lib/components/ui';
 	import { assistant, assistantMessages } from '$lib/features/assistant';
 	import { newTask } from '$lib/features/palette/new-task.svelte';
-	import { homeProjectKey } from '$lib/features/palette/recent.svelte';
+	import { homeKeyFor } from '$lib/features/palette/recent.svelte';
 	import { hasWiki } from '$lib/features/palette/wiki-source';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -51,8 +51,8 @@
 			...withKeys.map((v) => ({
 				keys: v.shortcut,
 				label: () => core(v.label),
-				enabled: () => homeProjectKey() !== null,
-				run: () => void goto(projectHref(homeProjectKey()!, v.view))
+				enabled: () => homeKeyFor(v.view) !== null,
+				run: () => void goto(projectHref(homeKeyFor(v.view)!, v.view))
 			})),
 			{
 				keys: 'G W',

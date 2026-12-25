@@ -1,6 +1,6 @@
 /** What the board hands down to its columns and cards. */
 import { getContext, setContext } from 'svelte';
-import type { Id, Status, TaskSummary } from '$lib/api';
+import type { Id, ProjectDetail, Status, TaskSummary } from '$lib/api';
 import type { Drag } from './drag.svelte';
 import type { SubtaskView } from './view';
 
@@ -16,8 +16,18 @@ export interface PendingCard {
 
 export interface BoardContext {
 	readonly drag: Drag;
+	/** Tasks can be added: somewhere, on the board over all projects. */
 	readonly canEdit: boolean;
-	readonly statuses: readonly Status[];
+	/** All projects at once: cards say which one they are from, and only change their column. */
+	readonly all: boolean;
+	canEditCard(task: TaskSummary): boolean;
+	/** The columns of the task's own project. */
+	statusesOf(task: TaskSummary): readonly Status[];
+	/** The status the card gets in this column; `undefined`: its project has nothing of the kind. */
+	landing(task: TaskSummary, column: Status): Status | undefined;
+	/** Where the quick-add puts a new task when the board does not say it. */
+	readonly addProjects: readonly ProjectDetail[];
+	addProject: Id | null;
 	/** The card that holds the board's tab stop. */
 	readonly tabStop: Id | null;
 	/** The card whose move menu is open. */

@@ -9,6 +9,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Id, TaskSummary, TodoNext } from '$lib/api';
 	import { Assignees, Avatar, Button, PriorityIcon, StatusDot, toast } from '$lib/components/ui';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { settleStatus } from '$lib/features/contractors/taskdone';
 	import { followsSubtasks, toggleTarget } from '$lib/features/task/status';
 	import DoneIcon from '$lib/features/todo/DoneIcon.svelte';
@@ -18,7 +19,7 @@
 	import { t as todo } from '$lib/features/todo/messages';
 	import type { TodoList } from '$lib/features/todo/todo.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { canEditIn, projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { t } from './messages';
@@ -41,8 +42,8 @@
 	const active = $derived(task.status_category === 'active');
 	/** With subtasks it is them that are ticked off. */
 	const follows = $derived(followsSubtasks(task));
-	const canEdit = $derived(currentProject.canEdit);
-	const status = $derived(currentProject.status(task.status_id));
+	const canEdit = $derived(canEditIn(task.project_id));
+	const status = $derived(statusOf(task.status_id));
 	const reason = $derived(shortReason(entry, status?.name));
 
 	let open = $state(false);
@@ -52,7 +53,7 @@
 	const before = new Map<Id, Id>();
 
 	async function toggle(sub: TaskSummary) {
-		const to = toggleTarget(sub, currentProject.statuses, before.get(sub.id));
+		const to = toggleTarget(sub, projectOf(sub.project_id)?.statuses ?? [], before.get(sub.id));
 		if (!to) return;
 		if (to.category === 'done') before.set(sub.id, sub.status_id);
 		try {
@@ -140,7 +141,7 @@
 					{/if}
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
 						<PriorityIcon priority={entry.effective_priority} size={15} />
-						<span class="font-mono text-[0.6875rem] text-subtle">{task.ref}</span>
+						<TaskMark {task} tip={false} />
 						{#if active && !first}
 							<span class="inline-flex items-center gap-1.5">
 								<StatusDot category="active" color={status?.color} size={13} label="" />

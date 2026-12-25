@@ -249,6 +249,7 @@ docs/                  this contract
 
 ### Projects
 - `GET /projects?archived=false` → `[Project]` (only where the caller is a member; `archived=true` lists only the archived ones)
+  With `details=true` each one also has its `statuses` and `labels`, as in `GET /projects/{id}`: for views over all projects.
 - `POST /projects` `{key, name, description?, currency?, target_date?, locale?}` → `Project` (201). `locale` (`"de"` | `"en"`, default `"en"`, anything else → 422) is the language of the default statuses' names; it is not stored.
 - `GET /projects/{id}` → `Project` plus `statuses: [Status]`, `labels: [Label]`
 - `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?, multiple_assignees?, color?}` → `Project` (owner).
@@ -278,6 +279,9 @@ docs/                  this contract
 
 ### Tasks
 - `GET /projects/{id}/tasks?include_subtasks=false&include_done=true` → `[TaskSummary]` (board data; top-level tasks unless `include_subtasks=true`)
+- `GET /tasks?include_subtasks=false&include_done=true` → `[TaskSummary]`, the same for **all of the caller's projects that are not
+  archived**, in one list. `GET /todo`, `GET /graph` and `GET /timeline` below work the same way: the answer, the parameters
+  and the rules are those of the project's endpoint. Without any project they are empty.
 - `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
   Default status: the first by position; for a subtask see below. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
   Labels and status must be the project's (`validation` otherwise).
@@ -359,6 +363,8 @@ into such a column), kept while it stays `active` or goes on to `done`, and clea
               "waiting_for": [TaskSummary], "parent": TaskSummary | null}]}
 ```
 
+`GET /todo?assignee=…` is one ranking over all of the caller's projects that are not archived, by the same rules.
+
 Rules (implemented in `internal/todo`):
 1. Candidates are all tasks and subtasks of the project that are not in a `done` status.
 2. A task is **blocked** if any of its blockers is not done. A subtask is also blocked if its parent is blocked, except by
@@ -410,9 +416,11 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
 - `GET /projects/{id}/graph?include_done=false` → `{"nodes": [TaskSummary], "edges": [{"from": blocker_id, "to": blocked_id}]}`.
   Contains the project's tasks and subtasks that take part in at least one dependency, plus the tasks from other projects on the far end of an edge (`restricted` form if not visible).
   Without `include_done`, dependencies with a done task on either end are left out, and so are tasks that have no others.
+- `GET /graph?include_done=false` → the same for all of the caller's projects that are not archived.
 
 ### Timeline (Gantt)
 - `GET /projects/{id}/timeline?include_done=true` → `{"tasks": [TaskSummary], "edges": [{"from": blocker_id, "to": blocked_id}]}`.
+  `GET /timeline` is the same for all of the caller's projects that are not archived, project by project (by name).
   All tasks and subtasks of the project (top-level tasks in board order: status, then position; subtasks follow their
   parent, ordered by position) and the dependencies among them. `include_done=false` leaves out done tasks, except a
   done parent that still has open subtasks.
@@ -1099,6 +1107,7 @@ The client applies events idempotently and may ignore events caused by itself.
 |---|---|
 | `/login` | sign-in page |
 | `/` | project overview |
+| `/all` → `/all/board`, `/all/todo`, `/all/timeline`, `/all/graph` | all projects of the person at once, without archived ones; `?task=` opens a task there, too |
 | `/p/{key}` → `/p/{key}/board` | Kanban board |
 | `/p/{key}/todo` | todo view |
 | `/p/{key}/graph` | dependency graph; `?focus=BEE-4` shows only the subtasks of that task, `?done=1`/`0` with or without done tasks |
@@ -1115,6 +1124,7 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/wiki/_search?q=`, `/wiki/_recent`, `/wiki/_print?path=&subtree` | search, recent changes, print view (no slug has an underscore) |
 | `/t/{ref}` | the task on a page of its own |
 | `/m` | phone layout: where it was left (the last project in its last view, the wiki, the assistant); `?to=shopping` for that view of the last project |
+| `/m/all/{view}` | the same views as under `/all/` in the phone layout, plus `more` and `notifications` (project keys are written in capitals, so `ALL` is still free as one) |
 | `/m/{key}/{view}` | the same views as under `/p/{key}/` in the phone layout, plus `more` and `notifications`; `/m/{key}` is the last view; `/m/projects` is the overview, `/m/more` is "More" for somebody without a project |
 
 A phone is sent from the desktop address to the phone address and any other device the other way round, query and

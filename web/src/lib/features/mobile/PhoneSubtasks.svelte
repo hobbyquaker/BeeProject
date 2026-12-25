@@ -14,7 +14,7 @@
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
 	import StatusChip from '$lib/features/task/StatusChip.svelte';
 	import StatusTick from '$lib/features/task/StatusTick.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { sameAssignees } from '$lib/utils/assignees';
 
@@ -48,7 +48,7 @@
 	<ul aria-label={m('board.rows.label', { ref: task.ref })}>
 		{#each picked.rows as sub (sub.id)}
 			{const done = $derived(sub.status_category === 'done')}
-			{const status = $derived(currentProject.status(sub.status_id)?.name ?? '')}
+			{const status = $derived(statusOf(sub.status_id)?.name ?? '')}
 			{const provider = $derived(done ? null : sub.commissioned)}
 			<li
 				data-row={sub.ref}

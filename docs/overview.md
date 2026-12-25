@@ -58,6 +58,10 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 - Dependency graph per project, with a focus on one task: its subtasks and their order, drawn by dragging from
   card to card.
 - Timeline (Gantt-like) per project: bars from the planned or actual start to the due date, with dependency arrows.
+- All projects at once: the board, the todo view, the timeline and the dependencies also show the tasks of all one's
+  projects together, each marked with its project's colour and key. Projects can be switched off there. The board lays the
+  columns of the same name together, and moving a card changes the status in its own project; the timeline has a group with
+  its own target date for each project, and the graph a frame, so that dependencies between projects show.
 - Shopping overview per project: what to buy next (in the todo order of the tasks) and what it costs.
 - Open decisions per project, with a review mode to go through them one by one.
 - Contractors per project: what to do next about tradespeople, upcoming appointments, and the project's costs
@@ -88,4 +92,4 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 **Not included**
 - Scrum (sprints, story points, burndown), epics, time tracking.
 - Webhooks, integrations, imports from other tools.
-- A global todo view across projects, local password login, multi-tenancy, a native mobile app.
+- Local password login, multi-tenancy, a native mobile app.

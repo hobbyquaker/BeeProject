@@ -6,12 +6,13 @@
 	 */
 	import { CalendarPlus, CircleHelp, Handshake, Hourglass, ShoppingCart } from '@lucide/svelte';
 	import type { TodoWaiting } from '$lib/api';
-	import { Assignees, TaskRef } from '$lib/components/ui';
+	import { Assignees } from '$lib/components/ui';
 	import type { IconComponent } from '$lib/components/ui';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { formatPeriod } from '$lib/features/contractors/format';
 	import { providerMoment, waitingText } from '$lib/features/contractors/provider';
 	import { formatMoney } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { projectOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel, type TaskSection } from '$lib/stores/taskPanel.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import { ownBits, type OwnBit } from './logic';
@@ -50,7 +51,7 @@
 		if (c.open_cents)
 			out.push(
 				t('waiting.money', {
-					money: formatMoney(c.open_cents, currentProject.project?.currency ?? 'EUR', {
+					money: formatMoney(c.open_cents, projectOf(task.project_id)?.currency ?? 'EUR', {
 						whole: true
 					})
 				})
@@ -80,7 +81,7 @@
 					<TaskTitle {task} parent={entry.parent} wrap parentClass="text-muted font-normal" />
 				</a>
 			</h3>
-			<TaskRef ref={task.ref} class="mt-0.5 ml-auto pl-2" />
+			<TaskMark {task} class="relative z-10 mt-0.5 ml-auto shrink-0 pl-2" />
 		</div>
 		<p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] leading-5 text-muted">
 			<a

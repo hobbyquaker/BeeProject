@@ -13,12 +13,12 @@
 		Button,
 		IconButton,
 		PriorityIcon,
-		StatusDot,
-		TaskRef
+		StatusDot
 	} from '$lib/components/ui';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { followsSubtasks } from '$lib/features/task/status';
 	import { t as core } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { canEditIn, statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import DoneButton from './DoneButton.svelte';
 	import DoneIcon from './DoneIcon.svelte';
@@ -43,8 +43,8 @@
 	const active = $derived(task.status_category === 'active');
 	/** With subtasks it is them that are started and ticked off. */
 	const follows = $derived(followsSubtasks(task));
-	const canEdit = $derived(currentProject.canEdit);
-	const status = $derived(currentProject.status(task.status_id));
+	const canEdit = $derived(canEditIn(task.project_id));
+	const status = $derived(statusOf(task.status_id));
 	const done = () => void list.finish(task);
 	const start = () => void list.start(task);
 	const take = () => void list.take(task);
@@ -99,7 +99,7 @@
 				</div>
 			</div>
 			<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<TaskRef ref={task.ref} />
+				<TaskMark {task} class="relative z-10" />
 				{#if task.due_date}<DueLabel date={task.due_date} />{/if}
 				<TaskHints {task} />
 			</div>
@@ -198,7 +198,7 @@
 			</div>
 			<ReasonLine {entry} class="mt-0.5 text-[0.8125rem] leading-5 text-fg/85" />
 			<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-				<TaskRef ref={task.ref} />
+				<TaskMark {task} class="relative z-10" />
 				{#if active}
 					<Badge tone="accent" size="sm" dot>{status?.name}</Badge>
 				{/if}

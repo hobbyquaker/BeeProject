@@ -46,7 +46,8 @@ export interface Moving extends Place {
 
 export interface DragOptions {
 	root: () => HTMLElement | null | undefined;
-	enabled: () => boolean;
+	/** May this card be moved? */
+	enabled: (id: Id) => boolean;
 	/** Where a card stands now, or `null` if it is not on the board. */
 	locate: (id: Id) => Place | null;
 	/** Does this card only change its column? */
@@ -91,7 +92,7 @@ export function createDrag(o: DragOptions) {
 	// ── the gesture ──────────────────────────────────────────────────────────
 	function onpointerdown(e: PointerEvent, id: Id) {
 		if (e.pointerType === 'touch') lastTouch = Date.now();
-		if (!o.enabled() || settling || moving || press) return;
+		if (!o.enabled(id) || settling || moving || press) return;
 		if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 		if ((e.target as Element).closest?.('[data-no-drag]')) return;
 		const touch = e.pointerType === 'touch';
@@ -378,7 +379,7 @@ export function createDrag(o: DragOptions) {
 
 	// ── keyboard ─────────────────────────────────────────────────────────────
 	function pickUp(id: Id, wrapper: HTMLElement | null): boolean {
-		if (!o.enabled() || moving || settling) return false;
+		if (!o.enabled(id) || moving || settling) return false;
 		const at = o.locate(id);
 		if (!at || !wrapper) return false;
 		moving = {

@@ -92,7 +92,7 @@
 		<MenuLabel>{m('board.statusFollows')}</MenuLabel>
 	{:else}
 		<MenuLabel>{m(parent ? 'board.menu.setStatus' : 'board.menu.moveTo')}</MenuLabel>
-		{#each board.statuses as s (s.id)}
+		{#each board.statusesOf(task) as s (s.id)}
 			<MenuItem
 				disabled={s.id === task.status_id}
 				onselect={() => board.moveTo(task, s.id, 'bottom')}
@@ -104,7 +104,7 @@
 			</MenuItem>
 		{/each}
 	{/if}
-	{#if task.parent_id === null}
+	{#if task.parent_id === null && !board.all}
 		{#if !follows}<MenuSeparator />{/if}
 		<MenuItem icon={ArrowUpToLine} onselect={() => board.moveTo(task, task.status_id, 'top')}>
 			{m('board.menu.top')}

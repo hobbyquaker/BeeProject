@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ErrorState, Skeleton } from '$lib/components/ui';
+	import { ALL } from '$lib/components/shell';
 	import { SHARED_VIEWS } from '$lib/features/mobile/layout';
 	import { phone } from '$lib/features/mobile/phone.svelte';
 	import Welcome from '$lib/features/projects/Welcome.svelte';
@@ -15,12 +16,13 @@
 		if (!projects.loaded || projects.list.length === 0) return;
 		const last = phone.project.value;
 		const project = (last && projects.byKey(last)) || projects.list[0];
+		const key = last === ALL ? ALL : project.key;
 		const to = page.url.searchParams.get('to') ?? '';
 		const { area, wikiPath } = phone;
 		if (SHARED_VIEWS.includes(to)) void goto(`/m/${project.key}/${to}`, { replace: true });
 		else if (area.value === 'wiki') void goto(wikiPath.value ?? '/wiki', { replace: true });
 		else
-			void goto(`/m/${project.key}/${phone.lastView(project.key)}`, {
+			void goto(`/m/${key}/${phone.lastView(key)}`, {
 				replace: true,
 				persistState: true,
 				state: area.value === 'assistant' ? { assistant: 'start' } : {}

@@ -40,6 +40,13 @@ func (s *Store) MemberProjectIDs(ctx context.Context, q Queryer, userID int64) (
 	return queryIDs(ctx, q, `SELECT project_id FROM project_members WHERE user_id = ? ORDER BY project_id`, userID)
 }
 
+// ActiveProjectIDs returns the ids of the projects the user is a member of, without archived ones.
+func (s *Store) ActiveProjectIDs(ctx context.Context, q Queryer, userID int64) ([]int64, error) {
+	return queryIDs(ctx, q, `
+		SELECT m.project_id FROM project_members m JOIN projects p ON p.id = m.project_id
+		WHERE m.user_id = ? AND NOT p.archived ORDER BY m.project_id`, userID)
+}
+
 // NextTaskNumber hands out the next task number of a project (the 42 in BEE-42). Call it in
 // the transaction that inserts the task: numbers then have no gaps and no duplicates.
 func (s *Store) NextTaskNumber(ctx context.Context, tx *Tx, projectID int64) (int64, error) {

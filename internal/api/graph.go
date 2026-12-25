@@ -4,16 +4,16 @@ import (
 	"net/http"
 
 	"github.com/hobbyquaker/BeeProject/internal/httpx"
-	"github.com/hobbyquaker/BeeProject/internal/store"
 )
 
 // Dependency graph (docs/api.md, Dependency graph).
 func (a *API) registerGraphRoutes(mux *http.ServeMux) {
 	a.route(mux, "GET /projects/{id}/graph", a.getGraph)
+	a.route(mux, "GET /graph", a.getGraph)
 }
 
 func (a *API) getGraph(w http.ResponseWriter, r *http.Request) error {
-	projectID, _, err := a.pathProject(r, store.RoleViewer)
+	projectIDs, err := a.projectScope(r)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func (a *API) getGraph(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	nodes, edges, err := a.store.DependencyGraph(r.Context(), a.store.DB(), projectID, currentUser(r).ID, includeDone)
+	nodes, edges, err := a.store.DependencyGraph(r.Context(), a.store.DB(), projectIDs, currentUser(r).ID, includeDone)
 	if err != nil {
 		return err
 	}

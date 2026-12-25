@@ -4,7 +4,7 @@
 	import { isRestricted, type TodoNext } from '$lib/api';
 	import { Tooltip } from '$lib/components/ui';
 	import { t as core } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { reasonsFor } from './logic';
 	import { titleOf } from '$lib/features/task/title';
@@ -23,7 +23,7 @@
 			// The status, and in rows the date too, stand next to it; no need to say them twice.
 			.filter((r) => r.kind !== 'started' && (full || r.kind !== 'due'))
 			.map((r) => {
-				const { text, link } = reasonText(r, currentProject.status(entry.task.status_id)?.name);
+				const { text, link } = reasonText(r, statusOf(entry.task.status_id)?.name);
 				const [before, after = ''] = link ? text.split('{ref}') : [text];
 				return { kind: r.kind, before, after, link };
 			})

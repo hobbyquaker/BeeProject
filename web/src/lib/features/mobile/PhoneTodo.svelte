@@ -7,8 +7,12 @@
 	import { fade, fly, slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import type { TaskSummary } from '$lib/api';
 	import { Button, ErrorState, IconButton, SegmentedControl, Skeleton } from '$lib/components/ui';
 	import { AskButton, assistantMessages } from '$lib/features/assistant';
+	import { newTaskProject, projectFilter } from '$lib/features/all/filter.svelte';
+	import NoProject from '$lib/features/all/NoProject.svelte';
+	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
 	import BlockedItem from '$lib/features/todo/BlockedItem.svelte';
 	import { parseFilter, type TodoFilter } from '$lib/features/todo/logic';
 	import { t as todo } from '$lib/features/todo/messages';
@@ -16,33 +20,57 @@
 	import TodoEmpty from '$lib/features/todo/TodoEmpty.svelte';
 	import WaitingItem from '$lib/features/todo/WaitingItem.svelte';
 	import { waitingText } from '$lib/features/contractors/provider';
+	import { allProjects } from '$lib/stores/allProjects.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { capture } from './capture.svelte';
 	import { t } from './messages';
 	import { frame, phone } from './phone.svelte';
 	import TodoRow from './TodoRow.svelte';
 
-	const list = new TodoList();
-	const project = $derived(currentProject.project!);
-	const projectId = $derived(project.id);
-	const shared = $derived(currentProject.users.length > 1);
+	/** One ranking over all projects instead of the open one's. */
+	let { all = false }: { all?: boolean } = $props();
+
+	const ranked = new TodoList();
+	const scope = $derived(all ? ('all' as const) : currentProject.project!.id);
+	const shownProjects = $derived(all ? projectFilter.shown : [currentProject.project!]);
+	const users = $derived(all ? allProjects.peopleOf(allProjects.list) : currentProject.users);
+	const canEdit = $derived(shownProjects.some((p) => p.role !== 'viewer'));
+	const shared = $derived(users.length > 1);
+	const kept = <E extends { task: TaskSummary }>(entries: E[]) =>
+		all ? entries.filter((e) => projectFilter.has(e.task.project_id)) : entries;
+	const list = {
+		get next() {
+			return kept(ranked.next);
+		},
+		get waiting() {
+			return kept(ranked.waiting);
+		},
+		get blocked() {
+			return kept(ranked.blocked);
+		}
+	};
 
 	/** "Mine" unless something else was asked for; alone in a project everything is mine anyway. */
 	const filter = $derived.by<TodoFilter>(() => {
 		if (!shared) return 'all';
 		return parseFilter(
-			page.url.searchParams.get('who') ?? phone.who.value ?? (currentProject.canEdit ? 'me' : 'all')
+			page.url.searchParams.get('who') ??
+				phone.who.value ??
+				(all || currentProject.canEdit ? 'me' : 'all')
 		);
 	});
-	const person = $derived(currentProject.users.find((u) => u.id === filter));
+	const person = $derived(users.find((u) => u.id === filter));
 
-	$effect(() => list.open(projectId, filter));
-	$effect(() => list.connect());
-	$effect(() => frame.onRefresh(() => list.reload()));
+	$effect(() => ranked.open(scope, filter));
+	$effect(() => ranked.connect());
+	$effect(() => frame.onRefresh(() => ranked.reload()));
 	$effect(() => {
-		if (currentProject.canEdit)
-			return frame.onFab({ label: t('new.title'), run: () => capture.start() });
+		if (canEdit) return frame.onFab({ label: t('new.title'), run: write });
 	});
+
+	function write() {
+		capture.start(undefined, all ? { projectId: newTaskProject.value?.id } : {});
+	}
 
 	function setFilter(next: 'all' | 'me' | 'unassigned') {
 		phone.who.value = next;
@@ -60,6 +88,7 @@
 <svelte:head><title>{t('tab.todo')} · BeeProject</title></svelte:head>
 
 <div class="flex flex-col gap-3 px-3 pt-3 pb-28">
+	{#if all}<ProjectFilter class="-mx-3 px-3" />{/if}
 	{#if shared}
 		<SegmentedControl
 			class="grid! w-full grid-cols-3 [&>*]:justify-center"
@@ -79,9 +108,11 @@
 		{/if}
 	{/if}
 
-	{#if list.error}
-		<ErrorState error={list.error} onretry={() => list.reload()} />
-	{:else if !list.loaded}
+	{#if shownProjects.length === 0}
+		<NoProject />
+	{:else if ranked.error}
+		<ErrorState error={ranked.error} onretry={() => ranked.reload()} />
+	{:else if !ranked.loaded}
 		<div class="flex flex-col gap-2.5" aria-busy="true">
 			<Skeleton class="h-40 w-full rounded-2xl" />
 			{#each [1, 2, 3] as n (n)}<Skeleton class="h-24 w-full rounded-2xl" />{/each}
@@ -90,6 +121,7 @@
 		{#if list.next.length === 0}
 			<TodoEmpty
 				{filter}
+				projects={shownProjects}
 				waiting={list.blocked.length > 0}
 				provider={list.waiting.length > 0}
 				onshowall={() => setFilter('all')}
@@ -102,7 +134,7 @@
 					in:fade={{ duration: ms(220) }}
 					out:fly={{ duration: ms(260), x: 320, easing: cubicOut }}
 				>
-					<TodoRow {list} {entry} first={i === 0} showPerson={shared && filter !== 'me'} />
+					<TodoRow list={ranked} {entry} first={i === 0} showPerson={shared && filter !== 'me'} />
 				</li>
 			{/each}
 		</ol>
@@ -116,7 +148,7 @@
 			/>
 		{/if}
 
-		{#if list.next.length > 1 && currentProject.canEdit && phone.swipeHint.value !== 'seen'}
+		{#if list.next.length > 1 && canEdit && phone.swipeHint.value !== 'seen'}
 			<div
 				class="flex items-center gap-3 rounded-2xl bg-sunken py-2 pr-1 pl-4 text-sm text-muted"
 				out:slide={{ duration: ms(160) }}

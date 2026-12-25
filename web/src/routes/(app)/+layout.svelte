@@ -8,7 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { setUnauthorizedHandler } from '$lib/api';
-	import { AppShell } from '$lib/components/shell';
+	import { AppShell, isAllProjects, projectKeyIn } from '$lib/components/shell';
 	import { Button, EmptyState, Logo, Spinner } from '$lib/components/ui';
 	import { assistant } from '$lib/features/assistant';
 	import CommandPalette from '$lib/features/palette/CommandPalette.svelte';
@@ -23,7 +23,7 @@
 	import { t } from '$lib/i18n/index.svelte';
 	import { instance } from '$lib/stores/instance.svelte';
 	import { live } from '$lib/stores/live.svelte';
-	import { projects } from '$lib/stores/projects.svelte';
+	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 
@@ -69,7 +69,18 @@
 			toLogin();
 		});
 		void start();
-		return () => live.stop();
+		return () => {
+			live.stop();
+			currentProject.clear();
+		};
+	});
+
+	// Outside the projects none is open (B-24). Between two views of one, and between the desktop and the
+	// phone layout, it stays. The views over all projects open the one of the task in the panel themselves.
+	$effect(() => {
+		const { pathname } = page.url;
+		if (projectKeyIn(pathname) === null && !isAllProjects(pathname))
+			untrack(() => currentProject.clear());
 	});
 
 	// The off-canvas navigation never survives a navigation.

@@ -2,7 +2,8 @@
 	/** A task that cannot go ahead yet, with the tasks it waits for as links. */
 	import { Handshake, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TodoBlocked } from '$lib/api';
-	import { Assignees, PriorityIcon, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, PriorityIcon, StatusDot, Tooltip } from '$lib/components/ui';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { providerShort } from '$lib/features/contractors/provider';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -41,7 +42,7 @@
 					<TaskTitle {task} parent={entry.parent} wrap parentClass="text-muted font-normal" />
 				</a>
 			</h3>
-			<TaskRef ref={task.ref} class="mt-0.5 ml-auto pl-2" />
+			<TaskMark {task} class="relative z-10 mt-0.5 ml-auto shrink-0 pl-2" />
 		</div>
 		<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
 			<span class="mr-0.5 text-xs text-muted">{t('blocked.waitsFor')}</span>
@@ -59,7 +60,7 @@
 						class="{chip} relative z-10 transition-colors hover:border-line-strong hover:bg-raised hover:shadow-xs"
 					>
 						<StatusDot category={w.status_category} size={12} />
-						<TaskRef ref={w.ref} />
+						<TaskMark task={w} tip={false} />
 						<span class="min-w-0"><TaskTitle task={w} parentClass="text-muted" /></span>
 						{#if w.commissioned}
 							<span class="inline-flex min-w-0 items-center gap-1 text-muted">

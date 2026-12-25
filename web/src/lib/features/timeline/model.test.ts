@@ -14,12 +14,14 @@ import {
 	extentOf,
 	filterCount,
 	fitZoom,
+	GROUPS_OF_ALL,
 	isWeekend,
 	linkPath,
 	linksOf,
 	monthSegments,
 	parseView,
 	patchFor,
+	projectSpans,
 	quarterSegments,
 	rangeOf,
 	rowIndex,
@@ -534,5 +536,68 @@ describe('buildRows', () => {
 		});
 		expect(names(rows)).toEqual(['1', '2']);
 		expect(names(rowsOf([dragged, b]))).toEqual(['2', '1']);
+	});
+});
+
+describe('all projects at once', () => {
+	const project = (id: number, name: string) => ({
+		id,
+		key: name.toUpperCase(),
+		name,
+		color: null,
+		target_date: null
+	});
+	const projects = [project(1, 'Attic'), project(2, 'Boat'), project(3, 'Empty')];
+	const all = [
+		task({ id: 901, due_date: '2027-01-10' }),
+		task({ id: 902, project_id: 2, due_date: '2027-01-05' }),
+		task({ id: 903, project_id: 2, due_date: '2027-01-04' }),
+		task({ id: 904, project_id: 2 })
+	];
+	const rowsOf = (group: ViewState['group'], collapsed: string[] = []) =>
+		buildRows(all, {
+			statuses,
+			projects,
+			view: { ...DEFAULT_VIEW, group },
+			meId: 1,
+			collapsed: new Set(collapsed)
+		});
+
+	it('are a group each, without empty ones, and what has no date comes last', () => {
+		const keys = rowsOf('project').map((r) => r.key);
+		expect(keys).toEqual([
+			'g:project:1',
+			't:901',
+			'g:project:2',
+			't:903',
+			't:902',
+			'g:unscheduled',
+			't:904'
+		]);
+	});
+
+	it('say which rows belong to a project, for the line of its target date', () => {
+		const spans = (collapsed: string[] = []) =>
+			projectSpans(rowsOf('project', collapsed)).map((s) => [s.project.id, s.from, s.to]);
+		expect(spans()).toEqual([
+			[1, 0, 2],
+			[2, 2, 5]
+		]);
+		expect(spans(['g:project:2'])).toEqual([
+			[1, 0, 2],
+			[2, 2, 3]
+		]);
+		expect(projectSpans(rowsOf('status'))).toEqual([]);
+	});
+
+	it('start grouped by project, and keep another choice in the URL', () => {
+		const parse = (q: string) => parseView(new URLSearchParams(q), GROUPS_OF_ALL).group;
+		expect(parse('')).toBe('project');
+		expect(parse('group=none')).toBe('none');
+		expect(parseView(new URLSearchParams('group=project')).group).toBe('none');
+		const write = (group: ViewState['group']) =>
+			writeView('', { ...DEFAULT_VIEW, group }, GROUPS_OF_ALL).toString();
+		expect(write('none')).toBe('group=none');
+		expect(write('project')).toBe('');
 	});
 });

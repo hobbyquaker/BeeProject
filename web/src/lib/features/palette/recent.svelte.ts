@@ -2,6 +2,8 @@
  * What this person opened last, in this browser: the palette starts with it, and shortcuts outside
  * a project ("G B" on the overview) go to the project that was open before.
  */
+import { page } from '$app/state';
+import { ALL, isAllProjects, showsAll, type ProjectView } from '$lib/components/shell/nav';
 import { currentProject, projects } from '$lib/stores/projects.svelte';
 import { session } from '$lib/stores/session.svelte';
 
@@ -92,4 +94,9 @@ export function homeProjectKey(): string | null {
 	const last = recent.projectKey;
 	if (last && projects.byKey(last)) return last;
 	return projects.list.length === 1 ? projects.list[0].key : null;
+}
+
+/** The same for going to a view: from the views over all projects one stays among them, where there is one. */
+export function homeKeyFor(view: ProjectView): string | null {
+	return isAllProjects(page.url.pathname) && showsAll(view) ? ALL : homeProjectKey();
 }

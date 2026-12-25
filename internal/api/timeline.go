@@ -4,16 +4,16 @@ import (
 	"net/http"
 
 	"github.com/hobbyquaker/BeeProject/internal/httpx"
-	"github.com/hobbyquaker/BeeProject/internal/store"
 )
 
 // Timeline (docs/api.md, Timeline).
 func (a *API) registerTimelineRoutes(mux *http.ServeMux) {
 	a.route(mux, "GET /projects/{id}/timeline", a.getTimeline)
+	a.route(mux, "GET /timeline", a.getTimeline)
 }
 
 func (a *API) getTimeline(w http.ResponseWriter, r *http.Request) error {
-	projectID, _, err := a.pathProject(r, store.RoleViewer)
+	projectIDs, err := a.projectScope(r)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func (a *API) getTimeline(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	tasks, edges, err := a.store.Timeline(r.Context(), a.store.DB(), projectID, includeDone)
+	tasks, edges, err := a.store.Timeline(r.Context(), a.store.DB(), projectIDs, includeDone)
 	if err != nil {
 		return err
 	}

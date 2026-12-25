@@ -4,6 +4,7 @@
  * sends it to the one that fits the device (see `phone.svelte.ts`), with query and hash kept, so
  * `?task=BAD-12` opens that task everywhere.
  */
+import { ALL, showsAll } from '$lib/components/shell/nav';
 import { parseTaskRef } from '$lib/utils/project';
 
 /** The project views that exist in both layouts, under the same name. */
@@ -38,6 +39,10 @@ export const isProjectView = (view: string | null | undefined): view is PhoneVie
  */
 export const SWIPED_VIEWS: readonly PhoneView[] = ['shopping', 'contractors'];
 
+/** The views of the bar for a project, or those that can show all of them at once. */
+export const viewsOf = (key: string): readonly PhoneView[] =>
+	key === ALL ? PROJECT_VIEWS.filter(showsAll) : PROJECT_VIEWS;
+
 /** The view left or right of this one in the bar. */
 export function besideView(view: PhoneView, step: -1 | 1): PhoneView | null {
 	return PROJECT_VIEWS[PROJECT_VIEWS.indexOf(view) + step] ?? null;
@@ -61,6 +66,8 @@ export function toPhone(url: Address): string | null {
 		const key = parseTaskRef(ref)?.key;
 		return key ? `/m/${key}/todo?task=${encodeURIComponent(ref)}` : null;
 	}
+	const every = /^\/all(?:\/([^/]+))?$/.exec(path);
+	if (every) return showsAll(every[1]) ? `/m/all/${every[1]}${rest}` : `/m/all${rest}`;
 	const view = /^\/p\/([^/]+)\/([^/]+)$/.exec(path);
 	if (view && SHARED_VIEWS.includes(view[2])) return `/m/${view[1]}/${view[2]}${rest}`;
 	return null;
@@ -73,6 +80,10 @@ export function toDesktop(url: Address): string | null {
 	const rest = url.search + url.hash;
 	const [, , key, view] = path.split('/');
 	if (!key || key === 'projects' || key === 'more') return '/' + (key ? rest : '');
+	if (key === ALL) {
+		const target = PHONE_ONLY[view] ?? view ?? 'todo';
+		return `/all/${showsAll(target) ? target : 'board'}${rest}`;
+	}
 	if (!view) return `/p/${key}/todo${rest}`;
 	const target = PHONE_ONLY[view] ?? view;
 	return SHARED_VIEWS.includes(target) ? `/p/${key}/${target}${rest}` : `/p/${key}/board`;

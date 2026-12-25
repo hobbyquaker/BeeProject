@@ -11,7 +11,15 @@ import { taskPanel } from '$lib/stores/taskPanel.svelte';
 import { ui } from '$lib/stores/ui.svelte';
 import { goto, setUrl } from '../../../test/app-mocks';
 import AppShell from './AppShell.svelte';
-import { allProjectViews, projectHref, projectNav, viewFromPath } from './nav';
+import {
+	ALL,
+	allProjectViews,
+	isAllProjects,
+	projectHref,
+	projectKeyIn,
+	projectNav,
+	viewFromPath
+} from './nav';
 import { signOutEverywhere } from './sign-out';
 
 vi.mock('$app/state', async () => (await import('../../../test/app-mocks')).state);
@@ -46,6 +54,23 @@ describe('navigation model', () => {
 		expect(viewFromPath('/p/BEE/nope')).toBeNull();
 		expect(viewFromPath('/')).toBeNull();
 	});
+
+	it('tells all projects from one, and a project from what belongs to none', () => {
+		expect(projectHref(ALL, 'todo')).toBe('/all/todo');
+		expect(viewFromPath('/all/todo')).toBe('todo');
+		expect(viewFromPath('/m/all/board')).toBe('board');
+		for (const path of ['/all', '/all/board', '/m/all/todo']) {
+			expect(isAllProjects(path)).toBe(true);
+			expect(projectKeyIn(path)).toBeNull();
+		}
+		// A project may have the key ALL: keys are written in capitals.
+		expect(isAllProjects('/p/ALL/board')).toBe(false);
+		expect(projectKeyIn('/m/ALL/board')).toBe('ALL');
+		expect(projectKeyIn('/p/BAD/settings')).toBe('BAD');
+		expect(projectKeyIn('/t/BAD-12')).toBe('BAD');
+		for (const path of ['/', '/wiki/BAD', '/settings', '/admin', '/m/projects', '/m/more'])
+			expect(projectKeyIn(path)).toBeNull();
+	});
 });
 
 describe('AppShell', () => {
@@ -56,9 +81,13 @@ describe('AppShell', () => {
 		const nav = screen.getByRole('navigation', { name: 'Main navigation' });
 		for (const name of ['Badezimmer renovieren', 'Garten & Hochbeet', 'Hochzeit Anna & Ben'])
 			expect(within(nav).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument();
-		expect(within(nav).getByRole('link', { name: 'All projects' })).toHaveAttribute(
+		expect(within(nav).getAllByRole('link', { name: 'Overview' }).at(-1)).toHaveAttribute(
 			'aria-current',
 			'page'
+		);
+		expect(within(nav).getByRole('link', { name: 'All projects' })).toHaveAttribute(
+			'href',
+			'/all/board'
 		);
 		expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
@@ -97,6 +126,36 @@ describe('AppShell', () => {
 		const banner = screen.getByRole('banner');
 		expect(within(banner).getByText('Badezimmer renovieren')).toBeInTheDocument();
 		expect(within(banner).getByText('Up next')).toBeInTheDocument();
+	});
+
+	it('shows all projects at once with the views that can, and leads from one to the same view', async () => {
+		setUrl('/all/todo');
+		render(AppShell, { children: page });
+		const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+		const views = within(nav).getByRole('region', { name: 'All projects' });
+		expect(within(views).getByRole('link', { name: 'Board' })).toHaveAttribute(
+			'href',
+			'/all/board'
+		);
+		expect(within(views).getByRole('link', { name: 'Up next' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		expect(within(nav).queryByRole('link', { name: 'Shopping' })).toBeNull();
+		expect(within(nav).getByRole('link', { name: /Garten/ })).toHaveAttribute(
+			'href',
+			expect.stringMatching(/^\/p\/\w+\/todo$/)
+		);
+		expect(within(screen.getByRole('banner')).getByText('All projects')).toBeInTheDocument();
+	});
+
+	it('shows no project outside of one, even while the last one is still loaded (B-24)', async () => {
+		setUrl('/wiki');
+		await currentProject.load('BAD');
+		render(AppShell, { children: page });
+		const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+		expect(within(nav).queryByRole('link', { name: 'Board' })).toBeNull();
+		expect(within(screen.getByRole('banner')).queryByText('Badezimmer renovieren')).toBeNull();
 	});
 
 	it('speaks German after the switch', async () => {

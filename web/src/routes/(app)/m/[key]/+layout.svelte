@@ -4,13 +4,12 @@
 	 * as on the desktop, where the drawer fills a narrow screen.
 	 */
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CaptureSheet from '$lib/features/mobile/CaptureSheet.svelte';
-	import { isProjectView, phoneView, sameInBoth } from '$lib/features/mobile/layout';
+	import { closeByGoingBack } from '$lib/features/mobile/closing.svelte';
+	import { isProjectView, phoneView } from '$lib/features/mobile/layout';
 	import { phone } from '$lib/features/mobile/phone.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
-	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import ProjectLayout from '../../p/[key]/+layout.svelte';
 
@@ -32,26 +31,7 @@
 		if (id !== null) void tasks.loadProject(id).catch(() => {});
 	});
 
-	// Closing a task that was opened from here is going back. Otherwise the phone's own "back"
-	// would open it again.
-	let openedHere = false;
-	afterNavigate((nav) => {
-		if (nav.shallow) return; // the assistant over it
-		const had = nav.from?.url.searchParams.has('task') ?? false;
-		const has = nav.to?.url.searchParams.has('task') ?? false;
-		if (!has || had) openedHere = false;
-		else {
-			// Also from a page of the wiki that names the task: closing it leads back to the page.
-			const from = nav.from?.url.pathname ?? '';
-			openedHere = nav.type !== 'popstate' && (from === nav.to?.url.pathname || sameInBoth(from));
-		}
-	});
-	$effect(() =>
-		taskPanel.onClose(async (without) => {
-			if (openedHere) history.back();
-			else await goto(without, { reset: false, replace: true });
-		})
-	);
+	closeByGoingBack();
 </script>
 
 <ProjectLayout>{@render children()}</ProjectLayout>

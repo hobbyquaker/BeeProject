@@ -1,8 +1,9 @@
 <script lang="ts">
 	/** Every shortcut that works here: first the ones of the open view, then the global ones. */
-	import type { ProjectView } from '$lib/components/shell/nav';
+	import { page } from '$app/state';
+	import { isAllProjects, type ProjectView } from '$lib/components/shell/nav';
 	import { Dialog, Kbd } from '$lib/components/ui';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { t } from './messages';
 	import { shortcuts, type ShortcutGroup } from './registry.svelte';
@@ -16,7 +17,10 @@
 		if (taskPanel.ref) return currentProject.canEdit ? [panelKeys()] : [];
 		const registered = shortcuts.groups.filter(isView);
 		if (registered.length > 0) return registered;
-		const known = viewKeys(view, { canEdit: currentProject.canEdit });
+		const canEdit = isAllProjects(page.url.pathname)
+			? projects.list.some((p) => p.role !== 'viewer')
+			: currentProject.canEdit;
+		const known = viewKeys(view, { canEdit });
 		return known ? [known] : [];
 	});
 	/** Keys the view or the panel takes for itself mean nothing else while it is there. */

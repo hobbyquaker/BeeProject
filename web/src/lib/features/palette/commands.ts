@@ -3,6 +3,7 @@ import {
 	CircleHelp,
 	FolderPlus,
 	House,
+	Layers,
 	Languages,
 	ListChecks,
 	LogOut,
@@ -13,7 +14,7 @@ import {
 	ShieldUser,
 	Sun
 } from '@lucide/svelte';
-import { allProjectViews, projectHref, type ProjectView } from '$lib/components/shell/nav';
+import { ALL, allProjectViews, projectHref, type ProjectView } from '$lib/components/shell/nav';
 import { signOut } from '$lib/components/shell/sign-out';
 import { t as adminMessages } from '$lib/features/admin/messages';
 import { newProject } from '$lib/features/projects/new-project.svelte';
@@ -26,7 +27,7 @@ import { tasks } from '$lib/stores/tasks.svelte';
 import { theme } from '$lib/stores/theme.svelte';
 import { t } from './messages';
 import { newTask } from './new-task.svelte';
-import { homeProjectKey } from './recent.svelte';
+import { homeKeyFor, homeProjectKey } from './recent.svelte';
 import { palette, type Command } from './sources.svelte';
 import { hasWiki, wikiCommands } from './wiki-source';
 
@@ -93,23 +94,32 @@ export function buildCommands(): Command[] {
 	out.push({
 		id: 'cmd:home',
 		section: 'go',
-		label: core('nav.allProjects'),
+		label: core('nav.overview'),
 		icon: House,
 		shortcut: 'G H',
 		keywords: 'home start übersicht overview projekte',
 		href: '/'
 	});
+	if (projects.list.length > 1)
+		out.push({
+			id: 'cmd:all',
+			section: 'go',
+			label: core('nav.allProjects'),
+			icon: Layers,
+			keywords: 'alle zusammen gesamt überall everything together board',
+			href: projectHref(ALL)
+		});
 	if (project)
 		for (const v of allProjectViews)
 			out.push({
 				id: `cmd:${v.view}`,
 				section: 'go',
 				label: core(v.label),
-				hint: project.name,
+				hint: homeKeyFor(v.view) === ALL ? core('nav.allProjects') : project.name,
 				icon: v.icon,
 				shortcut: v.shortcut,
 				keywords: viewWords[v.view],
-				href: projectHref(project.key, v.view)
+				href: projectHref(homeKeyFor(v.view) ?? project.key, v.view)
 			});
 
 	const looks = { system: Monitor, light: Sun, dark: Moon } as const;

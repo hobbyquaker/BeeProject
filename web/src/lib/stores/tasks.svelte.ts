@@ -159,6 +159,28 @@ export const tasks = {
 		pending.set(projectId, p);
 		return p;
 	},
+	/** The same for several projects: with one request as long as nothing is there yet. */
+	async loadAll(projectIds: readonly Id[]): Promise<void> {
+		const missing = projectIds.filter((id) => !loadedProjects.get(id));
+		if (missing.length < 2 || missing.some((id) => pending.has(id))) {
+			await Promise.all(missing.map((id) => tasks.loadProject(id)));
+			return;
+		}
+		const p = api.tasks.listAll({ includeSubtasks: true, includeDone: true }).then((list) => {
+			const asked = new Set(missing);
+			const seen = new Set(list.map((t) => t.id));
+			for (const t of [...byId.values()])
+				if (asked.has(t.project_id) && !seen.has(t.id)) byId.delete(t.id);
+			for (const t of list) if (asked.has(t.project_id)) byId.set(t.id, t);
+			for (const id of missing) loadedProjects.set(id, true);
+		});
+		for (const id of missing) {
+			const mine = p.finally(() => pending.delete(id));
+			mine.catch(() => {}); // told below; here only for who asks for one of them meanwhile
+			pending.set(id, mine);
+		}
+		await p;
+	},
 	/** Refetch every project that was loaded (after a reconnect: events may have been missed). */
 	async reloadLoaded(): Promise<void> {
 		await Promise.allSettled(

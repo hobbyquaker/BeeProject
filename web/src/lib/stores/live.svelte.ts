@@ -6,6 +6,7 @@
  *   onLiveReconnect(() => reload());                                             // events were missed
  */
 import { api, LiveClient, type LiveEvents, type LiveEventType, type LiveStatus } from '$lib/api';
+import { allProjects } from './allProjects.svelte';
 import { people } from './people.svelte';
 import { currentProject, projects } from './projects.svelte';
 import { session } from './session.svelte';
@@ -20,6 +21,7 @@ const client = new LiveClient({
 		void projects.load(true);
 		void currentProject.refresh();
 		void tasks.reloadLoaded();
+		if (allProjects.loaded) void allProjects.load(true);
 		void people.refresh();
 		for (const h of reconnectHandlers) h();
 	},
@@ -33,8 +35,10 @@ client.on('task.deleted', (e) => tasks.remove(e.task_id));
 client.on('project.updated', (e) => {
 	void projects.load(true);
 	if (currentProject.id === e.project_id) void currentProject.refresh();
+	void allProjects.refresh(e.project_id);
 });
 client.on('project.deleted', (e) => {
+	allProjects.remove(e.project_id);
 	projects.remove(e.project_id);
 	tasks.removeProject(e.project_id);
 	if (currentProject.id === e.project_id) void currentProject.refresh();

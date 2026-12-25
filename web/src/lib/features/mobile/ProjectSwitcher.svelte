@@ -2,7 +2,9 @@
 	/** Which project one is in, and the sheet to go to another, in the view it was left in. */
 	import { Check, ChevronDown, LayoutGrid, Plus, Search } from '@lucide/svelte';
 	import { page } from '$app/state';
+	import { ALL, isAllProjects, projectKeyIn } from '$lib/components/shell';
 	import {
+		AllProjectsTile,
 		Button,
 		Countdown,
 		Dialog,
@@ -19,15 +21,18 @@
 	import { t } from './messages';
 	import { phone } from './phone.svelte';
 
-	const project = $derived(currentProject.project);
+	const all = $derived(isAllProjects(page.url.pathname));
+	const key = $derived(projectKeyIn(page.url.pathname));
+	const project = $derived(currentProject.project?.key === key ? currentProject.project : null);
 	/** Already known from the list while its details load. */
-	const shown = $derived(
-		project ?? (currentProject.key ? projects.byKey(currentProject.key) : undefined)
-	);
+	const shown = $derived(project ?? (key ? projects.byKey(key) : undefined));
 	/** Under "More" one stays there: the notifications, the settings of the other project. */
 	const view = $derived(phoneView(page.url.pathname));
-	const hrefOf = (key: string) =>
-		`/m/${key}/${view && !isProjectView(view) ? view : phone.lastView(key)}`;
+	const hrefOf = (key: string) => {
+		const stay = view && !isProjectView(view) && !(key === ALL && view === 'settings');
+		return `/m/${key}/${stay ? view : phone.lastView(key)}`;
+	};
+	const openEverywhere = $derived(projects.list.reduce((n, p) => n + p.open_task_count, 0));
 	let open = $state(false);
 </script>
 
@@ -39,10 +44,17 @@
 			type="button"
 			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover"
 			aria-haspopup="dialog"
-			aria-label={t('project.switch', { name: shown?.name ?? '–' })}
+			aria-label={t('project.switch', {
+				name: all ? core('nav.allProjects') : (shown?.name ?? '–')
+			})}
 			onclick={() => (open = true)}
 		>
-			{#if shown}
+			{#if all}
+				<AllProjectsTile projects={projects.list} />
+				<span class="truncate text-base leading-5 font-semibold tracking-tight text-fg">
+					{core('nav.allProjects')}
+				</span>
+			{:else if shown}
 				<ProjectTile project={shown} />
 				<span class="min-w-0">
 					<span class="block truncate text-base leading-5 font-semibold tracking-tight text-fg">
@@ -56,7 +68,7 @@
 						/>
 					{/if}
 				</span>
-			{:else if currentProject.key}
+			{:else if key}
 				<Skeleton class="size-8 rounded-lg" /><Skeleton class="h-4 w-32" />
 			{:else}
 				<Logo size={30} />
@@ -81,8 +93,31 @@
 
 <Dialog bind:open title={t('project.title')} size="sm">
 	<ul class="-mx-2 flex flex-col gap-0.5">
+		{#if all || projects.list.length > 1}
+			<li>
+				<a
+					href={hrefOf(ALL)}
+					aria-current={all ? 'true' : undefined}
+					onclick={() => (open = false)}
+					class="flex min-h-15 items-center gap-3.5 rounded-xl px-2.5 py-2 transition-colors active:bg-hover {all
+						? 'bg-accent-soft'
+						: ''}"
+				>
+					<AllProjectsTile projects={projects.list} size="lg" />
+					<span class="min-w-0 flex-1">
+						<span class="block text-base leading-snug font-medium text-fg">
+							{core('nav.allProjects')}
+						</span>
+						<span class="text-[0.8125rem] text-muted">
+							{core('nav.openTasks', { count: openEverywhere })}
+						</span>
+					</span>
+					{#if all}<Check size={20} class="shrink-0 text-accent-text" aria-hidden="true" />{/if}
+				</a>
+			</li>
+		{/if}
 		{#each projects.list as p (p.id)}
-			{const here = $derived(p.key === shown?.key)}
+			{const here = $derived(!all && p.key === shown?.key)}
 			<li>
 				<a
 					href={hrefOf(p.key)}

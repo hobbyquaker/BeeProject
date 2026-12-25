@@ -14,7 +14,7 @@
 import { api, type Commission, type CommissionState, type Id, type TaskSummary } from '$lib/api';
 import { confirmWith } from '$lib/components/ui';
 import { i18n, t as core } from '$lib/i18n/index.svelte';
-import { currentProject } from '$lib/stores/projects.svelte';
+import { canEditIn, projectOf } from '$lib/stores/allProjects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import { formatPeriod, money, nameOf, names } from './format';
@@ -59,8 +59,7 @@ export async function settleStatus(before: TaskSummary, after: TaskSummary): Pro
 }
 
 async function ask(task: TaskSummary): Promise<string | null> {
-	if (!task.commission_open_count || !currentProject.canEdit) return null;
-	if (task.project_id !== currentProject.project?.id) return null;
+	if (!task.commission_open_count || !canEditIn(task.project_id)) return null;
 	let all: Commission[];
 	try {
 		all = await api.commissions.list(task.id);
@@ -74,7 +73,7 @@ async function ask(task: TaskSummary): Promise<string | null> {
 	const quotes = open.filter(isOffer);
 	if (work.length + quotes.length === 0) return null;
 
-	const { finish, turnDown } = await question(work, quotes);
+	const { finish, turnDown } = await question(work, quotes, projectOf(task.project_id)!.currency);
 	const answer = { asked: [...work, ...quotes].map(keyOf), changed: [] as Changed[] };
 	answers.set(task.id, answer);
 	if (!finish) work.map(keyOf).forEach(memory.add);
@@ -106,9 +105,12 @@ async function ask(task: TaskSummary): Promise<string | null> {
 
 async function question(
 	work: readonly Commission[],
-	quotes: readonly Commission[]
+	quotes: readonly Commission[],
+	currency: string
 ): Promise<{ finish: boolean; turnDown: boolean }> {
-	const list = new Intl.ListFormat(i18n.tag, { type: 'conjunction' }).format(quotes.map(quoteText));
+	const list = new Intl.ListFormat(i18n.tag, { type: 'conjunction' }).format(
+		quotes.map((c) => quoteText(c, currency))
+	);
 	if (work.length === 0) {
 		const { ok } = await confirmWith({
 			title:
@@ -132,11 +134,11 @@ async function question(
 }
 
 /** "Miller (quote: €900)". */
-function quoteText(c: Commission): string {
+function quoteText(c: Commission, currency: string): string {
 	const who = nameOf(c);
 	if (c.state === 'requested') return t('along.asked', { who });
 	if (c.quote_cents === null) return t('along.unpriced', { who });
-	return t('along.priced', { who, money: money(c.quote_cents, currentProject.project!.currency) });
+	return t('along.priced', { who, money: money(c.quote_cents, currency) });
 }
 
 function title(open: readonly Commission[]): string {

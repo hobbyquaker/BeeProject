@@ -2,7 +2,7 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { api, type Id, type Status, type TaskSummary } from '$lib/api';
-import { viewFromPath } from '$lib/components/shell';
+import { isAllProjects, viewFromPath } from '$lib/components/shell';
 import { afterStatus, settleStatus } from '$lib/features/contractors/taskdone';
 import { t as core } from '$lib/i18n/index.svelte';
 import { currentProject } from '$lib/stores/projects.svelte';
@@ -21,11 +21,12 @@ export type PanelMode = 'drawer' | 'page';
 export type SectionId =
 	'decisions' | 'subtasks' | 'shopping' | 'commissions' | 'dependencies' | 'files';
 
-/** Where a ref leads from here. A task of another project takes its project along. */
+/** Where a ref leads from here. A task of another project takes its project along, except where all are shown. */
 export function taskLink(ref: string, mode: PanelMode): string {
 	if (mode === 'page') return `/t/${ref}`;
 	const key = parseTaskRef(ref)?.key;
-	if (!key || key === currentProject.key) return taskPanel.href(ref);
+	if (!key || key === currentProject.key || isAllProjects(page.url.pathname))
+		return taskPanel.href(ref);
 	return `/p/${key}/${viewFromPath(page.url.pathname) ?? 'board'}?task=${encodeURIComponent(ref)}`;
 }
 

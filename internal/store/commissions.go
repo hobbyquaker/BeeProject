@@ -482,8 +482,9 @@ func (s *Store) ProjectCommissions(ctx context.Context, q Queryer, projectID int
 	return out, nil
 }
 
-func (s *Store) projectCommissions(ctx context.Context, q Queryer, projectID int64) ([]Commission, error) {
-	return s.commissions(ctx, q, `WHERE t.project_id = ? ORDER BY c.task_id, c.position, c.id`, projectID)
+func (s *Store) projectCommissions(ctx context.Context, q Queryer, projectIDs ...int64) ([]Commission, error) {
+	in, args := In(projectIDs)
+	return s.commissions(ctx, q, `WHERE t.project_id IN (`+in+`) ORDER BY c.task_id, c.position, c.id`, args...)
 }
 
 // ContractorCommissions returns the commissions of a contractor in the projects the viewer is a

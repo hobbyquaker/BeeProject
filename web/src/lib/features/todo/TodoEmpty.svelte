@@ -2,37 +2,43 @@
 	/** Why there is nothing to do next, in a friendly way, and what to do about it. */
 	import { Button, EmptyState } from '$lib/components/ui';
 	import { AskButton, assistantMessages } from '$lib/features/assistant';
-	import { projectHref } from '$lib/components/shell';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { ALL, projectHref } from '$lib/components/shell';
+	import { inAllProjects } from '$lib/features/all/context';
+	import { allProjects } from '$lib/stores/allProjects.svelte';
+	import type { ProjectDetail } from '$lib/api';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import type { TodoFilter } from './logic';
 	import { t } from './messages';
 
 	interface Props {
 		filter: TodoFilter;
+		/** The project the list is about, or several of them. */
+		projects: readonly ProjectDetail[];
 		/** Tasks are listed as waiting below. */
 		waiting: boolean;
 		/** Tasks wait for somebody booked or for a quote, listed below too. */
 		provider: boolean;
 		onshowall: () => void;
 	}
-	let { filter, waiting, provider, onshowall }: Props = $props();
+	let { filter, projects, waiting, provider, onshowall }: Props = $props();
 
-	const project = $derived(currentProject.project!);
+	const all = inAllProjects();
 	// The list does not say whether everything is done or only parked; the project's tasks do.
 	let known = $state(false);
 	$effect(() => {
-		const id = project.id;
+		const ids = projects.map((p) => p.id);
 		if (filter !== 'all' || waiting || provider) return;
-		tasks.loadProject(id).then(
+		tasks.loadAll(ids).then(
 			() => (known = true),
 			() => (known = true)
 		);
 	});
-	const all = $derived(tasks.inProject(project.id).filter((x) => x.parent_id === null));
-	const parked = $derived(all.filter((x) => x.status_category !== 'done').length);
-	const name = $derived(currentProject.users.find((u) => u.id === filter)?.name ?? '');
-	const board = $derived(projectHref(project.key, 'board'));
+	const tops = $derived(
+		projects.flatMap((p) => tasks.inProject(p.id).filter((x) => x.parent_id === null))
+	);
+	const parked = $derived(tops.filter((x) => x.status_category !== 'done').length);
+	const name = $derived(allProjects.peopleOf(projects).find((u) => u.id === filter)?.name ?? '');
+	const board = $derived(projectHref(all ? ALL : (projects[0]?.key ?? ''), 'board'));
 </script>
 
 {#snippet toBoard()}
@@ -63,7 +69,7 @@
 		>
 			<Button variant="primary" href={board}>{t('empty.toBoard')}</Button>
 		</EmptyState>
-	{:else if all.length > 0}
+	{:else if tops.length > 0}
 		<EmptyState title={t('empty.done.title')} description={t('empty.done.text')}>
 			{@render toBoard()}
 		</EmptyState>

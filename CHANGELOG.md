@@ -25,6 +25,20 @@ migrated automatically when a newer binary starts.
 - For users of the API: `assignee` is now the list `assignees`; `assignee_ids` sets it, and `assignee_id` still works
   as short for one person. The history's `assignee_changed` carries lists of names.
 
+### All projects at once
+- *All projects* in the list of projects (on the phone in the project switcher) shows the tasks of all your projects
+  together: on the board, under "Up next", in the timeline and in the dependencies. The number of a task stands on its project's colour, cards have a small tab in
+  it, and the projects above the view can be switched off and on; the choice is remembered in the browser.
+- The board lays the columns with the same name together. Moving a card changes its status in its own project; where that
+  has no such column, it takes the first of the same kind and says so. The order within a column is set on the project's board.
+- The timeline has a group for each project with its own target date; it can be grouped by person or status instead.
+- The dependencies draw a frame around each project, and arrows from one project to another stand out.
+- Adding a task there asks for the project.
+- The link to the overview is called *Overview* now. Outside a project (wiki, settings, overview) the sidebar and the top bar
+  no longer show the project one came from.
+- For users of the API: `GET /tasks`, `/todo`, `/graph` and `/timeline` answer for all of one's projects, and
+  `GET /projects?details=true` includes columns and labels.
+
 ### The board
 - Subtasks are cards of their own from the start, on the desktop and on the phone, and a task with subtasks is no
   longer a card beside them: its name stands on theirs ("Bathroom: Buy tiles"). Whoever has chosen another view keeps

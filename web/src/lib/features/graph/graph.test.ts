@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { chainOf, components, layoutGraph, neighbour, NODE_H, NODE_W } from './layout';
+import {
+	chainOf,
+	components,
+	layoutGraph,
+	layoutProjects,
+	neighbour,
+	NODE_H,
+	NODE_W
+} from './layout';
 import { fit, pullAlong, reveal, startAt, wheelMeaning, zoomAt } from './view';
 
 const e = (from: number, to: number) => ({ from, to });
@@ -118,5 +126,63 @@ describe('view', () => {
 		expect(wheelMeaning({ ...w, deltaY: 4.5 })).toBe('pan');
 		expect(wheelMeaning({ ...w, deltaX: 12, deltaY: 60 })).toBe('pan');
 		expect(wheelMeaning({ ...w, deltaY: 3, ctrlKey: true })).toBe('zoom');
+	});
+});
+
+describe('all projects in one picture', () => {
+	const projects = [
+		{ key: 'a', ids: [4, 5] },
+		{ key: 'none', ids: [] },
+		{ key: 'b', ids: [1, 2, 3] }
+	];
+	const lines = [e(1, 2), e(2, 3), e(3, 4), e(4, 5)];
+	const l = layoutProjects(projects, lines);
+
+	it('keeps each project in a frame of its own', () => {
+		expect(l.frames.map((f) => f.key)).toEqual(['b', 'a']); // the one the other waits for first
+		expect(overlaps(l)).toBe(false);
+		for (const { key, ids } of projects)
+			for (const n of l.nodes.filter((x) => ids.includes(x.id))) {
+				const f = l.frames.find((x) => x.key === key)!;
+				expect(n.x).toBeGreaterThan(f.x);
+				expect(n.y).toBeGreaterThan(f.y);
+				expect(n.x + NODE_W).toBeLessThan(f.x + f.width);
+				expect(n.y + NODE_H).toBeLessThan(f.y + f.height);
+			}
+	});
+
+	it('draws every arrow, from card to card, also between the frames', () => {
+		expect(l.edges).toHaveLength(lines.length);
+		const at = new Map(l.nodes.map((n) => [n.id, n]));
+		for (const { from, to, path } of l.edges) {
+			const numbers = path.match(/-?[\d.]+/g)!.map(Number);
+			expect(numbers[0]).toBeCloseTo(at.get(from)!.x + NODE_W, 0);
+			expect(numbers[1]).toBeCloseTo(at.get(from)!.y + NODE_H / 2, 0);
+			expect(numbers.at(-2)).toBeCloseTo(at.get(to)!.x, 0);
+			expect(numbers.at(-1)).toBeCloseTo(at.get(to)!.y + NODE_H / 2, 0);
+		}
+	});
+
+	it('ends with projects that wait for each other, and with none', () => {
+		const circle = layoutProjects(
+			[
+				{ key: 'a', ids: [1, 2] },
+				{ key: 'b', ids: [3, 4] }
+			],
+			[e(1, 3), e(4, 2)]
+		);
+		expect(circle.frames).toHaveLength(2);
+		expect(layoutProjects([], [])).toMatchObject({ nodes: [], frames: [], width: 0 });
+	});
+
+	it('goes on to the next card with the arrow keys where a column ends', () => {
+		const two = layoutProjects([{ key: 'a', ids: [1, 2] }], [e(1, 2)]);
+		expect(neighbour(two, 1, 'down')).toBeNull();
+		const [top, low] = [
+			{ id: 1, x: 0, y: 0 },
+			{ id: 2, x: 40, y: 300 }
+		];
+		const picture = { ...two, nodes: [top, low] };
+		expect(neighbour(picture, 1, 'down', true)).toBe(2);
 	});
 });

@@ -4,7 +4,7 @@
  */
 import { page } from '$app/state';
 import type { MessageContext } from '$lib/api';
-import { viewFromPath } from '$lib/components/shell/nav';
+import { isAllProjects, viewFromPath } from '$lib/components/shell/nav';
 import { titleOf } from '$lib/features/task/title';
 import { readDraft } from '$lib/features/task/drafts';
 import { isWiki, wikiPage } from '$lib/features/mobile/layout';
@@ -24,6 +24,10 @@ function cut(text: string): string {
 }
 
 export type Where = 'task' | 'wiki' | 'todo' | 'shopping' | 'empty' | 'project' | 'other';
+
+/** The open project; in a view over all projects only with a task of it. */
+const openProject = () =>
+	isAllProjects(page.url.pathname) && !taskPanel.ref ? null : currentProject.project;
 
 function openTask(): string | null {
 	return taskPanel.ref ?? (page.route.id?.endsWith('/t/[ref]') ? (page.params.ref ?? null) : null);
@@ -61,7 +65,8 @@ export function messageContext(wikiAccess: boolean): MessageContext {
 	};
 	const view = viewFromPath(page.url.pathname);
 	if (view) out.view = view;
-	if (currentProject.key) out.project = currentProject.key;
+	const project = openProject();
+	if (project) out.project = project.key;
 	if (ref) out.task = ref;
 	if (hidden) return out;
 	if (path) out.wiki_page = path;
@@ -84,14 +89,16 @@ export function seen(wikiAccess: boolean): { what: string; draft: boolean } | nu
 		if (path) return { what: wiki.index.get(path)?.node.title ?? path, draft: unsaved };
 		return unsaved ? { what: core('nav.wiki'), draft: true } : null;
 	}
-	return currentProject.project ? { what: currentProject.project.name, draft: false } : null;
+	if (isAllProjects(page.url.pathname)) return { what: core('nav.allProjects'), draft: false };
+	const project = openProject();
+	return project ? { what: project.name, draft: false } : null;
 }
 
 /** Where one is, for what an empty conversation suggests. */
 export function where(wikiAccess: boolean): Where {
 	if (openTask()) return 'task';
 	if (isWiki(page.url.pathname)) return wikiAccess ? 'wiki' : 'other';
-	const project = currentProject.project;
+	const project = openProject();
 	if (!project) return 'other';
 	if (project.open_task_count === 0) return 'empty';
 	const view = viewFromPath(page.url.pathname);

@@ -13,19 +13,20 @@
 		SlidersHorizontal,
 		Sun
 	} from '@lucide/svelte';
+	import { page } from '$app/state';
 	import { Avatar, Menu, MenuItem, MenuRadioGroup, MenuSeparator } from '$lib/components/ui';
 	import { t as adminMessages } from '$lib/features/admin/messages';
 	import { profile, profileMessages } from '$lib/features/profile';
 	import { setLocale, settingsMessages } from '$lib/features/settings';
 	import { i18n, LOCALE_NAMES, LOCALES, t, type Locale } from '$lib/i18n/index.svelte';
 	import { instance } from '$lib/stores/instance.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type ThemePreference } from '$lib/stores/theme.svelte';
-	import { projectHref } from './nav';
+	import { projectHref, projectKeyIn } from './nav';
 	import { signOut, signOutEverywhere } from './sign-out';
 
 	const user = $derived(session.user);
+	const projectKey = $derived(projectKeyIn(page.url.pathname));
 </script>
 
 {#if user}
@@ -52,8 +53,8 @@
 			{profileMessages('menu')}
 		</MenuItem>
 		<MenuItem icon={Settings} href="/settings">{settingsMessages('title')}</MenuItem>
-		{#if currentProject.key}
-			<MenuItem icon={SlidersHorizontal} href={projectHref(currentProject.key, 'settings')}>
+		{#if projectKey}
+			<MenuItem icon={SlidersHorizontal} href={projectHref(projectKey, 'settings')}>
 				{t('nav.settings')}
 			</MenuItem>
 		{/if}

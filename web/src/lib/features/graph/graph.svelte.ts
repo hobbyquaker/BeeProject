@@ -1,5 +1,5 @@
 /**
- * The data of the dependency graph: fetched per project, refetched on live updates, tasks
+ * The data of the dependency graph: fetched per project (or for all of them), refetched on live updates, tasks
  * fresh from the shared cache. The layout only changes when tasks or arrows come and go.
  *
  *   const graph = new DependencyGraph();
@@ -7,6 +7,7 @@
  *   $effect(() => graph.connect());
  */
 import { api, isRestricted, type Graph, type Id, type TaskLink } from '$lib/api';
+import { allProjects } from '$lib/stores/allProjects.svelte';
 import { live } from '$lib/stores/live.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 
@@ -16,7 +17,7 @@ export class DependencyGraph {
 	#raw = $state.raw<Graph | null>(null);
 	#error = $state.raw<unknown>(null);
 	#onlyDone = $state(false);
-	#projectId: Id | null = null;
+	#scope: Id | 'all' | null = null;
 	#includeDone = false;
 	#request = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,27 +41,27 @@ export class DependencyGraph {
 		return this.#error;
 	}
 
-	open(projectId: Id, includeDone: boolean): void {
-		if (projectId !== this.#projectId) this.#raw = null;
-		this.#projectId = projectId;
+	open(scope: Id | 'all', includeDone: boolean): void {
+		if (scope !== this.#scope) this.#raw = null;
+		this.#scope = scope;
 		this.#includeDone = includeDone;
 		void this.reload();
 	}
 
 	async reload(): Promise<void> {
-		const projectId = this.#projectId;
-		if (projectId === null) return;
+		const scope = this.#scope;
+		if (scope === null) return;
 		clearTimeout(this.#timer);
 		const mine = ++this.#request;
 		try {
 			// The task cache has the subtasks without any dependency, and every parent.
 			const [graph] = await Promise.all([
-				api.graph.get(projectId, { includeDone: this.#includeDone }),
-				tasks.loadProject(projectId)
+				api.graph.get(scope, { includeDone: this.#includeDone }),
+				tasks.loadAll(scope === 'all' ? allProjects.list.map((p) => p.id) : [scope])
 			]);
 			let onlyDone = false;
 			if (graph.nodes.length === 0 && !this.#includeDone)
-				onlyDone = (await api.graph.get(projectId, { includeDone: true })).nodes.length > 0;
+				onlyDone = (await api.graph.get(scope, { includeDone: true })).nodes.length > 0;
 			if (mine !== this.#request) return;
 			this.#onlyDone = onlyDone;
 			for (const n of graph.nodes) if (!isRestricted(n)) tasks.set(n);
@@ -83,6 +84,8 @@ export class DependencyGraph {
 			live.on('task.updated', soon),
 			live.on('task.deleted', soon),
 			live.on('task.detail_changed', soon),
+			live.on('project.updated', soon),
+			live.on('project.deleted', soon),
 			live.onReconnect(soon)
 		];
 		return () => {

@@ -65,13 +65,33 @@ export const settingsItem: NavItem = {
 
 export const allProjectViews: NavItem[] = [...projectNav.flatMap((g) => g.items), settingsItem];
 
+/** `projectHref(ALL, 'todo')` is the view over all projects. */
 export function projectHref(key: string, view: ProjectView = 'board'): string {
-	return `/p/${key}/${view}`;
+	return key === ALL ? `/all/${view}` : `/p/${key}/${view}`;
+}
+
+/** Stands for a project's key where a view shows all projects (keys are written in capitals). */
+export const ALL = 'all';
+
+/** The views that can show all projects at once (D-41). */
+export const ALL_VIEWS: readonly ProjectView[] = ['board', 'todo', 'timeline', 'graph'];
+export const showsAll = (view: string | null | undefined): view is ProjectView =>
+	(ALL_VIEWS as readonly string[]).includes(view ?? '');
+
+/** Does this address show all projects at once (desktop or phone layout)? */
+export const isAllProjects = (pathname: string): boolean => /^(\/m)?\/all(\/|$)/.test(pathname);
+
+/** The key of the project an address belongs to: `null` for the wiki, the settings, the overview, `/all/…`. */
+export function projectKeyIn(pathname: string): string | null {
+	if (isAllProjects(pathname)) return null;
+	const m = /^\/(?:p\/([^/]+)|m\/([^/]+)\/[^/]+|t\/([^/]+)-\d+\/?$)/.exec(pathname);
+	const key = m?.[1] ?? m?.[2] ?? m?.[3];
+	return key ? decodeURIComponent(key).toUpperCase() : null;
 }
 
 /** Which view a pathname shows (desktop or phone layout), or `null` outside a project. */
 export function viewFromPath(pathname: string): ProjectView | null {
-	const m = /^\/[pm]\/[^/]+\/([^/]+)/.exec(pathname);
+	const m = /^\/(?:[pm]\/[^/]+|all)\/([^/]+)/.exec(pathname);
 	const v = m?.[1] as ProjectView | undefined;
 	return v && allProjectViews.some((i) => i.view === v) ? v : null;
 }

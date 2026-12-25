@@ -55,6 +55,16 @@ func (a *API) pathProject(r *http.Request, min store.Role) (projectID int64, rol
 	return projectID, role, err
 }
 
+// projectScope is what a view covers: the project in the path (/projects/{id}/todo), at least as a
+// viewer, or without one (/todo) all of the caller's projects that are not archived.
+func (a *API) projectScope(r *http.Request) ([]int64, error) {
+	if r.PathValue("id") == "" {
+		return a.store.ActiveProjectIDs(r.Context(), a.store.DB(), currentUser(r).ID)
+	}
+	id, _, err := a.pathProject(r, store.RoleViewer)
+	return []int64{id}, err
+}
+
 // pathTask reads the {id} path value as a task id and checks the caller's role in its project.
 func (a *API) pathTask(r *http.Request, min store.Role) (taskID, projectID int64, role store.Role, err error) {
 	if taskID, err = httpx.PathID(r, "id"); err != nil {

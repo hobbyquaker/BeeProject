@@ -3,6 +3,7 @@
 	 * What a card shows. It stays calm: the ref and the title always; labels, dates, progress
 	 * and the small counters only when there is something to say.
 	 */
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import {
 		CalendarDays,
@@ -15,10 +16,10 @@
 		ShoppingCart
 	} from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
-	import { Assignees, LabelChip, PriorityIcon, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, LabelChip, PriorityIcon, Tooltip } from '$lib/components/ui';
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
 	import { daysFromToday, formatDate, formatDay } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { labelOf } from '$lib/stores/allProjects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import BlockersTip from './BlockersTip.svelte';
 	import { openBlockers } from './blockers';
@@ -36,9 +37,7 @@
 
 	const MAX_LABELS = 3;
 	const done = $derived(task.status_category === 'done');
-	const labels = $derived(
-		task.label_ids.map((id) => currentProject.label(id)).filter((l) => l !== undefined)
-	);
+	const labels = $derived(task.label_ids.map(labelOf).filter((l) => l !== undefined));
 	const dueIn = $derived(task.due_date ? daysFromToday(task.due_date) : null);
 	const overdue = $derived(!done && dueIn !== null && dueIn < 0);
 	const dueSoon = $derived(!done && dueIn !== null && dueIn >= 0 && dueIn <= 1);
@@ -96,7 +95,7 @@
 
 <div class="flex items-center gap-1.5 pr-6">
 	<PriorityIcon priority={task.priority} size={14} />
-	<TaskRef ref={task.ref} {done} />
+	<TaskMark {task} {done} tip={tips} />
 </div>
 
 {#if small}

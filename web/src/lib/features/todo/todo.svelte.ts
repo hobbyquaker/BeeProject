@@ -3,7 +3,7 @@
  * markup, so the desktop view and the phone layout share it.
  *
  *   const list = new TodoList();
- *   $effect(() => list.open(projectId, filter));   // loads, and again when one of them changes
+ *   $effect(() => list.open(projectId, filter));   // loads, and again when one of them changes; 'all': every project
  *   $effect(() => list.connect());                 // live updates while the component lives
  *   list.next / list.waiting / list.blocked                   // ranked entries, tasks fresh from the cache
  *   list.start(task) / list.finish(task) / list.take(task)
@@ -22,8 +22,8 @@ import {
 	type TodoWaiting
 } from '$lib/api';
 import { t as core } from '$lib/i18n/index.svelte';
+import { projectOf } from '$lib/stores/allProjects.svelte';
 import { live } from '$lib/stores/live.svelte';
-import { currentProject } from '$lib/stores/projects.svelte';
 import { session } from '$lib/stores/session.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
@@ -52,7 +52,7 @@ export class TodoList {
 	#loading = $state(false);
 	#busy = new SvelteMap<Id, TodoAction>();
 	#freed = new SvelteSet<Id>();
-	#projectId: Id | null = null;
+	#scope: Id | 'all' | null = null;
 	#filter: TodoFilter = 'all';
 	/** The list on screen still belongs to the previous filter. */
 	#stale = false;
@@ -107,10 +107,10 @@ export class TodoList {
 		return this.#freed.has(id);
 	}
 
-	/** Show this project with this filter. */
-	open(projectId: Id, filter: TodoFilter = 'all'): void {
-		if (projectId !== this.#projectId) this.#raw = null;
-		this.#projectId = projectId;
+	/** Show this project, or the ranking over all of them, with this filter. */
+	open(scope: Id | 'all', filter: TodoFilter = 'all'): void {
+		if (scope !== this.#scope) this.#raw = null;
+		this.#scope = scope;
 		this.#filter = filter;
 		this.#stale = true;
 		void this.reload();
@@ -118,16 +118,16 @@ export class TodoList {
 
 	/** Fetch the ranking again. The latest call wins. */
 	async reload(): Promise<void> {
-		const projectId = this.#projectId;
+		const scope = this.#scope;
 		const filter = this.#filter;
-		if (projectId === null) return;
+		if (scope === null) return;
 		clearTimeout(this.#timer);
 		this.#abort?.abort();
 		const abort = (this.#abort = new AbortController());
 		const mine = ++this.#request;
 		this.#loading = true;
 		try {
-			const todo = await api.todo.get(projectId, {
+			const todo = await api.todo.get(scope, {
 				assignee: filter === 'all' ? undefined : filter,
 				signal: abort.signal
 			});
@@ -203,7 +203,7 @@ export class TodoList {
 
 	/** Set the task to in progress. */
 	async start(task: TaskSummary): Promise<void> {
-		const status = startStatus(currentProject.statuses);
+		const status = startStatus(projectOf(task.project_id)?.statuses ?? []);
 		if (!status) {
 			toast.error(t('todo.toast.noStart'));
 			return;
@@ -218,7 +218,7 @@ export class TodoList {
 
 	/** Tick the task off; the toast can undo it and names what has become possible. */
 	async finish(task: TaskSummary): Promise<void> {
-		const status = doneStatus(currentProject.statuses);
+		const status = doneStatus(projectOf(task.project_id)?.statuses ?? []);
 		if (!status) {
 			toast.error(t('todo.toast.noDone'));
 			return;

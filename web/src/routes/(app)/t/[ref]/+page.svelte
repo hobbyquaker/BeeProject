@@ -12,13 +12,8 @@
 	const ref = $derived((page.params.ref ?? '').toUpperCase());
 	const key = $derived(parseTaskRef(ref)?.key);
 
-	// Also runs again when a view that is being left clears the project after this one asked for it.
 	$effect(() => {
 		if (key && currentProject.key !== key) untrack(() => void currentProject.load(key));
-	});
-	$effect(() => () => {
-		// On the way to a view of the project it stays open.
-		if (!/^\/[pm]\//.test(page.url.pathname)) currentProject.clear();
 	});
 	const shown = $derived(tasks.byRef(ref));
 </script>

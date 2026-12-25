@@ -64,7 +64,7 @@ func (p *planner) QueryContext(ctx context.Context, query string, args ...any) (
 func TestTimelineIsLinear(t *testing.T) {
 	s, projectID := timelineProject(t, 50)
 	q := &planner{DB: s.db, tb: t}
-	tasks, edges, err := s.Timeline(ctx, q, projectID, true)
+	tasks, edges, err := s.Timeline(ctx, q, []int64{projectID}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func BenchmarkTimeline(b *testing.B) {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			s, projectID := timelineProject(b, n)
 			for b.Loop() {
-				if _, _, err := s.Timeline(ctx, s.db, projectID, true); err != nil {
+				if _, _, err := s.Timeline(ctx, s.db, []int64{projectID}, true); err != nil {
 					b.Fatal(err)
 				}
 			}

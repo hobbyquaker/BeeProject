@@ -5,20 +5,20 @@
 	 */
 	import { Menu as MenuIcon, Search } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import { Countdown, IconButton, Kbd, ProjectTile } from '$lib/components/ui';
+	import { AllProjectsTile, Countdown, IconButton, Kbd, ProjectTile } from '$lib/components/ui';
 	import { AssistantToggle } from '$lib/features/assistant';
-	import { isSettings } from '$lib/features/mobile/layout';
 	import ToPhoneView from '$lib/features/mobile/ToPhoneView.svelte';
 	import NotificationBell from '$lib/features/notifications/NotificationBell.svelte';
 	import { ProjectWatch } from '$lib/features/watch';
 	import { t } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
-	import { allProjectViews, viewFromPath } from './nav';
+	import { allProjectViews, isAllProjects, projectKeyIn, viewFromPath } from './nav';
 	import UserMenu from './UserMenu.svelte';
 
-	/** One's own settings and the administration belong to no project. */
-	const project = $derived(isSettings(page.url.pathname) ? null : currentProject.project);
+	/** The wiki, one's own settings and the administration belong to no project. */
+	const project = $derived(projectKeyIn(page.url.pathname) ? currentProject.project : null);
+	const all = $derived(isAllProjects(page.url.pathname));
 	const view = $derived(viewFromPath(page.url.pathname));
 	const viewItem = $derived(allProjectViews.find((i) => i.view === view));
 </script>
@@ -36,7 +36,16 @@
 		/>
 
 		<div class="flex min-w-0 flex-1 items-center gap-2.5">
-			{#if project}
+			{#if all}
+				<AllProjectsTile projects={projects.list} size="sm" class="lg:hidden" />
+				<div class="flex min-w-0 items-baseline gap-2">
+					<span class="truncate text-sm font-semibold text-fg">{t('nav.allProjects')}</span>
+					{#if viewItem}
+						<span class="text-subtle max-sm:hidden" aria-hidden="true">/</span>
+						<span class="truncate text-sm text-muted max-sm:hidden">{t(viewItem.label)}</span>
+					{/if}
+				</div>
+			{:else if project}
 				<ProjectTile {project} size="sm" class="lg:hidden" />
 				<div class="flex min-w-0 items-baseline gap-2">
 					<span class="truncate text-sm font-semibold text-fg">{project.name}</span>

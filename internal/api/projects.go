@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -42,11 +43,22 @@ var (
 	hexColorPattern   = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
-// projectDetail is the answer of GET /projects/{id}. The members are part of every Project.
+// projectDetail is the answer of GET /projects/{id} and an entry of GET /projects?details=true. The members are part of every Project.
 type projectDetail struct {
 	store.Project
 	Statuses []store.Status `json:"statuses"`
 	Labels   []store.Label  `json:"labels"`
+}
+
+// projectDetail adds the statuses and labels to a project.
+func (a *API) projectDetail(ctx context.Context, p store.Project) (projectDetail, error) {
+	out, db := projectDetail{Project: p}, a.store.DB()
+	var err error
+	if out.Statuses, err = a.store.Statuses(ctx, db, p.ID); err != nil {
+		return out, err
+	}
+	out.Labels, err = a.store.Labels(ctx, db, p.ID)
+	return out, err
 }
 
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) error {
@@ -54,9 +66,24 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.store.Projects(r.Context(), a.store.DB(), currentUser(r).ID, archived)
+	details, err := httpx.QueryBool(r, "details", false)
 	if err != nil {
 		return err
+	}
+	ctx, db := r.Context(), a.store.DB()
+	list, err := a.store.Projects(ctx, db, currentUser(r).ID, archived)
+	if err != nil {
+		return err
+	}
+	if details {
+		out := make([]projectDetail, len(list))
+		for i, p := range list {
+			if out[i], err = a.projectDetail(ctx, p); err != nil {
+				return err
+			}
+		}
+		httpx.WriteJSON(w, http.StatusOK, out)
+		return nil
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
 	return nil
@@ -114,11 +141,8 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := projectDetail{Project: *project}
-	if out.Statuses, err = a.store.Statuses(ctx, db, id); err != nil {
-		return err
-	}
-	if out.Labels, err = a.store.Labels(ctx, db, id); err != nil {
+	out, err := a.projectDetail(ctx, *project)
+	if err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)

@@ -5,8 +5,12 @@
 	 */
 	import { ArrowUpRight, Hourglass, Lock } from '@lucide/svelte';
 	import { isRestricted, type TaskLink } from '$lib/api';
-	import { Assignees, PriorityIcon, StatusDot, TaskRef } from '$lib/components/ui';
+	import { Assignees, PriorityIcon, ProjectMark, StatusDot, TaskRef } from '$lib/components/ui';
+	import { inAllProjects } from '$lib/features/all/context';
+	import { projectFilter } from '$lib/features/all/filter.svelte';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
+	import { projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
@@ -52,7 +56,15 @@
 		drop = null
 	}: Props = $props();
 
-	const foreign = $derived(!isRestricted(task) && task.project_id !== currentProject.id);
+	/** Among all projects every card says which one it is from, and foreign is what is switched off. */
+	const everywhere = inAllProjects();
+	const project = $derived(
+		everywhere && !isRestricted(task) ? projectOf(task.project_id) : undefined
+	);
+	const foreign = $derived(
+		!isRestricted(task) &&
+			(everywhere ? !projectFilter.has(task.project_id) : task.project_id !== currentProject.id)
+	);
 	const projectKey = $derived(task.ref.slice(0, task.ref.lastIndexOf('-')));
 	const projectName = $derived(projects.byKey(projectKey)?.name ?? projectKey);
 	const color = $derived(
@@ -62,7 +74,7 @@
 	const faint = $derived(
 		!isRestricted(task) && task.status_category === 'done' ? '' : 'text-muted font-normal'
 	);
-	const status = $derived(isRestricted(task) ? undefined : currentProject.status(task.status_id));
+	const status = $derived(isRestricted(task) ? undefined : statusOf(task.status_id));
 	const box = $derived(
 		'absolute top-0 left-0 flex overflow-hidden rounded-lg border text-left shadow-xs outline-none select-none ' +
 			'transition-[opacity,box-shadow,transform] duration-200 ease-out hover:shadow-md ' +
@@ -108,6 +120,7 @@
 		aria-current={selected || undefined}
 		title={foreign ? t('graph.otherProject', { name: projectName }) : undefined}
 	>
+		{#if project}<ProjectMark {project} as="tab" />{/if}
 		<span
 			class="shrink-0 {compact ? 'w-2' : 'w-1'}"
 			style="background-color:{color}"
@@ -152,7 +165,9 @@
 						label={status?.name}
 						size={13}
 					/>
-					{#if foreign}
+					{#if project}
+						<TaskMark {task} done={task.status_category === 'done'} tip={false} />
+					{:else if foreign}
 						<span
 							class="rounded-sm bg-accent-soft px-1 font-mono text-[0.6875rem] leading-4 font-semibold tracking-tight text-accent-text tabular"
 						>

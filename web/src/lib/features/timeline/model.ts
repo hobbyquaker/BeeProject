@@ -5,7 +5,16 @@
  * Days are whole numbers (days since 1970-01-01 of the local calendar date), so a bar is plain
  * integer arithmetic and never shifts with the time zone or daylight saving.
  */
-import type { DependencyEdge, Id, Priority, Status, TaskSummary, TaskUpdate, User } from '$lib/api';
+import type {
+	DependencyEdge,
+	Id,
+	Priority,
+	Project,
+	Status,
+	TaskSummary,
+	TaskUpdate,
+	User
+} from '$lib/api';
 import { isAssigned } from '$lib/utils/assignees';
 
 const MS_PER_DAY = 86_400_000;
@@ -425,8 +434,10 @@ export function linkPath(
 
 // ── view state (kept in the URL) ────────────────────────────────────────────
 
-export type GroupBy = 'none' | 'assignee' | 'status';
+export type GroupBy = 'none' | 'project' | 'assignee' | 'status';
+/** `project` only where all projects are shown at once: there it is how the view starts. */
 export const GROUPS: readonly GroupBy[] = ['none', 'assignee', 'status'];
+export const GROUPS_OF_ALL: readonly GroupBy[] = ['project', 'none', 'assignee', 'status'];
 /** Rows by when they happen (the usual waterfall), or as the board orders them. */
 export type SortBy = 'date' | 'board';
 export const SORTS: readonly SortBy[] = ['date', 'board'];
@@ -481,14 +492,17 @@ function ids(value: string | null): number[] {
 		.filter((n) => Number.isInteger(n) && n > 0);
 }
 
-export function parseView(params: Pick<URLSearchParams, 'get'>): ViewState {
+export function parseView(
+	params: Pick<URLSearchParams, 'get'>,
+	groups: readonly GroupBy[] = GROUPS
+): ViewState {
 	const zoom = params.get('zoom') as Zoom;
 	const group = params.get('group') as GroupBy;
 	const sort = params.get('sort') as SortBy;
 	const assignee = params.get('assignee') ?? '';
 	return {
 		zoom: ZOOMS.includes(zoom) ? zoom : DEFAULT_VIEW.zoom,
-		group: GROUPS.includes(group) ? group : DEFAULT_VIEW.group,
+		group: groups.includes(group) ? group : groups[0],
 		sort: SORTS.includes(sort) ? sort : DEFAULT_VIEW.sort,
 		q: params.get('q') ?? '',
 		assignees: [
@@ -506,11 +520,15 @@ export function parseView(params: Pick<URLSearchParams, 'get'>): ViewState {
 }
 
 /** Write the view into the query, leaving other parameters (`?task=`) alone. Defaults are left out. */
-export function writeView(params: { toString(): string }, view: ViewState): URLSearchParams {
+export function writeView(
+	params: { toString(): string },
+	view: ViewState,
+	groups: readonly GroupBy[] = GROUPS
+): URLSearchParams {
 	const out = new URLSearchParams(params.toString());
 	for (const k of VIEW_KEYS) out.delete(k);
 	if (view.zoom !== DEFAULT_VIEW.zoom) out.set('zoom', view.zoom);
-	if (view.group !== DEFAULT_VIEW.group) out.set('group', view.group);
+	if (view.group !== groups[0]) out.set('group', view.group);
 	if (view.sort !== DEFAULT_VIEW.sort) out.set('sort', view.sort);
 	if (view.q.trim()) out.set('q', view.q.trim());
 	if (view.assignees.length) out.set('assignee', view.assignees.join(','));
@@ -557,11 +575,15 @@ export function matches(task: TaskSummary, view: ViewState, meId: Id | null): bo
 
 // ── rows ────────────────────────────────────────────────────────────────────
 
+/** What the timeline needs to know about a project that is a group. */
+export type GroupProject = Pick<Project, 'id' | 'key' | 'name' | 'color' | 'target_date'>;
+
 export interface GroupRow {
 	type: 'group';
 	/** Also the key for collapsing: `g:<…>`. */
 	key: string;
-	kind: 'assignee' | 'status' | 'unscheduled';
+	kind: 'project' | 'assignee' | 'status' | 'unscheduled';
+	project?: GroupProject;
 	/** Whose tasks these are: one person's, or several people's together; empty for nobody's. */
 	users?: User[];
 	status?: Status;
@@ -586,7 +608,10 @@ export interface TaskRow {
 export type Row = GroupRow | TaskRow;
 
 export interface RowOptions {
-	statuses: readonly Status[];
+	/** A column of all projects at once stands for several statuses (`ids`, see board/merged.ts). */
+	statuses: readonly (Status & { ids?: ReadonlySet<Id> })[];
+	/** For `group: 'project'`, in their order. */
+	projects?: readonly GroupProject[];
 	view: ViewState;
 	meId: Id | null;
 	/** Keys of collapsed rows: `g:<group>` and `t:<task id>`. */
@@ -622,7 +647,9 @@ const hasDate = (t: TaskSummary) =>
  */
 export function buildRows(all: readonly TaskSummary[], opts: RowOptions): Row[] {
 	const { view, statuses, meId, collapsed } = opts;
-	const statusPos = new Map(statuses.map((s, i) => [s.id, i]));
+	const statusPos = new Map(
+		statuses.flatMap((s, i) => [...(s.ids ?? [s.id])].map((id) => [id, i] as const))
+	);
 	const pos = (t: TaskSummary) => statusPos.get(t.status_id) ?? statuses.length;
 	const byPosition = (a: TaskSummary, b: TaskSummary) => a.position - b.position || a.id - b.id;
 
@@ -710,12 +737,19 @@ export function buildRows(all: readonly TaskSummary[], opts: RowOptions): Row[] 
 	};
 
 	const scheduled = entries.filter((e) => !e.unscheduled);
-	if (view.group === 'status') {
-		for (const s of statuses)
+	if (view.group === 'project') {
+		for (const project of opts.projects ?? [])
+			group(
+				{ key: `g:project:${project.id}`, kind: 'project', project },
+				scheduled.filter((e) => e.task.project_id === project.id)
+			);
+	} else if (view.group === 'status') {
+		statuses.forEach((s, i) =>
 			group(
 				{ key: `g:status:${s.id}`, kind: 'status', status: s },
-				scheduled.filter((e) => e.task.status_id === s.id)
-			);
+				scheduled.filter((e) => statusPos.get(e.task.status_id) === i)
+			)
+		);
 	} else if (view.group === 'assignee') {
 		// A task is one row, so what several people do together is a group of its own, after the
 		// groups of one person each.
@@ -747,6 +781,23 @@ export function buildRows(all: readonly TaskSummary[], opts: RowOptions): Row[] 
 		entries.filter((e) => e.unscheduled)
 	);
 	return rows;
+}
+
+/** The rows that belong to a project's group, its heading included; `to` is the first one after them. */
+export interface Span {
+	project: GroupProject;
+	from: number;
+	to: number;
+}
+export function projectSpans(rows: readonly Row[]): Span[] {
+	const out: Span[] = [];
+	rows.forEach((r, i) => {
+		if (r.type !== 'group') return;
+		if (out.length && out.at(-1)!.to === rows.length) out.at(-1)!.to = i;
+		if (r.kind === 'project' && r.project)
+			out.push({ project: r.project, from: i, to: rows.length });
+	});
+	return out;
 }
 
 /**

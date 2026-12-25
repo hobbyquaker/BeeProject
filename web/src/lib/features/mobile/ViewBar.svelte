@@ -4,17 +4,21 @@
 	 * Words only, with a line below the current one: what looks like a pill further down (the board's
 	 * columns, the shops) is a choice inside a view.
 	 */
-	import { allProjectViews } from '$lib/components/shell';
+	import { ALL, allProjectViews } from '$lib/components/shell';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { projects } from '$lib/stores/projects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { barPad, barScroll, place } from './bar';
-	import { PROJECT_VIEWS, type PhoneView } from './layout';
+	import { viewsOf, type PhoneView } from './layout';
 	import { t, viewName } from './messages';
 
 	let { projectKey, view }: { projectKey: string; view: PhoneView } = $props();
 
+	const views = $derived(viewsOf(projectKey));
 	const project = $derived(projects.byKey(projectKey));
+	const name = $derived(
+		projectKey === ALL ? core('nav.allProjects') : (project?.name ?? projectKey)
+	);
 	const open = $derived(
 		project ? tasks.inProject(project.id).reduce((n, x) => n + x.open_decision_count, 0) : 0
 	);
@@ -38,7 +42,7 @@
 		bar.style.setProperty('--pad', `${pad}px`);
 		const items = place(words, 8, pad);
 		bar.scrollTo({
-			left: barScroll(items, PROJECT_VIEWS.indexOf(view), bar.clientWidth),
+			left: barScroll(items, views.indexOf(view), bar.clientWidth),
 			behavior
 		});
 	}
@@ -72,10 +76,7 @@
 	);
 </script>
 
-<nav
-	aria-label={t('views.label', { name: project?.name ?? projectKey })}
-	class="min-w-0 flex-1 content-end self-stretch"
->
+<nav aria-label={t('views.label', { name })} class="min-w-0 flex-1 content-end self-stretch">
 	<div
 		bind:this={bar}
 		class="relative [scrollbar-width:none] overflow-x-auto overscroll-x-contain [--pad:0.75rem]"
@@ -83,7 +84,7 @@
 		onscroll={look}
 	>
 		<ul class="flex w-max px-2">
-			{#each PROJECT_VIEWS as id (id)}
+			{#each views as id (id)}
 				{const on = $derived(id === view)}
 				{const name = $derived(
 					viewName(id) ?? core(allProjectViews.find((v) => v.view === id)!.label)

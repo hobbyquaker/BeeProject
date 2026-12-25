@@ -24,7 +24,8 @@
 	interface Props {
 		filters: BoardFilters;
 		users: readonly User[];
-		labels: readonly Label[];
+		/** Each with the ids it stands for: all projects at once have several labels of the same name. */
+		labels: readonly { label: Label; ids: readonly number[] }[];
 		/** Whether anyone has tasks without an assignee (else the "nobody" toggle is noise). */
 		showNobody: boolean;
 		/** The signed-in user: "mine" lights up their picture too. */
@@ -46,6 +47,8 @@
 
 	const count = $derived(activeCount(filters));
 	const anyPerson = $derived(filters.assignees.length > 0 || filters.mine);
+	const isOn = (ids: readonly number[]) => ids.some((id) => filters.labels.includes(id));
+	const chosenLabels = $derived(labels.filter((l) => isOn(l.ids)).length);
 	const people = $derived<(User | null)[]>(showNobody ? [...users, null] : [...users]);
 </script>
 
@@ -144,8 +147,8 @@
 					<FilterChip
 						{...props}
 						toggle={false}
-						active={filters.labels.length > 0}
-						count={filters.labels.length}
+						active={chosenLabels > 0}
+						count={chosenLabels}
 						icon={Tag}
 						iconRight={ChevronDown}
 					>
@@ -155,10 +158,13 @@
 				{#if labels.length === 0}
 					<MenuLabel>{m('board.filter.noLabels')}</MenuLabel>
 				{/if}
-				{#each labels as label (label.id)}
+				{#each labels as { label, ids } (label.id)}
 					<MenuCheckItem
-						checked={filters.labels.includes(label.id)}
-						onchange={() => onchange({ ...filters, labels: toggle(filters.labels, label.id) })}
+						checked={isOn(ids)}
+						onchange={() => {
+							const rest = filters.labels.filter((id) => !ids.includes(id));
+							onchange({ ...filters, labels: isOn(ids) ? rest : [...rest, ...ids] });
+						}}
 					>
 						<LabelChip {label} />
 					</MenuCheckItem>

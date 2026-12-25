@@ -72,6 +72,9 @@ export const api = {
 		/** Active projects by default; `archived: true` lists only the archived ones. */
 		list: (opts: { archived?: boolean } = {}) =>
 			http.get<T.Project[]>('/projects', { query: { archived: opts.archived } }),
+		/** The active projects, each with its statuses and labels. */
+		details: (o?: Sig) =>
+			http.get<T.ProjectDetail[]>('/projects', { query: { details: true }, ...o }),
 		create: (data: T.ProjectCreate) => http.post<T.Project>('/projects', data),
 		get: (id: T.Id, o?: Sig) => http.get<T.ProjectDetail>(`/projects/${id}`, o),
 		update: (id: T.Id, data: T.ProjectUpdate) => http.patch<T.Project>(`/projects/${id}`, data),
@@ -108,6 +111,12 @@ export const api = {
 			opts: { includeSubtasks?: boolean; includeDone?: boolean } & Sig = {}
 		) =>
 			http.get<T.TaskSummary[]>(`/projects/${projectId}/tasks`, {
+				query: { include_subtasks: opts.includeSubtasks, include_done: opts.includeDone },
+				signal: opts.signal
+			}),
+		/** Of all active projects of the caller, in one list. */
+		listAll: (opts: { includeSubtasks?: boolean; includeDone?: boolean } & Sig = {}) =>
+			http.get<T.TaskSummary[]>('/tasks', {
 				query: { include_subtasks: opts.includeSubtasks, include_done: opts.includeDone },
 				signal: opts.signal
 			}),
@@ -166,24 +175,25 @@ export const api = {
 	},
 
 	todo: {
-		get: (projectId: T.Id, opts: { assignee?: 'me' | 'unassigned' | T.Id } & Sig = {}) =>
-			http.get<T.Todo>(`/projects/${projectId}/todo`, {
+		/** `'all'`: one ranking over all active projects of the caller. */
+		get: (scope: T.Id | 'all', opts: { assignee?: 'me' | 'unassigned' | T.Id } & Sig = {}) =>
+			http.get<T.Todo>(scope === 'all' ? '/todo' : `/projects/${scope}/todo`, {
 				query: { assignee: opts.assignee },
 				signal: opts.signal
 			})
 	},
 
 	graph: {
-		get: (projectId: T.Id, opts: { includeDone?: boolean } & Sig = {}) =>
-			http.get<T.Graph>(`/projects/${projectId}/graph`, {
+		get: (scope: T.Id | 'all', opts: { includeDone?: boolean } & Sig = {}) =>
+			http.get<T.Graph>(scope === 'all' ? '/graph' : `/projects/${scope}/graph`, {
 				query: { include_done: opts.includeDone },
 				signal: opts.signal
 			})
 	},
 
 	timeline: {
-		get: (projectId: T.Id, opts: { includeDone?: boolean } & Sig = {}) =>
-			http.get<T.Timeline>(`/projects/${projectId}/timeline`, {
+		get: (scope: T.Id | 'all', opts: { includeDone?: boolean } & Sig = {}) =>
+			http.get<T.Timeline>(scope === 'all' ? '/timeline' : `/projects/${scope}/timeline`, {
 				query: { include_done: opts.includeDone },
 				signal: opts.signal
 			})

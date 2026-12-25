@@ -18,7 +18,7 @@
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { settingsItem } from '$lib/components/shell';
+	import { ALL, settingsItem } from '$lib/components/shell';
 	import { signOut, signOutEverywhere } from '$lib/components/shell/sign-out';
 	import {
 		Avatar,
@@ -44,7 +44,7 @@
 	import { t } from './messages';
 	import { phone } from './phone.svelte';
 
-	/** Without a project only the part about the app. */
+	/** Without a project only the part about the app; `ALL` for all of them. */
 	let { projectKey = null }: { projectKey?: string | null } = $props();
 
 	const project = $derived(projectKey ? projects.byKey(projectKey) : undefined);
@@ -131,7 +131,7 @@
 		{/if}
 	</ul>
 
-	{#if projectKey}
+	{#if projectKey && projectKey !== ALL}
 		<section>
 			<h2 class={heading}>{t('more.project')}</h2>
 			<ul class={group}>
@@ -158,6 +158,8 @@
 				{/if}
 			</ul>
 		</section>
+	{/if}
+	{#if projectKey}
 		<section>
 			<h2 class={heading}>{core('nav.projects')}</h2>
 			<ul class={group}>

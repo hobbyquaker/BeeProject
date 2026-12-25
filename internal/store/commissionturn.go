@@ -130,9 +130,9 @@ func CompareWaiting(a, b *Commission) int {
 	}
 }
 
-// CommissionTurns returns the turn of every task of the project that has commissions, by task id.
-func (s *Store) CommissionTurns(ctx context.Context, q Queryer, projectID int64) (map[int64]CommissionTurn, error) {
-	list, err := s.projectCommissions(ctx, q, projectID) // by task and position
+// CommissionTurns returns the turn of every task of the projects that has commissions, by task id.
+func (s *Store) CommissionTurns(ctx context.Context, q Queryer, projectIDs ...int64) (map[int64]CommissionTurn, error) {
+	list, err := s.projectCommissions(ctx, q, projectIDs...) // by task and position
 	if err != nil {
 		return nil, err
 	}

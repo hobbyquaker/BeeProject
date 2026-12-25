@@ -1,12 +1,17 @@
-/** Opening a task from anywhere: in place when its project is open, else on its project's board. */
+/** Opening a task from anywhere: in place when its project is open (or all are), else on its project's board. */
 import { goto } from '$app/navigation';
-import { projectHref } from '$lib/components/shell/nav';
-import { currentProject } from '$lib/stores/projects.svelte';
+import { page } from '$app/state';
+import { isAllProjects, projectHref } from '$lib/components/shell/nav';
+import { currentProject, projects } from '$lib/stores/projects.svelte';
 import { taskPanel } from '$lib/stores/taskPanel.svelte';
 import { parseTaskRef } from '$lib/utils/project';
 
-const isHere = (ref: string) =>
-	currentProject.project !== null && parseTaskRef(ref)?.key === currentProject.key;
+function isHere(ref: string): boolean {
+	const key = parseTaskRef(ref)?.key;
+	if (!key) return false;
+	if (isAllProjects(page.url.pathname)) return projects.byKey(key) !== undefined;
+	return currentProject.project !== null && key === currentProject.key;
+}
 
 export function taskHref(ref: string): string {
 	if (isHere(ref)) return taskPanel.href(ref);

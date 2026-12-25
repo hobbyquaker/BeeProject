@@ -4,6 +4,8 @@
 	 * (mouse, finger, keyboard), filters kept in the URL, and live updates from the task cache.
 	 * Subtasks show as cards of their own (instead of their task's card), in a list on their task's
 	 * card, or not at all.
+	 * With `all` it is the board over all projects (`merged.ts`): their columns laid together, every card
+	 * marked with its project, and dragging only changes the status, in the card's own project.
 	 */
 	import { Plus } from '@lucide/svelte';
 	import { tick, untrack } from 'svelte';
@@ -22,6 +24,10 @@
 	import { AskButton, assistantMessages } from '$lib/features/assistant';
 	import { settleStatus } from '$lib/features/contractors/taskdone';
 	import { t } from '$lib/i18n/index.svelte';
+	import { newTaskProject, projectFilter } from '$lib/features/all/filter.svelte';
+	import NoProject from '$lib/features/all/NoProject.svelte';
+	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
+	import { allProjects, canEditIn, projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { onLive } from '$lib/stores/live.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
@@ -39,6 +45,7 @@
 	import {
 		activeCount,
 		assigneesOf,
+		groupLabels,
 		hasText,
 		matchesFilters,
 		NO_FILTERS,
@@ -57,24 +64,51 @@
 		withSubtasks,
 		type MovingCard
 	} from './model';
+	import { columnOf, DONE_SHOWN, landing, mergeCards, mergeStatuses } from './merged';
 	import { createMover } from './moves.svelte';
 	import { readView, saveView, SUBTASK_VIEWS, type SubtaskView } from './view';
 
-	const project = $derived(currentProject.project!);
-	const projectId = $derived(project.id);
-	const statuses = $derived(currentProject.statuses);
-	const canEdit = $derived(currentProject.canEdit);
+	let { all: everywhere = false }: { all?: boolean } = $props();
+
+	/** 0 stands for all projects, in what is remembered per project. */
+	const projectId = $derived(everywhere ? 0 : currentProject.project!.id);
+	const shownProjects = $derived(everywhere ? projectFilter.shown : [currentProject.project!]);
+	/** The statuses of the projects, and the columns that are drawn: the same for a single one. */
+	const realStatuses = $derived(
+		everywhere ? shownProjects.flatMap((p) => p.statuses) : currentProject.statuses
+	);
+	const merged = $derived(everywhere ? mergeStatuses(shownProjects) : []);
+	const statuses = $derived<readonly Status[]>(everywhere ? merged : realStatuses);
+	const canEdit = $derived(everywhere ? newTaskProject.options.length > 0 : currentProject.canEdit);
+	const canEditCard = (task: TaskSummary) => (everywhere ? canEditIn(task.project_id) : canEdit);
+	const statusesOf = (task: TaskSummary): readonly Status[] =>
+		everywhere ? (projectOf(task.project_id)?.statuses ?? []) : statuses;
+	/** The column a status belongs to. */
+	const columnIdOf = (statusId: Id): Id =>
+		everywhere ? (columnOf(merged, statusId)?.id ?? statusId) : statusId;
+	function landingOf(task: TaskSummary, columnId: Id): Status | undefined {
+		if (!everywhere) return statuses.find((s) => s.id === columnId);
+		const column = merged.find((c) => c.id === columnId);
+		return column && landing(statusesOf(task), column);
+	}
 
 	// ── data ────────────────────────────────────────────────────────────────
 	let loadError = $state<unknown>(null);
-	const loaded = $derived(tasks.isLoaded(projectId));
+	/** All projects: once they were all there, a new one comes in without a skeleton. */
+	let filled = $state(false);
+	const loaded = $derived(everywhere ? filled : tasks.isLoaded(projectId));
 
 	function load() {
 		loadError = null;
-		tasks.loadProject(projectId).catch((e) => (loadError = e));
+		const ids = everywhere ? allProjects.list.map((p) => p.id) : [projectId];
+		tasks
+			.loadAll(ids)
+			.then(() => (filled = true))
+			.catch((e) => (loadError = e));
 	}
+	const wanted = $derived(everywhere ? allProjects.list.map((p) => p.id).join() : `${projectId}`);
 	$effect(() => {
-		void projectId;
+		void wanted;
 		untrack(load);
 	});
 
@@ -89,8 +123,9 @@
 			})
 	});
 
-	const all = $derived(tasks.inProject(projectId));
-	const columns = $derived(buildColumns(statuses, all, mover.overrides));
+	const all = $derived(shownProjects.flatMap((p) => tasks.inProject(p.id)));
+	/** The tasks per status, project by project. */
+	const columns = $derived(buildColumns(realStatuses, all, mover.overrides));
 	const topLevelCount = $derived(all.reduce((n, x) => n + (x.parent_id === null ? 1 : 0), 0));
 	const subtaskCount = $derived(all.length - topLevelCount);
 
@@ -108,13 +143,20 @@
 
 	const last: { subtasks?: ReadonlyMap<Id, readonly TaskSummary[]> } = {};
 	const subtasks = $derived(
-		(last.subtasks = groupSubtasks(statuses, all, mover.overrides, last.subtasks))
+		(last.subtasks = groupSubtasks(realStatuses, all, mover.overrides, last.subtasks))
 	);
 	const parentOf = (task: TaskSummary) =>
 		task.parent_id === null ? undefined : tasks.get(task.parent_id);
 	const NONE: readonly TaskSummary[] = [];
 	/** Every card there is, before filtering. */
-	const cards = $derived(own ? withSubtasks(columns, subtasks) : columns);
+	const cards = $derived(drawn(columns, subtasks));
+	function drawn(
+		tops: Map<Id, TaskSummary[]>,
+		subs: ReadonlyMap<Id, readonly TaskSummary[]>
+	): Map<Id, TaskSummary[]> {
+		const byStatus = own ? withSubtasks(tops, subs) : tops;
+		return everywhere ? mergeCards(merged, byStatus) : byStatus;
+	}
 	const accents = $derived(own ? familyColors(subtasks) : new Map<Id, string>());
 
 	// ── filters (kept in the URL) ───────────────────────────────────────────
@@ -160,6 +202,7 @@
 		if (urlTimer !== undefined) clearTimeout(urlTimer);
 	});
 
+	const labelGroups = $derived(groupLabels(shownProjects.flatMap((p) => p.labels)));
 	const filterCount = $derived(activeCount(filters));
 	const filtering = $derived(filterCount > 0);
 	const needle = $derived(filters.q.trim().toLowerCase());
@@ -176,12 +219,28 @@
 				known: tasks
 			});
 	});
-	const visible = $derived.by(() => {
+	const matching = $derived.by(() => {
 		if (!filtering) return cards;
 		const out = new Map<Id, TaskSummary[]>();
 		for (const [id, list] of cards) out.set(id, list.filter(passes));
 		return out;
 	});
+	/** What all projects have finished is long: the latest first, the rest when asked for. */
+	const unfolded = new SvelteSet<Id>();
+	const cut = (statusId: Id, list: readonly TaskSummary[]) =>
+		everywhere &&
+		list.length > DONE_SHOWN + 5 &&
+		!unfolded.has(statusId) &&
+		statuses.find((s) => s.id === statusId)?.category === 'done';
+	const visible = $derived.by(() => {
+		if (!everywhere) return matching;
+		const out = new Map<Id, TaskSummary[]>();
+		for (const [id, list] of matching)
+			out.set(id, cut(id, list) ? list.slice(0, DONE_SHOWN) : list);
+		return out;
+	});
+	const moreIn = (statusId: Id) =>
+		(matching.get(statusId)?.length ?? 0) - (visible.get(statusId)?.length ?? 0);
 	/** The visible cards of tasks: what a task can be dropped between. */
 	const visibleTops = $derived.by(() => {
 		if (!own) return visible;
@@ -194,7 +253,7 @@
 		return out;
 	});
 	const cardCount = $derived([...cards.values()].reduce((n, l) => n + l.length, 0));
-	const visibleCount = $derived([...visible.values()].reduce((n, l) => n + l.length, 0));
+	const visibleCount = $derived([...matching.values()].reduce((n, l) => n + l.length, 0));
 	const hasUnassigned = $derived(
 		[...cards.values()].some((l) => l.some((x) => assigneesOf(x, parentOf(x)).length === 0))
 	);
@@ -204,6 +263,8 @@
 	let announcement = $state('');
 
 	const isSubtask = (id: Id) => tasks.get(id)?.parent_id != null;
+	/** Its place in a column is given, only the column can be chosen. */
+	const snaps = (id: Id) => everywhere || isSubtask(id);
 
 	/** The column of a card and its index among all visible cards there. */
 	function whereIs(id: Id): Place | null {
@@ -219,7 +280,7 @@
 		if (!at) return null;
 		return {
 			statusId: at.statusId,
-			index: isSubtask(id) ? 0 : (visibleTops.get(at.statusId) ?? []).findIndex((x) => x.id === id)
+			index: snaps(id) ? 0 : (visibleTops.get(at.statusId) ?? []).findIndex((x) => x.id === id)
 		};
 	}
 	function find(id: Id): TaskSummary | null {
@@ -247,9 +308,26 @@
 		void mover.move(task.id, statusId, plan.beforeId, plan.position);
 	}
 
-	const changeStatus = (task: TaskSummary, statusId: Id) => setStatus(mover, task, statusId);
+	/** The server puts a task at the end of its new column. */
+	const endOf = (statusId: Id) => (columns.get(statusId)?.at(-1)?.position ?? 0) + 1024;
+	function changeStatus(task: TaskSummary, statusId: Id) {
+		if (task.parent_id !== null) setStatus(mover, task, statusId);
+		else setStatus(mover, task, statusId, endOf(statusId));
+	}
+	/** Dropped on a column of the board over all projects: what that means in the card's own one. */
+	function land(task: TaskSummary, columnId: Id) {
+		const column = statuses.find((s) => s.id === columnId);
+		const project = projectOf(task.project_id);
+		if (!column || !project) return;
+		const status = landingOf(task, columnId);
+		const names = { project: project.name, column: column.name, ref: task.ref };
+		if (!status) return void toast.info(m('board.landedNone', names));
+		changeStatus(task, status.id);
+		if (columnIdOf(status.id) !== columnId)
+			toast.info(m('board.landed', { ...names, status: status.name }));
+	}
 	function tickOff(task: TaskSummary) {
-		const status = tickTarget(task, statuses);
+		const status = tickTarget(task, statusesOf(task));
 		if (!status) return;
 		lists.keep.add(task.id);
 		changeStatus(task, status.id);
@@ -261,7 +339,7 @@
 		if (!task) return;
 		const at = {
 			ref: task.ref,
-			status: currentProject.status(mv.statusId)?.name ?? '',
+			status: landingOf(task, mv.statusId)?.name ?? '',
 			index: Math.min(mv.index, sizeWithout(mv.statusId, mv.id)) + 1,
 			count: sizeWithout(mv.statusId, mv.id) + 1
 		};
@@ -278,9 +356,12 @@
 
 	const drag = createDrag({
 		root: () => root,
-		enabled: () => canEdit,
+		enabled(id) {
+			const task = tasks.get(id);
+			return !!task && canEditCard(task);
+		},
 		locate,
-		snaps: isSubtask,
+		snaps,
 		fixed(id) {
 			const task = tasks.get(id);
 			return !!task && followsSubtasks(task);
@@ -290,7 +371,8 @@
 		commit(id, to) {
 			const task = find(id);
 			if (!task) return;
-			if (task.parent_id !== null) changeStatus(task, to.statusId);
+			if (everywhere) land(task, to.statusId);
+			else if (task.parent_id !== null) changeStatus(task, to.statusId);
 			else place(task, to.statusId, to.index, true);
 		},
 		onEvent(e, mv) {
@@ -315,21 +397,27 @@
 	const movingCard = $derived.by((): MovingCard | null => {
 		const mv = drag.moving;
 		if (!mv || !movingTask) return null;
-		const { statusId } = mv;
-		if (!mv.snap) return { task: movingTask, statusId, index: mv.index };
+		if (!mv.snap) return { task: movingTask, statusId: mv.statusId, index: mv.index };
+		const lands = landingOf(movingTask, mv.statusId)?.id ?? movingTask.status_id;
+		/** Where the slot is: on the board over all projects not always the column pointed at. */
+		const shows = mv.mode === 'keyboard' || mv.landing;
+		const statusId = shows ? columnIdOf(lands) : mv.statusId;
 		// A subtask's place in a column is given: put it there and see where it stands.
+		const away = lands !== movingTask.status_id && movingTask.parent_id === null;
 		const there = new Map(mover.overrides).set(mv.id, {
-			status_id: statusId,
-			position: movingTask.position
+			status_id: lands,
+			position: away ? endOf(lands) : movingTask.position
 		});
-		const list = withSubtasks(columns, groupSubtasks(statuses, all, there)).get(statusId);
+		const tops = everywhere ? buildColumns(realStatuses, all, there) : columns;
+		const list = drawn(tops, groupSubtasks(realStatuses, all, there)).get(statusId);
 		return {
 			task: movingTask,
 			statusId,
 			index: (list ?? [])
 				.filter((x) => x.id === mv.id || passes(x))
 				.findIndex((x) => x.id === mv.id),
-			slot: mv.mode === 'keyboard' || mv.landing || statusId === mv.origin.statusId
+			amongAll: everywhere,
+			slot: shows || statusId === mv.origin.statusId
 		};
 	});
 	// The card vanished while it was being moved (deleted by someone, filtered away): let go.
@@ -480,11 +568,11 @@
 			}
 			case ' ':
 				e.preventDefault();
-				if (canEdit) pickUp(task);
+				if (canEditCard(task)) pickUp(task);
 				return;
 			case 'm':
 			case 'M':
-				if (!canEdit) return;
+				if (!canEditCard(task)) return;
 				e.preventDefault();
 				menuFor = task.id;
 				return;
@@ -492,7 +580,8 @@
 			case 'N':
 				if (!canEdit) return;
 				e.preventDefault();
-				addTo(task.status_id);
+				if (everywhere && canEditCard(task)) newTaskProject.choose(task.project_id);
+				addTo(columnIdOf(task.status_id));
 				return;
 		}
 	}
@@ -537,11 +626,14 @@
 		menuFor = null;
 		// Once the menu is gone, or it would take the focus out of the field again.
 		void tick().then(() =>
-			requestAnimationFrame(() => addTo(newSubtaskStatus(parent, statuses) ?? null, parent))
+			requestAnimationFrame(() => {
+				const status = newSubtaskStatus(parent, statusesOf(parent));
+				addTo(status === undefined ? null : columnIdOf(status), parent);
+			})
 		);
 	}
 
-	function send(statusId: Id, title: string, after: Id | null, parentId: Id | null) {
+	function send(projectId: Id, statusId: Id, title: string, after: Id | null, parentId: Id | null) {
 		// A subtask goes to the end of its task's list.
 		if (parentId !== null)
 			return api.tasks.create(projectId, { title, status_id: statusId, parent_id: parentId });
@@ -551,6 +643,20 @@
 	}
 
 	async function create(statusId: Id, title: string): Promise<boolean> {
+		// On the board over all projects the quick-add says for which of them it is.
+		const into = everywhere
+			? projectOf(addingTo?.project_id ?? newTaskProject.value?.id)
+			: currentProject.project;
+		const column = merged.find((c) => c.id === statusId);
+		const status = everywhere
+			? into && column && landing(into.statuses, column)
+			: statusOf(statusId);
+		if (!into) return false;
+		const names = { project: into.name, column: column?.name ?? '' };
+		if (!status) {
+			toast.info(m('board.landedNone', names));
+			return false;
+		}
 		const key = ++pendingKey;
 		const mine = run;
 		const parentId = addingTo?.id ?? null;
@@ -558,10 +664,12 @@
 		// One after another: each needs to know the one before it.
 		const before = sending;
 		const sent = before.then(async () => {
-			const task = await send(statusId, title, mine.last, parentId);
+			const task = await send(into.id, status.id, title, mine.last, parentId);
 			if (filtering) pinned.add(task.id);
 			tasks.setDetail(task);
 			mine.last = task.id;
+			if (columnIdOf(task.status_id) !== statusId)
+				toast.info(m('board.landed', { ...names, ref: task.ref, status: status.name }));
 			return task;
 		});
 		sending = sent.catch(() => {});
@@ -581,8 +689,20 @@
 		get canEdit() {
 			return canEdit;
 		},
-		get statuses() {
-			return statuses;
+		get all() {
+			return everywhere;
+		},
+		canEditCard,
+		statusesOf,
+		landing: (task, column) => landingOf(task, column.id),
+		get addProjects() {
+			return newTaskProject.options;
+		},
+		get addProject() {
+			return newTaskProject.value?.id ?? null;
+		},
+		set addProject(id) {
+			if (id !== null) newTaskProject.choose(id);
 		},
 		get tabStop() {
 			return tabStop;
@@ -635,7 +755,7 @@
 		moveTo(task, statusId, where) {
 			// The card may be rebuilt in another column: its menu must not come back with it.
 			menuFor = null;
-			if (task.parent_id !== null) return changeStatus(task, statusId);
+			if (everywhere || task.parent_id !== null) return changeStatus(task, statusId);
 			const size = (columns.get(statusId) ?? []).filter((x) => x.id !== task.id).length;
 			place(task, statusId, where === 'top' ? 0 : size, false);
 		},
@@ -672,10 +792,11 @@
 				/>
 			{/if}
 		{/snippet}
+		{#if everywhere}<ProjectFilter />{/if}
 		<BoardFilters
 			{filters}
-			users={currentProject.users}
-			labels={currentProject.labels}
+			users={everywhere ? allProjects.peopleOf(shownProjects) : currentProject.users}
+			labels={labelGroups}
 			showNobody={hasUnassigned || filters.assignees.includes('none')}
 			meId={session.user?.id ?? null}
 			onchange={setFilters}
@@ -708,6 +829,8 @@
 				</div>
 			{/each}
 		</div>
+	{:else if shownProjects.length === 0}
+		<NoProject />
 	{:else}
 		{#if topLevelCount === 0 && pending.length === 0 && addingIn === null}
 			<EmptyState
@@ -716,7 +839,7 @@
 				title={m('board.empty.title')}
 				description={canEdit ? m('board.empty.body') : m('board.empty.viewer')}
 			>
-				{#if canEdit}
+				{#if canEdit && !everywhere}
 					<AskButton
 						size="md"
 						variant="secondary"
@@ -757,6 +880,8 @@
 					{status}
 					cards={visible.get(status.id) ?? []}
 					total={cards.get(status.id)?.length ?? 0}
+					more={moreIn(status.id)}
+					onmore={() => unfolded.add(status.id)}
 					moved={movingCard}
 				/>
 			{/each}
@@ -781,7 +906,13 @@
 				{:else if !drag.moving.snap}
 					{m('board.kbd.moving')}
 				{:else}
-					{m(drag.moving.mode === 'keyboard' ? 'board.kbd.movingSubtask' : 'board.drop.hint')}
+					{m(
+						drag.moving.mode === 'keyboard'
+							? 'board.kbd.movingSubtask'
+							: everywhere
+								? 'board.drop.hintAll'
+								: 'board.drop.hint'
+					)}
 				{/if}
 			</span>
 		</div>

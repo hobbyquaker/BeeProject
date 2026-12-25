@@ -5,6 +5,7 @@
  *
  * `/dev/components` shows them all. Reuse these instead of restyling.
  */
+export { default as AllProjectsTile } from './AllProjectsTile.svelte';
 export { default as Avatar } from './Avatar.svelte';
 export { default as Assignees } from './Assignees.svelte';
 export { default as AvatarStack } from './AvatarStack.svelte';

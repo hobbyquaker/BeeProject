@@ -88,6 +88,7 @@ export const en = {
 	'date.countdown.past': { one: '{count} day ago', other: '{count} days ago' },
 
 	'nav.projects': 'Projects',
+	'nav.overview': 'Overview',
 	'nav.allProjects': 'All projects',
 	'nav.newProject': 'New project',
 	'nav.work': 'Work',

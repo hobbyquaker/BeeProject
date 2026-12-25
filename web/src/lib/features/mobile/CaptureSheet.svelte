@@ -4,23 +4,35 @@
 	 * Task 15 builds a capture dialog for the desktop; this one is made for the thumb and the camera.
 	 */
 	import { Camera, Image, UserCheck, UserPlus, X } from '@lucide/svelte';
-	import { Dialog, FormActions, ProjectTile, Select, StatusDot, toast } from '$lib/components/ui';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import {
+		Dialog,
+		FormActions,
+		ProjectMark,
+		ProjectTile,
+		Select,
+		StatusDot,
+		toast
+	} from '$lib/components/ui';
+	import { newTaskProject } from '$lib/features/all/filter.svelte';
+	import { projectOf } from '$lib/stores/allProjects.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { errorMessage } from '$lib/utils/errors';
 	import { capture } from './capture.svelte';
 	import { t } from './messages';
 
+	/** In the views over all projects one says here which of them it is for. */
+	let { all = false }: { all?: boolean } = $props();
+
 	let camera = $state<HTMLInputElement>();
 	let gallery = $state<HTMLInputElement>();
 	let field = $state<HTMLTextAreaElement>();
 
-	const project = $derived(currentProject.project);
+	const project = $derived(projectOf(capture.projectId));
 	/** Alone in a project nobody needs to say whose task it is. */
-	const shared = $derived(currentProject.users.length > 1);
+	const shared = $derived((project?.members.length ?? 0) > 1);
 	const statuses = $derived(
-		currentProject.statuses
+		(project?.statuses ?? [])
 			.filter((s) => s.category !== 'done')
 			.map((s) => ({ value: s.id, label: s.name }))
 	);
@@ -142,7 +154,24 @@
 		</div>
 
 		<div class="flex items-center gap-3">
-			{#if project}
+			{#if all && !capture.parent}
+				<Select
+					value={capture.projectId}
+					items={newTaskProject.options.map((p) => ({ value: p.id, label: p.name }))}
+					aria-label={t('new.project')}
+					class="min-w-0 flex-1"
+					onchange={(id) => {
+						newTaskProject.choose(id);
+						capture.choose(id);
+					}}
+				>
+					{#snippet item(it)}
+						{const p = $derived(projectOf(it.value))}
+						{#if p}<ProjectMark project={p} as="chip" />{/if}
+						<span class="truncate">{it.label}</span>
+					{/snippet}
+				</Select>
+			{:else if project}
 				<span class="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted">
 					<ProjectTile {project} size="sm" />
 					<span class="truncate">{project.name}</span>
@@ -155,7 +184,7 @@
 				class="w-40 shrink-0"
 			>
 				{#snippet item(it)}
-					{const s = $derived(currentProject.status(it.value))}
+					{const s = $derived(project?.statuses.find((x) => x.id === it.value))}
 					{#if s}<StatusDot category={s.category} color={s.color} label="" />{/if}
 					<span class="truncate">{it.label}</span>
 				{/snippet}

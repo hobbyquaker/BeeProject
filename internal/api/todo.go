@@ -13,6 +13,7 @@ import (
 // Todo view (docs/api.md, Todo view). The rules are in internal/todo.
 func (a *API) registerTodoRoutes(mux *http.ServeMux) {
 	a.route(mux, "GET /projects/{id}/todo", a.getTodo)
+	a.route(mux, "GET /todo", a.getTodo)
 }
 
 type todoNext struct {
@@ -49,7 +50,7 @@ type todoBlocked struct {
 }
 
 func (a *API) getTodo(w http.ResponseWriter, r *http.Request) error {
-	projectID, _, err := a.pathProject(r, store.RoleViewer)
+	projectIDs, err := a.projectScope(r)
 	if err != nil {
 		return err
 	}
@@ -58,11 +59,11 @@ func (a *API) getTodo(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, db := r.Context(), a.store.DB()
-	ranking, err := a.store.TodoRanking(ctx, db, projectID)
+	ranking, err := a.store.TodoRanking(ctx, db, projectIDs...)
 	if err != nil {
 		return err
 	}
-	turns, err := a.store.CommissionTurns(ctx, db, projectID)
+	turns, err := a.store.CommissionTurns(ctx, db, projectIDs...)
 	if err != nil {
 		return err
 	}

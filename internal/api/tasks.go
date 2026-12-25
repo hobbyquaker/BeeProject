@@ -13,6 +13,7 @@ import (
 // Tasks, subtasks, ordering (docs/api.md, Tasks). Roadmap item 7. Viewers read, members change.
 func (a *API) registerTaskRoutes(mux *http.ServeMux) {
 	a.route(mux, "GET /projects/{id}/tasks", a.listTasks)
+	a.route(mux, "GET /tasks", a.listTasks)
 	a.route(mux, "POST /projects/{id}/tasks", a.createTask)
 	// GET /tasks/by-ref/{ref}. The literal pattern would clash with /tasks/{id}/comments and its
 	// like ("by-ref" could be an id, "comments" a ref), so the router gets the general form,
@@ -58,7 +59,7 @@ func (a *API) writeTask(w http.ResponseWriter, r *http.Request, status int, task
 }
 
 func (a *API) listTasks(w http.ResponseWriter, r *http.Request) error {
-	projectID, _, err := a.pathProject(r, store.RoleViewer)
+	projectIDs, err := a.projectScope(r)
 	if err != nil {
 		return err
 	}
@@ -70,7 +71,7 @@ func (a *API) listTasks(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.store.ProjectTasks(r.Context(), a.store.DB(), projectID, includeSubtasks, includeDone)
+	list, err := a.store.ProjectTasks(r.Context(), a.store.DB(), projectIDs, includeSubtasks, includeDone)
 	if err != nil {
 		return err
 	}

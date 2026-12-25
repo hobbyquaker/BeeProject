@@ -7,7 +7,7 @@
 	import type { TaskSummary } from '$lib/api';
 	import { Assignees } from '$lib/components/ui';
 	import { providerShort, providerText } from '$lib/features/contractors/provider';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { sameAssignees } from '$lib/utils/assignees';
 	import StatusChip from '../task/StatusChip.svelte';
@@ -20,6 +20,7 @@
 
 	const board = getBoard();
 	const all = $derived(board.subtasksOf(task.id));
+	const canEdit = $derived(board.canEditCard(task));
 	const picked = $derived(
 		pickRows(all, {
 			expanded: board.lists.expanded.has(task.id),
@@ -69,11 +70,11 @@
 				break;
 			case ' ':
 				if (!sub || target.closest('button')) return;
-				if (board.canEdit) board.tick(sub);
+				if (canEdit) board.tick(sub);
 				break;
 			case 's':
 			case 'S':
-				if (!sub || !board.canEdit) return;
+				if (!sub || !canEdit) return;
 				board.subtaskMenu = sub.id;
 				break;
 			default:
@@ -90,7 +91,7 @@
 		<ul aria-label={m('board.rows.label', { ref: task.ref })}>
 			{#each picked.rows as sub (sub.id)}
 				{const done = $derived(sub.status_category === 'done')}
-				{const status = $derived(currentProject.status(sub.status_id)?.name ?? '')}
+				{const status = $derived(statusOf(sub.status_id)?.name ?? '')}
 				{const provider = $derived(done ? null : sub.commissioned)}
 				<li
 					data-row={sub.id}
@@ -99,7 +100,7 @@
 					<span data-no-drag class="flex h-5 shrink-0 items-center">
 						<StatusTick
 							task={sub}
-							canEdit={board.canEdit}
+							{canEdit}
 							size={15}
 							tabindex={-1}
 							onclick={() => board.tick(sub)}
@@ -144,14 +145,13 @@
 					     width from every row; on a touch screen it is always there and has its place. -->
 					<span
 						data-no-drag
-						class="flex h-5 shrink-0 items-center {sub.status_category === 'active' ||
-						!board.canEdit
+						class="flex h-5 shrink-0 items-center {sub.status_category === 'active' || !canEdit
 							? ''
 							: 'absolute top-1 right-1 rounded-full group-focus-within/row:bg-hover group-hover/row:bg-hover touch:relative touch:top-0 touch:right-0'}"
 					>
 						<StatusChip
 							task={sub}
-							canEdit={board.canEdit}
+							{canEdit}
 							compact
 							tabindex={-1}
 							bind:open={

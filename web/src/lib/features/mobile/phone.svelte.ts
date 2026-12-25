@@ -4,8 +4,16 @@
  */
 import { getContext, setContext, untrack } from 'svelte';
 import type { IconComponent } from '$lib/components/ui';
+import { ALL } from '$lib/components/shell/nav';
 import { viewport } from '$lib/stores/viewport.svelte';
-import { isProjectView, layoutRedirect, type Address, type Area, type PhoneView } from './layout';
+import {
+	isProjectView,
+	layoutRedirect,
+	viewsOf,
+	type Address,
+	type Area,
+	type PhoneView
+} from './layout';
 
 function read(key: string): string | null {
 	try {
@@ -42,7 +50,7 @@ class Remembered<T extends string> {
 
 /** `desktop`: the full view was chosen on this phone, until it is taken back. */
 const layout = new Remembered<'desktop'>('bee.layout');
-/** The project the phone opens with. */
+/** The project the phone opens with, `ALL` for all of them. */
 const project = new Remembered<string>('bee.project');
 /** The area the app was left in, and where one was in it: it starts there, and so do the tabs. */
 const area = new Remembered<Exclude<Area, 'more'>>('bee.phone.area');
@@ -53,6 +61,8 @@ const views = new Remembered<string>('bee.phone.views');
 const assistant = new Remembered<'ready'>('bee.phone.assistant');
 /** Whose tasks, in the form of the `?who=` parameter. */
 const who = new Remembered<string>('bee.phone.who');
+/** Keys are written in capitals, `ALL` is not one. */
+const nameOf = (key: string) => (key === ALL ? ALL : key.toUpperCase());
 function viewsByProject(): Record<string, unknown> {
 	try {
 		return { ...JSON.parse(views.value ?? '{}') };
@@ -99,12 +109,14 @@ export const phone = {
 	assistant,
 	/** The view a project was left in; the tasks when it is new here. */
 	lastView(key: string): PhoneView {
-		const view = viewsByProject()[key.toUpperCase()];
-		return typeof view === 'string' && isProjectView(view) ? view : 'todo';
+		const view = viewsByProject()[nameOf(key)];
+		return typeof view === 'string' && isProjectView(view) && viewsOf(key).includes(view)
+			? view
+			: 'todo';
 	},
 	rememberView(key: string, view: PhoneView) {
 		if (phone.lastView(key) !== view)
-			views.value = JSON.stringify({ ...viewsByProject(), [key.toUpperCase()]: view });
+			views.value = JSON.stringify({ ...viewsByProject(), [nameOf(key)]: view });
 	},
 	who,
 	shoppingBy,

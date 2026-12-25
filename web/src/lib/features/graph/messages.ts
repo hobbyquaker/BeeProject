@@ -9,6 +9,7 @@ export const t = defineMessages({
 		'graph.zoomOut': 'Zoom out',
 		'graph.fit': 'Fit to view',
 		'graph.legend': 'Colours',
+		'graph.others': 'Other projects',
 		'graph.otherProject': 'From the project {name}',
 		'graph.blocked': 'Still waiting for something',
 		'graph.waitsFor': {
@@ -78,6 +79,7 @@ export const t = defineMessages({
 		'graph.zoomOut': 'Verkleinern',
 		'graph.fit': 'Alles zeigen',
 		'graph.legend': 'Farben',
+		'graph.others': 'Andere Projekte',
 		'graph.otherProject': 'Aus dem Projekt {name}',
 		'graph.blocked': 'Wartet noch auf etwas',
 		'graph.waitsFor': {

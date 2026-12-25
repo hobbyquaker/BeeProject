@@ -18,6 +18,11 @@ export const m = defineMessages({
 		'board.rows.help':
 			'Arrow keys move in the list, Space ticks it off, S changes the status, Escape goes back to the card.',
 		'board.drop.status': 'Set to “{status}”',
+		'board.drop.none': 'Its project has no such column',
+		'board.drop.hintAll':
+			'Dragging changes the status. The order is set on the board of the project.',
+		'board.landed': '“{project}” has no column “{column}”. {ref} is in “{status}” now.',
+		'board.landedNone': '“{project}” has no column like “{column}”.',
 		'board.drop.hint': 'Dragging a subtask only changes its status. Its order is set in its task.',
 		'board.columns': 'Board columns',
 		'board.column.count': { one: '{count} task', other: '{count} tasks' },
@@ -25,8 +30,10 @@ export const m = defineMessages({
 		'board.column.empty': 'Nothing here',
 		'board.column.emptyFiltered': 'Nothing matches',
 		'board.column.drop': 'Drop it here',
+		'board.column.more': { one: 'Show {count} more', other: 'Show {count} more' },
 
 		'board.add': 'Add a task',
+		'board.add.project': 'Project of the new task',
 		'board.add.in': 'Add a task to “{status}”',
 		'board.add.subtaskOf': 'New subtask of “{title}”',
 		'board.add.placeholder': 'What needs doing?',
@@ -128,6 +135,11 @@ export const m = defineMessages({
 		'board.rows.help':
 			'Mit den Pfeiltasten bewegst du dich in der Liste, die Leertaste hakt ab, S ändert den Status, Escape führt zurück zur Karte.',
 		'board.drop.status': 'Auf „{status}“ setzen',
+		'board.drop.none': 'Diese Spalte gibt es in dem Projekt nicht',
+		'board.drop.hintAll':
+			'Ziehen ändert den Status. Die Reihenfolge legst du auf dem Board des Projekts fest.',
+		'board.landed': '„{project}“ hat keine Spalte „{column}“. {ref} steht jetzt in „{status}“.',
+		'board.landedNone': '„{project}“ hat keine Spalte wie „{column}“.',
 		'board.drop.hint':
 			'Ziehen ändert bei Teilaufgaben nur den Status. Die Reihenfolge legst du in der Aufgabe fest.',
 		'board.columns': 'Spalten des Boards',
@@ -136,8 +148,10 @@ export const m = defineMessages({
 		'board.column.empty': 'Hier ist nichts',
 		'board.column.emptyFiltered': 'Nichts passt',
 		'board.column.drop': 'Hier ablegen',
+		'board.column.more': { one: '{count} weitere zeigen', other: '{count} weitere zeigen' },
 
 		'board.add': 'Aufgabe hinzufügen',
+		'board.add.project': 'Projekt der neuen Aufgabe',
 		'board.add.in': 'Aufgabe in „{status}“ hinzufügen',
 		'board.add.subtaskOf': 'Neue Teilaufgabe von „{title}“',
 		'board.add.placeholder': 'Was ist zu tun?',

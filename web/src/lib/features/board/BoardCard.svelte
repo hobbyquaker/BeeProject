@@ -6,11 +6,14 @@
 	 */
 	import { Ellipsis } from '@lucide/svelte';
 	import type { TaskSummary } from '$lib/api';
+	import { ProjectMark } from '$lib/components/ui';
 	import { providerText } from '$lib/features/contractors/provider';
 	import { formatDate, t } from '$lib/i18n/index.svelte';
+	import { projectOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { nameList } from '$lib/utils/assignees';
+	import { projectColor } from '$lib/utils/projectColor';
 	import CardFace from './CardFace.svelte';
 	import CardMenu from './CardMenu.svelte';
 	import { getBoard } from './context';
@@ -21,6 +24,12 @@
 	let { task, source = false }: { task: TaskSummary; source?: boolean } = $props();
 
 	const board = getBoard();
+	const canEdit = $derived(board.canEditCard(task));
+	/**
+	 * On the board over all projects every card says which one it is from (D-44). Colour means the project
+	 * there and nothing else, so the subtasks of one task have no colour of their own.
+	 */
+	const project = $derived(board.all ? projectOf(task.project_id) : undefined);
 	const menuOpen = $derived(board.menuFor === task.id);
 	const parent = $derived(board.parentOf(task));
 	const isSubtask = $derived(task.parent_id !== null);
@@ -34,6 +43,7 @@
 		[
 			task.ref,
 			task.title,
+			project?.name,
 			parent ? m('board.card.subtaskOf', { task: `${parent.ref} ${parent.title}` }) : null,
 			t(`priority.${task.priority}`),
 			task.status_category === 'done' ? m('board.card.done') : null,
@@ -91,9 +101,14 @@
 		class="bee-card group/card relative overflow-clip rounded-xl border bg-surface shadow-xs transition-[border-color,box-shadow,background-color] duration-150 hover:shadow-sm {lit
 			? 'border-[color-mix(in_oklab,var(--family)_65%,var(--line))] !bg-[color-mix(in_oklab,var(--family)_7%,var(--surface))]'
 			: 'border-line hover:border-line-strong'}"
-		style={family === null ? undefined : `--family: ${board.accent(family)}`}
+		data-project-color={project ? projectColor(project) : undefined}
+		style={family === null
+			? undefined
+			: `--family: ${project ? 'var(--project)' : board.accent(family)}`}
 	>
-		{#if family !== null}
+		{#if project}
+			<ProjectMark {project} as="tab" />
+		{:else if family !== null}
 			<span class="absolute inset-y-0 left-0 w-[3px] bg-[var(--family)]" aria-hidden="true"></span>
 		{/if}
 		<a
@@ -104,7 +119,7 @@
 			aria-describedby="bee-board-kbd-help"
 			class="block rounded-xl px-3 -outline-offset-2 select-none {isSubtask
 				? 'pt-1.5 pb-2'
-				: 'pt-2.5 pb-3'} [-webkit-touch-callout:none] {board.canEdit ? 'cursor-grab' : ''}"
+				: 'pt-2.5 pb-3'} [-webkit-touch-callout:none] {canEdit ? 'cursor-grab' : ''}"
 			onclick={(e) => board.open(task, e)}
 			onkeydown={(e) => board.keydown(e, task)}
 			onfocus={() => {
@@ -122,7 +137,7 @@
 		{#if board.view !== 'own' && !isSubtask}
 			<SubtaskList {task} />
 		{/if}
-		{#if board.canEdit}
+		{#if canEdit}
 			<div
 				data-no-drag
 				class="absolute transition-opacity duration-100 touch:top-0.5 {isSubtask

@@ -9,7 +9,7 @@
 	import type { Status, TaskSummary } from '$lib/api';
 	import { Badge } from '$lib/components/ui';
 	import { t as core } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { viewport } from '$lib/stores/viewport.svelte';
 	import { t } from './messages';
 	import StatusMenu from './StatusMenu.svelte';
@@ -32,7 +32,7 @@
 		onchange
 	}: Props = $props();
 
-	const status = $derived(currentProject.status(task.status_id));
+	const status = $derived(statusOf(task.status_id));
 	const name = $derived(status?.name ?? core(`category.${task.status_category}`));
 	const worded = $derived(
 		task.status_category === 'active' || (task.status_category === 'ready' && !compact)

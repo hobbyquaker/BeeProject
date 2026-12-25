@@ -2,7 +2,7 @@
 	/** The status mark of a subtask as its tick: one click is done, another one takes it back. */
 	import type { TaskSummary } from '$lib/api';
 	import { StatusDot } from '$lib/components/ui';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { t } from './messages';
 
 	interface Props {
@@ -14,7 +14,7 @@
 		onclick: () => void;
 	}
 	let { task, canEdit, size = 17, tabindex, onclick }: Props = $props();
-	const status = $derived(currentProject.status(task.status_id));
+	const status = $derived(statusOf(task.status_id));
 </script>
 
 {#if canEdit}

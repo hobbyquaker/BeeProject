@@ -286,6 +286,8 @@ export interface MovingCard {
 	statusId: Id;
 	/** A task: among the tasks of the column. A subtask: among all its cards. Without itself. */
 	index: number;
+	/** A task, too, has its place among all cards (the board over all projects). */
+	amongAll?: boolean;
 	/** False: the column as a whole is the target, no place in it. */
 	slot?: boolean;
 }
@@ -310,7 +312,7 @@ export function renderItems(
 	for (const task of visible) {
 		const source = moving?.task.id === task.id;
 		if (moving && !source) {
-			const counts = moving.task.parent_id !== null || task.parent_id === null;
+			const counts = moving.amongAll || moving.task.parent_id !== null || task.parent_id === null;
 			if (open && n === moving.index) slot();
 			if (counts) n++;
 		}

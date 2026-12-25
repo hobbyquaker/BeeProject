@@ -19,6 +19,7 @@
 	import type { Priority, StatusCategory, User } from '$lib/api';
 	import { PRIORITIES, STATUS_CATEGORIES } from '$lib/api';
 	import {
+		AllProjectsTile,
 		Avatar,
 		Assignees,
 		AvatarStack,
@@ -212,6 +213,15 @@
 					</div>
 				</div>
 			{/each}
+		</div>
+		<div class="flex items-center gap-3 text-[0.8125rem] text-muted">
+			{#each ['sm', 'md', 'lg'] as const as size (size)}
+				<AllProjectsTile
+					{size}
+					projects={PROJECT_COLORS.slice(0, 4).map((color, id) => ({ id, color }))}
+				/>
+			{/each}
+			AllProjectsTile
 		</div>
 		<!-- Beside the left edge that the subtasks of one task share. -->
 		<div class="grid w-full gap-3 sm:grid-cols-3">

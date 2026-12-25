@@ -5,24 +5,31 @@
 	 *
 	 * With `?focus=EG2-1` it shows one task: its subtasks and what they wait for. There the order
 	 * can also be made, by drawing an arrow from one card to the next (`GraphPort`).
+	 *
+	 * With `all` it shows all projects, each in a frame; the focus on one task is its project's graph.
 	 */
 	import { Focus, Maximize, Minus, PanelRightOpen, Plus, Waypoints, X } from '@lucide/svelte';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { isRestricted, STATUS_CATEGORIES, type Id, type TaskLink } from '$lib/api';
-	import { projectHref } from '$lib/components/shell';
+	import { ALL, projectHref } from '$lib/components/shell';
 	import {
 		Button,
 		EmptyState,
 		ErrorState,
 		IconButton,
 		PageHeader,
+		ProjectMark,
 		Spinner,
 		StatusDot,
 		Switch,
 		TaskRef
 	} from '$lib/components/ui';
+	import { projectFilter } from '$lib/features/all/filter.svelte';
+	import NoProject from '$lib/features/all/NoProject.svelte';
+	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
+	import { projectColor } from '$lib/utils/projectColor';
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
@@ -50,10 +57,12 @@
 		chainOf,
 		curve,
 		layoutGraph,
+		layoutProjects,
 		neighbour,
 		NODE_H,
 		NODE_W,
 		type Direction,
+		type FramedLayout,
 		type GraphLayout,
 		type Placed
 	} from './layout';
@@ -75,16 +84,20 @@
 		type View
 	} from './view';
 
+	let { all: everywhere = false }: { all?: boolean } = $props();
+
 	const onPhone = inPhoneFrame();
+	/** The frame of cards whose project is not on screen, or not visible at all. */
+	const OTHERS = 'others';
 	const graph = new DependencyGraph();
-	const projectId = $derived(currentProject.project!.id);
-	const focusRef = $derived(page.url.searchParams.get('focus'));
+	const projectId = $derived(everywhere ? 0 : currentProject.project!.id);
+	const focusRef = $derived(everywhere ? null : page.url.searchParams.get('focus'));
 	/** One task with its finished steps is still a small picture; a whole project is not. */
 	const includeDone = $derived.by(() => {
 		const done = page.url.searchParams.get('done');
 		return done === null ? focusRef !== null : done === '1';
 	});
-	$effect(() => graph.open(projectId, includeDone));
+	$effect(() => graph.open(everywhere ? 'all' : projectId, includeDone));
 	$effect(() => graph.connect());
 
 	function go(change: (params: URLSearchParams) => void, replace: boolean) {
@@ -100,10 +113,10 @@
 	}
 
 	// ── the task in focus ──
-	const loaded = $derived(graph.loaded && tasks.isLoaded(projectId));
+	const loaded = $derived(graph.loaded && (everywhere || tasks.isLoaded(projectId)));
 	/** The cards in the picture; not those of other projects at its edge. */
 	const count = $derived.by(() => {
-		const n = loaded ? layout.nodes.filter((x) => !x.outside).length : 0;
+		const n = loaded ? layout.nodes.filter((x) => !x.outside && isShown(x.id)).length : 0;
 		return n > 0 ? t('graph.count', { count: n }) : null;
 	});
 	const parent = $derived.by(() => {
@@ -151,13 +164,38 @@
 	let frame = $state({ width: 0, height: 0 });
 	let frameEl = $state<HTMLElement>();
 	const portrait = $derived(viewport.isMobile);
-	const ids = $derived([...graph.nodes.keys()]);
+	/** Of all projects those that are switched on; a card of another one only where an arrow leads to it. */
+	const isShown = (id: Id) => {
+		const task = everywhere ? graph.nodes.get(id) : undefined;
+		return !everywhere || (!!task && !isRestricted(task) && projectFilter.has(task.project_id));
+	};
+	const lines = $derived(
+		everywhere ? graph.edges.filter((e) => isShown(e.from) || isShown(e.to)) : graph.edges
+	);
+	const ids = $derived(
+		everywhere
+			? [...new Set(lines.flatMap((e) => [e.from, e.to]))].sort((a, b) => a - b)
+			: [...graph.nodes.keys()]
+	);
+	const frames = $derived(everywhere ? projectFrames() : []);
+	function projectFrames(): { key: string; ids: Id[] }[] {
+		const inProject = (projectId: Id) =>
+			ids.filter((id) => {
+				const task = graph.nodes.get(id);
+				return !!task && !isRestricted(task) && task.project_id === projectId;
+			});
+		return [
+			...projectFilter.shown.map((p) => ({ key: `${p.id}`, ids: inProject(p.id) })),
+			{ key: OTHERS, ids: ids.filter((id) => !isShown(id)) }
+		];
+	}
+	const projectOfFrame = (key: string) => projectFilter.shown.find((p) => `${p.id}` === key);
 	const edgeList = (list: readonly { from: Id; to: Id }[]) =>
 		list.map((e) => `${e.from}>${e.to}`).join();
 	const shape = $derived(
 		(focus
 			? `${focus.parent}:${focus.linked}|${focus.loose}|${focus.before}|${focus.after}|${edgeList(focus.edges)}`
-			: `${ids}|${edgeList(graph.edges)}`) + portrait
+			: `${ids}|${edgeList(lines)}|${frames.map((f) => `${f.key}:${f.ids}`)}`) + portrait
 	);
 	const focusLayout = $derived.by(() => {
 		void shape;
@@ -165,8 +203,13 @@
 	});
 	const layout: GraphLayout = $derived.by(() => {
 		void shape;
-		return focusLayout ?? untrack(() => layoutGraph(ids, graph.edges, portrait ? 0.6 : 1.7));
+		if (focusLayout) return focusLayout;
+		return untrack(() => {
+			const aspect = portrait ? 0.6 : 1.7;
+			return everywhere ? layoutProjects(frames, lines, aspect) : layoutGraph(ids, lines, aspect);
+		});
 	});
+	const framed = $derived(everywhere ? (layout as FramedLayout).frames : []);
 	const cardW = $derived(focus ? FOCUS_W : NODE_W);
 	const cardH = $derived(focus ? FOCUS_H : NODE_H);
 	const keyOf = (n: Placed) => n.key ?? `${n.id}`;
@@ -216,7 +259,7 @@
 	let shownLayout: GraphLayout | null = null;
 	let shownRoom: { width: number; height: number } | null = null;
 	$effect(() => {
-		const key = `${projectId}|${includeDone}|${parentId}|${portrait}`;
+		const key = `${everywhere ? projectFilter.shown.map((p) => p.id) : projectId}|${includeDone}|${parentId}|${portrait}`;
 		if (!loaded || !frameEl || layout.nodes.length === 0) return;
 		if (focusRef && !focus) return;
 		// What stands above the picture came or went with this very change, and the bound size only
@@ -277,10 +320,16 @@
 		const id = hovered ?? focused ?? openId ?? arrived;
 		return id !== null && layout.nodes.some((n) => n.id === id) ? id : null;
 	});
-	const chain = $derived(centre === null ? null : chainOf(centre, focus?.reach ?? graph.edges));
+	const chain = $derived(centre === null ? null : chainOf(centre, focus?.reach ?? lines));
 	const inChain = (id: Id) => id === centre || !!chain?.before.has(id) || !!chain?.after.has(id);
-	function edgeKind(from: Id, to: Id): 'plain' | 'before' | 'after' | 'dim' {
-		if (!chain) return 'plain';
+	/** An arrow from one project to another stands out: nobody sees it in either project's own list. */
+	const crosses = (from: Id, to: Id) => {
+		const [a, b] = [graph.nodes.get(from), graph.nodes.get(to)];
+		if (!everywhere || !a || !b) return false;
+		return isRestricted(a) || isRestricted(b) || a.project_id !== b.project_id;
+	};
+	function edgeKind(from: Id, to: Id): 'plain' | 'cross' | 'before' | 'after' | 'dim' {
+		if (!chain) return crosses(from, to) ? 'cross' : 'plain';
 		if (focus && to === parentId && !inside.has(from))
 			return from === centre ? 'after' : chain.before.has(from) ? 'before' : 'dim';
 		if (focus && from === parentId && !inside.has(to))
@@ -302,6 +351,7 @@
 	);
 	const strokes = {
 		plain: 'var(--edge)',
+		cross: 'var(--muted)',
 		dim: 'var(--edge)',
 		before: 'var(--warning)',
 		after: 'var(--info)'
@@ -516,7 +566,7 @@
 			e.preventDefault();
 			const to = focusLayout
 				? step(focusLayout, id, arrows[e.key])
-				: neighbour(layout, id, arrows[e.key]);
+				: neighbour(layout, id, arrows[e.key], everywhere);
 			if (to !== null) focusCard(to);
 		} else if (e.key === '+' || e.key === '=') zoomBy(1.3);
 		else if (e.key === '-') zoomBy(1 / 1.3);
@@ -588,9 +638,12 @@
 				</div>
 			{/if}
 		{/snippet}
+		{#if everywhere}<ProjectFilter class="phone:-mx-4 phone:px-4" />{/if}
 	</PageHeader>
 
-	{#if graph.error}
+	{#if everywhere && projectFilter.shown.length === 0}
+		<NoProject />
+	{:else if graph.error}
 		<ErrorState error={graph.error} onretry={() => graph.reload()} />
 	{:else if focusRef && loaded && !focus}
 		{#if !parent}
@@ -619,7 +672,10 @@
 			title={graph.onlyDone ? t('graph.empty.open') : t('graph.empty.title')}
 			description={graph.onlyDone ? t('graph.empty.openText') : t('graph.empty.text')}
 		>
-			<Button variant="primary" href={projectHref(currentProject.project!.key, 'board')}>
+			<Button
+				variant="primary"
+				href={projectHref(everywhere ? ALL : currentProject.project!.key, 'board')}
+			>
 				{t('graph.toBoard')}
 			</Button>
 			{#if graph.onlyDone}
@@ -679,6 +735,32 @@
 						: ''}"
 					style="width:{layout.width}px;height:{layout.height}px;transform:translate({view.x}px,{view.y}px) scale({view.k})"
 				>
+					{#each framed as box (box.key)}
+						{const project = $derived(projectOfFrame(box.key))}
+						<div
+							class="pointer-events-none absolute top-0 left-0 rounded-2xl border {project
+								? ''
+								: 'border-dashed border-line-strong'}"
+							data-project-color={project ? projectColor(project) : undefined}
+							style="width:{box.width}px;height:{box.height}px;transform:translate({box.x}px,{box.y}px);{project
+								? 'border-color:color-mix(in oklab,var(--project) 55%,var(--line));background:color-mix(in oklab,var(--project-fill) 22%,transparent)'
+								: ''}"
+						>
+							<h2
+								class="flex h-12 items-center gap-[0.5em] px-5 font-semibold whitespace-nowrap text-fg"
+								style="font-size:{14 / Math.min(Math.max(view.k, 0.5), 1)}px"
+							>
+								{#if project}
+									<ProjectMark
+										{project}
+										as="chip"
+										class="!h-auto !rounded-[0.3em] !px-[0.45em] !py-[0.1em] !text-[0.85em]"
+									/>
+								{/if}
+								<span class="truncate">{project?.name ?? t('graph.others')}</span>
+							</h2>
+						</div>
+					{/each}
 					{#if focusLayout?.frame}
 						{const box = $derived(focusLayout.frame)}
 						<div

@@ -579,7 +579,8 @@ export function createMock(
 		if (path === '/users') return { status: 200, body: users };
 		if (path === '/projects' && method === 'GET') {
 			const archived = query.get('archived') === 'true';
-			return { status: 200, body: projects.filter((p) => p.archived === archived).map(summary) };
+			const list = projects.filter((p) => p.archived === archived);
+			return { status: 200, body: query.get('details') === 'true' ? list : list.map(summary) };
 		}
 		if (path === '/projects' && method === 'POST') {
 			const key = String(body.key ?? '');
@@ -608,6 +609,31 @@ export function createMock(
 				emit('project.deleted', { project_id: p.id });
 				return { status: 204 };
 			}
+		}
+		if (method === 'GET' && (r = m(/^\/(tasks|todo|graph|timeline)$/))) {
+			const active = projects.filter((p) => !p.archived);
+			const mine = tasks.filter((t) => active.some((p) => p.id === t.project_id));
+			const edges = mine.flatMap((t) =>
+				(details.get(t.id)?.blocked_by ?? []).map((from) => ({ from, to: t.id }))
+			);
+			if (r[1] === 'tasks') {
+				const subs = query.get('include_subtasks') === 'true';
+				return { status: 200, body: mine.filter((t) => subs || t.parent_id === null) };
+			}
+			if (r[1] === 'todo') {
+				const lists = active.map(todo);
+				return {
+					status: 200,
+					body: {
+						next: lists.flatMap((l) => l.next),
+						waiting_for_provider: lists.flatMap((l) => l.waiting_for_provider),
+						blocked: lists.flatMap((l) => l.blocked)
+					}
+				};
+			}
+			if (r[1] === 'timeline') return { status: 200, body: { tasks: mine, edges } };
+			const ids = new Set(edges.flatMap((e) => [e.from, e.to]));
+			return { status: 200, body: { nodes: tasks.filter((t) => ids.has(t.id)), edges } };
 		}
 		if (
 			(r = m(

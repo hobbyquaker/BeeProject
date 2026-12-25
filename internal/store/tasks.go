@@ -172,18 +172,19 @@ func (s *Store) TaskIDByRef(ctx context.Context, q Queryer, projectKey string, n
 	return id, notFound(err)
 }
 
-// ProjectTasks returns the board's data: the project's top-level tasks (with the subtasks when
+// ProjectTasks returns the board's data: the projects' top-level tasks (with the subtasks when
 // includeSubtasks is set), without the done ones unless includeDone is set, in board order:
-// by column, then by position. It is one query, however many tasks there are.
-func (s *Store) ProjectTasks(ctx context.Context, q Queryer, projectID int64, includeSubtasks, includeDone bool) ([]TaskSummary, error) {
-	tail := `WHERE t.project_id = ?`
+// by column, then by position. It is one query, however many tasks and projects there are.
+func (s *Store) ProjectTasks(ctx context.Context, q Queryer, projectIDs []int64, includeSubtasks, includeDone bool) ([]TaskSummary, error) {
+	in, args := In(projectIDs)
+	tail := `WHERE t.project_id IN (` + in + `)`
 	if !includeSubtasks {
 		tail += ` AND t.parent_id IS NULL`
 	}
 	if !includeDone {
 		tail += ` AND s.category <> 'done'`
 	}
-	return s.TaskSummaries(ctx, q, tail+` ORDER BY s.position, t.position, t.id`, projectID)
+	return s.TaskSummaries(ctx, q, tail+` ORDER BY s.position, t.position, t.id`, args...)
 }
 
 // taskRow is the stored task with what changes need to know about its status and project.

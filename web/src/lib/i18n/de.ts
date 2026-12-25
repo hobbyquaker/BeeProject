@@ -92,6 +92,7 @@ export const de: Record<keyof typeof en, Message> = {
 	'date.countdown.past': { one: 'vor {count} Tag', other: 'vor {count} Tagen' },
 
 	'nav.projects': 'Projekte',
+	'nav.overview': 'Übersicht',
 	'nav.allProjects': 'Alle Projekte',
 	'nav.newProject': 'Neues Projekt',
 	'nav.work': 'Arbeiten',

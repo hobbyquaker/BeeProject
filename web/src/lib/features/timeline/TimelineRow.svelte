@@ -5,9 +5,12 @@
 	 * component only draws it and reports pointer and key input to the view.
 	 */
 	import { Check, ChevronRight, Flag, Lock, TriangleAlert } from '@lucide/svelte';
-	import { Assignees, StatusDot, TaskRef, Tooltip } from '$lib/components/ui';
+	import { Assignees, ProjectMark, StatusDot, Tooltip } from '$lib/components/ui';
+	import { inAllProjects } from '$lib/features/all/context';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { formatDate } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
+	import { projectOf, statusOf } from '$lib/stores/allProjects.svelte';
+	import { projectColor } from '$lib/utils/projectColor';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tt } from './messages';
 	import { dateOfDay, type Bar, type DragMode, type TaskRow, type Violation } from './model';
@@ -26,6 +29,8 @@
 		canEdit: boolean;
 		/** Narrow screen: only the title on the left. */
 		compact: boolean;
+		/** The row stands below the heading of its project. */
+		underProject?: boolean;
 		/** Being dragged or moved by keyboard right now. */
 		active: boolean;
 		/** The dependency its dates contradict, if any. */
@@ -46,6 +51,7 @@
 		dayWidth,
 		canEdit,
 		compact,
+		underProject = false,
 		active,
 		violation,
 		onstart,
@@ -56,7 +62,9 @@
 	}: Props = $props();
 
 	const task = $derived(row.task);
-	const status = $derived(currentProject.status(task.status_id));
+	const status = $derived(statusOf(task.status_id));
+	const everywhere = inAllProjects();
+	const project = $derived(everywhere ? projectOf(task.project_id) : undefined);
 	const done = $derived(task.status_category === 'done');
 	const sub = $derived(row.depth === 1);
 
@@ -103,8 +111,13 @@
 >
 	<div
 		class="tl-cell"
+		data-project-color={project ? projectColor(project) : undefined}
 		style="width:{leftWidth}px;padding-left:{(compact ? 6 : 10) + row.depth * 18}px"
 	>
+		{#if project}
+			<!-- A band down the rows of a project. -->
+			<span class="absolute inset-y-0 left-0 w-1 bg-project" aria-hidden="true"></span>
+		{/if}
 		{#if row.children > 0}
 			<button
 				type="button"
@@ -134,7 +147,11 @@
 			class="flex min-w-0 flex-1 items-baseline gap-2 rounded-sm py-1 outline-offset-1"
 			title={task.title}
 		>
-			{#if !compact}<TaskRef ref={task.ref} {done} />{/if}
+			{#if !compact}
+				<TaskMark {task} {done} tip={false} class="shrink-0" />
+			{:else if project && !underProject}
+				<ProjectMark {project} as="chip" class="self-center" />
+			{/if}
 			<span
 				class="truncate {sub ? 'text-[0.8125rem]' : 'text-sm font-medium'} {done
 					? 'text-muted'

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** One status as a column: its name and count, the quick-add, and the cards. */
 	import type { Status, TaskSummary } from '$lib/api';
-	import { Spinner, StatusDot, Tooltip } from '$lib/components/ui';
+	import { Button, Spinner, StatusDot, Tooltip } from '$lib/components/ui';
 	import BoardCard from './BoardCard.svelte';
 	import CardFace from './CardFace.svelte';
 	import { getBoard } from './context';
@@ -15,10 +15,13 @@
 		cards: readonly TaskSummary[];
 		/** How many cards the column has without filters. */
 		total: number;
+		/** So many more pass the filters and are not shown yet. */
+		more?: number;
+		onmore?: () => void;
 		/** The card being moved (it may come from another column), and where to. */
 		moved: MovingCard | null;
 	}
-	let { status, cards, total, moved }: Props = $props();
+	let { status, cards, total, more = 0, onmore, moved }: Props = $props();
 
 	const board = getBoard();
 	const moving = $derived(board.drag.moving);
@@ -42,7 +45,9 @@
 	const target = $derived(moving?.statusId === status.id);
 	/** A subtask is carried over this column: a drop gives it this status, wherever it is. */
 	const setsStatus = $derived(target && moved?.slot === false);
-	const shown = $derived(cards.length);
+	/** What the card over this column would get, by its own project's name. */
+	const lands = $derived(setsStatus && moved ? board.landing(moved.task, status) : undefined);
+	const shown = $derived(cards.length + more);
 	/** Cards of subtasks among them. */
 	const subtasks = $derived(cards.reduce((n, x) => n + (x.parent_id === null ? 0 : 1), 0));
 	const empty = $derived(items.length === 0 && pending.length === 0);
@@ -90,10 +95,12 @@
 		<StatusDot category={status.category} color={status.color} label="" />
 		<h2 class="min-w-0 truncate text-[0.8125rem] font-semibold text-fg">{status.name}</h2>
 		<Tooltip
-			text={shown === total
-				? m('board.column.count', { count: total - subtasks }) +
-					(subtasks ? ` · ${m('board.countSubtasks', { count: subtasks })}` : '')
-				: m('board.column.countOf', { shown, count: total })}
+			text={shown === total && (more > 0 || board.all)
+				? m('board.countCards', { count: total })
+				: shown === total
+					? m('board.column.count', { count: total - subtasks }) +
+						(subtasks ? ` · ${m('board.countSubtasks', { count: subtasks })}` : '')
+					: m('board.column.countOf', { shown, count: total })}
 		>
 			<span class="text-xs font-medium text-subtle tabular">
 				{#if shown === total}{total}{:else}{shown}<span class="opacity-60">/{total}</span>{/if}
@@ -116,7 +123,7 @@
 				<BoardCard task={item.task} source={item.source} />
 			{:else if moving}
 				<div
-					class="shrink-0 {moving.snap ? 'pb-1.5' : 'pb-2'}"
+					class="shrink-0 {item.task.parent_id !== null ? 'pb-1.5' : 'pb-2'}"
 					style="height: {moving.height}px"
 					data-flip={moving.mode === 'keyboard' ? 'slot' : undefined}
 				>
@@ -124,7 +131,8 @@
 						<div
 							data-slot
 							aria-hidden="true"
-							class="h-full overflow-clip rounded-xl border border-accent bg-surface px-3 shadow-md ring-2 ring-accent/50 {moving.snap
+							class="h-full overflow-clip rounded-xl border border-accent bg-surface px-3 shadow-md ring-2 ring-accent/50 {item
+								.task.parent_id !== null
 								? 'pt-1.5 pb-2'
 								: 'pt-2.5 pb-3'}"
 						>
@@ -140,6 +148,11 @@
 			{/if}
 			{#if i === pendingAfter}{@render pendingCards()}{/if}
 		{/each}
+		{#if more > 0}
+			<Button variant="ghost" size="sm" block class="mb-2 shrink-0" onclick={onmore}>
+				{m('board.column.more', { count: more })}
+			</Button>
+		{/if}
 		{#if empty}
 			<p
 				class="flex flex-1 items-center justify-center px-3 pb-2 text-center text-xs text-subtle select-none"
@@ -157,8 +170,12 @@
 			<span
 				class="flex max-w-full items-center gap-2 rounded-full border border-line bg-raised px-3.5 py-2 text-[0.8125rem] font-semibold text-fg shadow-md"
 			>
-				<StatusDot category={status.category} color={status.color} label="" />
-				<span class="truncate">{m('board.drop.status', { status: status.name })}</span>
+				{#if lands}
+					<StatusDot category={lands.category} color={lands.color} label="" />
+					<span class="truncate">{m('board.drop.status', { status: lands.name })}</span>
+				{:else}
+					<span class="truncate">{m('board.drop.none')}</span>
+				{/if}
 			</span>
 		</div>
 	{/if}

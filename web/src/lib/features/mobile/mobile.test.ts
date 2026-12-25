@@ -32,6 +32,8 @@ describe('layout', () => {
 		expect(toPhone(at('/p/BAD/board?task=BAD-6#x'))).toBe('/m/BAD/board?task=BAD-6#x');
 		expect(toPhone(at('/p/BAD/settings?section=labels'))).toBe('/m/BAD/settings?section=labels');
 		expect(toPhone(at('/t/bad-12'))).toBe('/m/BAD/todo?task=BAD-12');
+		expect(toPhone(at('/all/board?task=BAD-6'))).toBe('/m/all/board?task=BAD-6');
+		expect(toPhone(at('/all'))).toBe('/m/all');
 	});
 	it('leaves pages without a phone version alone', () => {
 		for (const path of ['/wiki/haus', '/login', '/m/BAD/todo', '/p/BAD/unknown', '/t/nonsense'])
@@ -61,6 +63,9 @@ describe('layout', () => {
 		expect(toDesktop(at('/m'))).toBe('/');
 		expect(toDesktop(at('/m?to=shopping'))).toBe('/');
 		expect(toDesktop(at('/m/projects'))).toBe('/');
+		expect(toDesktop(at('/m/all/todo?who=me'))).toBe('/all/todo?who=me');
+		expect(toDesktop(at('/m/all/more'))).toBe('/all/board');
+		expect(toDesktop(at('/m/all'))).toBe('/all/todo');
 		expect(toDesktop(at('/m/more'))).toBe('/');
 		expect(toDesktop(at('/m/BAD'))).toBe('/p/BAD/todo');
 		expect(toDesktop(at('/m/BAD/shopping?task=BAD-6'))).toBe('/p/BAD/shopping?task=BAD-6');

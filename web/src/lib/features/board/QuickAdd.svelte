@@ -6,7 +6,7 @@
 	import { CornerDownLeft, Plus } from '@lucide/svelte';
 	import { tick } from 'svelte';
 	import type { Status } from '$lib/api';
-	import { Button, Input, Kbd } from '$lib/components/ui';
+	import { Button, Input, Kbd, ProjectMark, Select } from '$lib/components/ui';
 	import { getBoard } from './context';
 	import { m } from './messages';
 
@@ -32,6 +32,16 @@
 		if (!ok && !title) title = text;
 	}
 
+	let box = $state<HTMLElement>();
+	/** Nothing written and the focus is somewhere else: neither in here nor in the list of projects. */
+	function left() {
+		requestAnimationFrame(() => {
+			const now = document.activeElement;
+			if (title.trim() || !box || box.contains(now) || now?.closest('[role=listbox]')) return;
+			void close(false);
+		});
+	}
+
 	async function close(refocus: boolean) {
 		if (board.addingIn === status.id) board.addingIn = null;
 		if (refocus) {
@@ -53,12 +63,31 @@
 	}
 </script>
 
-<div class="shrink-0 px-2 pb-1.5" data-no-drag>
+<div class="shrink-0 px-2 pb-1.5" data-no-drag bind:this={box} onfocusout={() => open && left()}>
 	{#if open}
 		{#if parent}
 			<p class="mb-1.5 line-clamp-2 px-1 text-xs text-muted">
 				{m('board.add.subtaskOf', { title: parent.title })}
 			</p>
+		{/if}
+		{#if board.all && !parent}
+			<Select
+				value={board.addProject}
+				items={board.addProjects.map((p) => ({ value: p.id, label: p.name }))}
+				aria-label={m('board.add.project')}
+				class="mb-1.5"
+				onchange={(id) => {
+					board.addProject = id;
+					// The list gives the focus back to its button first.
+					setTimeout(() => input?.focus());
+				}}
+			>
+				{#snippet item(it)}
+					{const p = $derived(board.addProjects.find((x) => x.id === it.value))}
+					{#if p}<ProjectMark project={p} as="chip" />{/if}
+					<span class="truncate">{it.label}</span>
+				{/snippet}
+			</Select>
 		{/if}
 		<Input
 			bind:value={title}
@@ -71,9 +100,6 @@
 			enterkeyhint="done"
 			maxlength={300}
 			{onkeydown}
-			onblur={() => {
-				if (!title.trim()) void close(false);
-			}}
 		>
 			{#snippet trailing()}
 				<button

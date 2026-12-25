@@ -9,6 +9,8 @@
 	 *
 	 * Editing: dragging (or the arrow keys) writes into `overrides`, which win over the cache
 	 * while a change is under way; `commit` sends one `PATCH` with every date that changed.
+	 *
+	 * With `all` it shows all projects, one group each with its own target date.
 	 */
 	import { tick, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -23,15 +25,22 @@
 		EmptyState,
 		ErrorState,
 		PageHeader,
+		ProjectMark,
 		Skeleton,
 		StatusDot,
-		TaskRef,
 		toast
 	} from '$lib/components/ui';
+	import { projectFilter } from '$lib/features/all/filter.svelte';
+	import NoProject from '$lib/features/all/NoProject.svelte';
+	import ProjectFilter from '$lib/features/all/ProjectFilter.svelte';
+	import TaskMark from '$lib/features/all/TaskMark.svelte';
+	import { groupLabels } from '$lib/features/board/filters';
+	import { mergeStatuses } from '$lib/features/board/merged';
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { formatDate, i18n, t } from '$lib/i18n/index.svelte';
 	import { onLive, onLiveReconnect } from '$lib/stores/live.svelte';
-	import { projectHref } from '$lib/components/shell';
+	import { ALL, projectHref } from '$lib/components/shell';
+	import { allProjects, canEditIn, projectOf, statusOf } from '$lib/stores/allProjects.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
@@ -58,6 +67,9 @@
 		extentOf,
 		fitZoom,
 		firstDay,
+		GROUPS,
+		GROUPS_OF_ALL,
+		projectSpans,
 		isFiltered,
 		isWeekend,
 		linkPath,
@@ -83,6 +95,8 @@
 		type Zoom
 	} from './model';
 
+	let { all: everywhere = false }: { all?: boolean } = $props();
+
 	const onPhone = inPhoneFrame();
 	const ROW = 38;
 	const HEAD_TOP = 28;
@@ -91,11 +105,14 @@
 	const HEADER = HEAD_TOP + HEAD_BOTTOM + HEAD_LANE;
 	const OVERSCAN = 8;
 
-	const project = $derived(currentProject.project!);
-	const projectId = $derived(project.id);
-	const canEdit = $derived(currentProject.canEdit);
+	const shownProjects = $derived(everywhere ? projectFilter.shown : [currentProject.project!]);
+	const scope = $derived(everywhere ? ('all' as const) : currentProject.project!.id);
+	const canEditRow = (task: TaskSummary) =>
+		everywhere ? canEditIn(task.project_id) : currentProject.canEdit;
+	const canEdit = $derived(shownProjects.some((p) => p.role !== 'viewer'));
+	const users = $derived(everywhere ? allProjects.peopleOf(shownProjects) : currentProject.users);
 	const compact = $derived(viewport.isMobile);
-	const leftWidth = $derived(compact ? 148 : 312);
+	const groups = $derived(everywhere ? GROUPS_OF_ALL : GROUPS);
 
 	// ── view state, kept in the URL ─────────────────────────────────────────────
 
@@ -103,7 +120,11 @@
 	const initialQ = page.url.searchParams.get('q') ?? '';
 	let q = $state(initialQ);
 	let writtenQ = initialQ;
-	const urlView = $derived(parseView(page.url.searchParams));
+	const urlView = $derived(parseView(page.url.searchParams, groups));
+	/** On a phone the project's key needs its room where no heading names the project. */
+	const leftWidth = $derived(
+		!compact ? 312 : everywhere && urlView.group !== 'project' ? 188 : 148
+	);
 	const view = $derived<ViewState>({ ...urlView, q });
 	$effect(() => {
 		const fromUrl = urlView.q;
@@ -121,7 +142,7 @@
 		clearTimeout(urlTimer);
 		const write = () => {
 			writtenQ = next.q.trim();
-			const query = writeView(page.url.searchParams, next).toString();
+			const query = writeView(page.url.searchParams, next, groups).toString();
 			void goto(page.url.pathname + (query ? '?' + query : ''), { replace: true, reset: false });
 		};
 		// Only typing is delayed.
@@ -136,19 +157,20 @@
 	let error = $state<unknown>(null);
 	let seq = 0;
 
-	async function loadEdges(id: Id) {
+	async function loadEdges(of: Id | 'all') {
 		const mine = ++seq;
-		const timeline = await api.timeline.get(id, { includeDone: true });
+		const timeline = await api.timeline.get(of, { includeDone: true });
 		if (mine !== seq) return;
 		tasks.setMany(timeline.tasks);
 		edges = timeline.edges;
 	}
 	async function load() {
-		const id = projectId;
+		const of = scope;
 		error = null;
 		try {
-			await Promise.all([tasks.loadProject(id), loadEdges(id)]);
-			if (id !== projectId) return;
+			const ids = of === 'all' ? allProjects.list.map((p) => p.id) : [of];
+			await Promise.all([tasks.loadAll(ids), loadEdges(of)]);
+			if (of !== scope) return;
 			const extent = extentOf(bars.values(), target);
 			const room = window.innerWidth - leftWidth - (viewport.isMobile ? 0 : 320);
 			fitted = extent
@@ -156,14 +178,24 @@
 				: 'weeks';
 			loaded = true;
 		} catch (e) {
-			if (id === projectId) error = e;
+			if (of === scope) error = e;
 		}
 	}
 	$effect(() => {
-		void projectId;
+		void scope;
 		untrack(() => {
 			loaded = false;
 			void load();
+		});
+	});
+	// One is taken into another project while all are on screen.
+	const wanted = $derived(everywhere ? allProjects.list.map((p) => p.id).join() : '');
+	$effect(() => {
+		if (!wanted) return;
+		untrack(() => {
+			if (!loaded) return;
+			void tasks.loadAll(allProjects.list.map((p) => p.id)).catch(() => {});
+			reloadEdges();
 		});
 	});
 
@@ -171,29 +203,43 @@
 	let edgeTimer: ReturnType<typeof setTimeout> | undefined;
 	function reloadEdges() {
 		clearTimeout(edgeTimer);
-		edgeTimer = setTimeout(() => void loadEdges(projectId).catch(() => {}), 250);
+		edgeTimer = setTimeout(() => void loadEdges(scope).catch(() => {}), 250);
 	}
 	onLive('task.detail_changed', (e) => {
-		if (e.project_id === projectId) reloadEdges();
+		if (everywhere || e.project_id === scope) reloadEdges();
 	});
 	onLive('task.deleted', (e) => {
-		if (e.project_id === projectId) reloadEdges();
+		if (everywhere || e.project_id === scope) reloadEdges();
 	});
 	onLiveReconnect(reloadEdges);
 
 	let today = $state(dayOfTimestamp(new Date()));
-	const target = $derived(project.target_date ? dayOf(project.target_date) : null);
+	const targetOf = (p?: { target_date: string | null }) =>
+		p?.target_date ? dayOf(p.target_date) : null;
+	/** The last target date: the axis reaches that far. */
+	const target = $derived(
+		shownProjects.reduce<number | null>((last, p) => {
+			const day = targetOf(p);
+			return day === null ? last : Math.max(day, last ?? day);
+		}, null)
+	);
+	/** Across the whole view for one project; of all of them each has a line in its own group. */
+	const wholeTarget = $derived(everywhere ? null : target);
 
 	/** Dates that are being dragged or typed, by task id. They win over the cache. */
 	const overrides = new SvelteMap<Id, Dates>();
 	const all = $derived(
-		tasks.inProject(projectId).map((task): TaskSummary => {
-			const o = overrides.get(task.id);
-			return o ? { ...task, ...o } : task;
-		})
+		shownProjects
+			.flatMap((p) => tasks.inProject(p.id))
+			.map((task): TaskSummary => {
+				const o = overrides.get(task.id);
+				return o ? { ...task, ...o } : task;
+			})
 	);
 	const byId = $derived(new Map(all.map((task) => [task.id, task])));
-	const bars = $derived(new Map(all.map((task) => [task.id, barOf(task, today, target)])));
+	const bars = $derived(
+		new Map(all.map((task) => [task.id, barOf(task, today, targetOf(projectOf(task.project_id)))]))
+	);
 
 	const collapsed = new SvelteSet<string>();
 	function toggle(key: string) {
@@ -203,13 +249,23 @@
 
 	const rows = $derived(
 		buildRows(all, {
-			statuses: currentProject.statuses,
+			statuses: everywhere ? mergeStatuses(shownProjects) : currentProject.statuses,
+			projects: shownProjects,
 			view,
 			meId: session.user?.id ?? null,
 			collapsed,
 			// The saved dates, not the dragged ones: a row keeps its place until the drop.
 			startOf: (task) => firstDay(tasks.get(task.id) ?? task)
 		})
+	);
+	/** The target date of each project, over the rows of its group. */
+	const targets = $derived(
+		everywhere
+			? projectSpans(rows).flatMap((s) => {
+					const day = targetOf(s.project);
+					return day === null ? [] : [{ ...s, day }];
+				})
+			: []
 	);
 	const topLevelCount = $derived(all.filter((task) => task.parent_id === null).length);
 
@@ -504,7 +560,7 @@
 
 	function startDrag(e: PointerEvent, task: TaskSummary, mode: DragMode | 'draw') {
 		// Fingers scroll; dates are changed with a mouse, a pen or the keyboard.
-		if (!canEdit || e.button !== 0 || e.pointerType === 'touch') return;
+		if (!canEditRow(task) || e.button !== 0 || e.pointerType === 'touch') return;
 		flushNudge();
 		e.preventDefault();
 		(e.currentTarget as HTMLElement).focus({ preventScroll: true });
@@ -622,7 +678,7 @@
 		const arrow = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
 		const activate = e.key === 'Enter' || e.key === ' ';
 		if (mode === 'draw' ? !arrow && !activate : !arrow) return;
-		if (!canEdit || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (!canEditRow(task) || e.altKey || e.ctrlKey || e.metaKey) return;
 		e.preventDefault();
 		if (nudged !== null && nudged !== task.id) flushNudge();
 		const current = byId.get(task.id) ?? task;
@@ -719,19 +775,26 @@
 	<PageHeader
 		title={t('nav.timeline')}
 		named={onPhone}
+		class={everywhere && onPhone ? '!pt-3' : ''}
 		count={loaded && topLevelCount > 0 ? tt('tl.count', { count: topLevelCount }) : null}
 	>
+		{#if everywhere}<ProjectFilter class="phone:-mx-4 phone:px-4" />{/if}
 		<TimelineToolbar
 			{view}
 			{zoom}
 			{compact}
 			hasTarget={target !== null}
+			{groups}
+			{users}
+			labels={groupLabels(shownProjects.flatMap((p) => p.labels))}
 			onchange={setView}
 			ontoday={goToday}
 		/>
 	</PageHeader>
 
-	{#if error}
+	{#if shownProjects.length === 0}
+		<NoProject />
+	{:else if error}
 		<ErrorState {error} onretry={load} />
 	{:else if !loaded}
 		<div
@@ -749,7 +812,10 @@
 		</div>
 	{:else if topLevelCount === 0}
 		<EmptyState title={tt('tl.empty.title')} description={tt('tl.empty.body')}>
-			<Button variant="primary" href={projectHref(currentProject.project!.key, 'board')}>
+			<Button
+				variant="primary"
+				href={projectHref(everywhere ? ALL : currentProject.project!.key, 'board')}
+			>
 				{t('nav.toBoard')}
 			</Button>
 		</EmptyState>
@@ -816,10 +882,13 @@
 								class="absolute inset-x-0 border-t border-line"
 								style="top:{HEAD_TOP + HEAD_BOTTOM}px;height:{HEAD_LANE}px"
 							>
-								{#if target !== null}
-									<span class="tl-pill tl-pill-target" style="left:{x(target) + dayWidth / 2}px">
+								{#if wholeTarget !== null}
+									<span
+										class="tl-pill tl-pill-target"
+										style="left:{x(wholeTarget) + dayWidth / 2}px"
+									>
 										<Flag size={11} strokeWidth={2.6} aria-hidden="true" />
-										{tt('tl.target')} · {formatDate(dateOfDay(target))}
+										{tt('tl.target')} · {formatDate(dateOfDay(wholeTarget))}
 									</span>
 								{/if}
 								<span class="tl-pill tl-pill-today" style="left:{x(today) + dayWidth / 2}px">
@@ -842,11 +911,19 @@
 							{#each monthLines as left (left)}
 								<span class="tl-line" style="left:{left}px"></span>
 							{/each}
-							{#if target !== null}
-								<span class="tl-after-zone" style="left:{x(target) + dayWidth / 2}px"></span>
-								<span class="tl-line tl-line-target" style="left:{x(target) + dayWidth / 2}px"
-								></span>
+							{#if wholeTarget !== null}
+								{const left = $derived(x(wholeTarget) + dayWidth / 2)}
+								<span class="tl-after-zone" style="left:{left}px"></span>
+								<span class="tl-line tl-line-target" style="left:{left}px"></span>
 							{/if}
+							{#each targets as s (s.project.id)}
+								{const left = $derived(x(s.day) + dayWidth / 2)}
+								{const place = $derived(
+									`left:${left}px;top:${(s.from + 1) * ROW}px;bottom:auto;height:${(s.to - s.from - 1) * ROW}px`
+								)}
+								<span class="tl-after-zone" style={place}></span>
+								<span class="tl-line tl-line-target" style={place}></span>
+							{/each}
 							<span class="tl-line tl-line-today" style="left:{x(today) + dayWidth / 2}px"></span>
 						</div>
 
@@ -911,7 +988,9 @@
 													: 'rotate-90'}"
 												aria-hidden="true"
 											/>
-											{#if row.kind === 'status' && row.status}
+											{#if row.kind === 'project' && row.project}
+												<ProjectMark project={row.project} as="chip" />
+											{:else if row.kind === 'status' && row.status}
 												<StatusDot category={row.status.category} color={row.status.color} />
 											{:else if row.kind === 'assignee'}
 												{#if row.users?.length}
@@ -923,17 +1002,29 @@
 												<CalendarOff size={14} class="shrink-0 text-subtle" aria-hidden="true" />
 											{/if}
 											<span class="truncate text-[0.8125rem] font-semibold text-fg">
-												{row.kind === 'status'
-													? row.status?.name
-													: row.kind === 'assignee'
-														? row.users?.length
-															? peopleText(row.users)
-															: t('common.unassigned')
-														: tt('tl.unscheduled')}
+												{row.kind === 'project'
+													? row.project?.name
+													: row.kind === 'status'
+														? row.status?.name
+														: row.kind === 'assignee'
+															? row.users?.length
+																? peopleText(row.users)
+																: t('common.unassigned')
+															: tt('tl.unscheduled')}
 											</span>
 											<span class="text-xs text-subtle tabular">{row.count}</span>
 										</button>
 									</div>
+									{#if row.kind === 'project' && targetOf(row.project) !== null}
+										{const day = $derived(targetOf(row.project)!)}
+										<span
+											class="tl-pill tl-pill-target tl-pill-group"
+											style="left:{leftWidth + x(day) + dayWidth / 2}px"
+										>
+											<Flag size={11} strokeWidth={2.6} aria-hidden="true" />
+											{tt('tl.target')} · {formatDate(dateOfDay(day))}
+										</span>
+									{/if}
 									{#if row.kind === 'unscheduled' && canEdit && !row.collapsed && !viewport.isTouch}
 										<span class="tl-group-hint" style="left:{leftWidth + 12}px">
 											{tt('tl.unscheduledHint')}
@@ -949,7 +1040,8 @@
 									{leftWidth}
 									firstDay={range.start}
 									{dayWidth}
-									{canEdit}
+									canEdit={canEditRow(row.task)}
+									underProject={view.group === 'project' && !row.unscheduled}
 									{compact}
 									active={activeId === row.task.id}
 									violation={violations.get(row.task.id) ?? null}
@@ -1000,7 +1092,7 @@
 						{#if hover && hoverTask && hoverBar && !tip}
 							{const task = $derived(hoverTask)}
 							{const bar = $derived(hoverBar)}
-							{const status = $derived(currentProject.status(task.status_id))}
+							{const status = $derived(statusOf(task.status_id))}
 							{const startedDay = $derived(
 								task.started_at ? dayOfTimestamp(task.started_at) : null
 							)}
@@ -1017,7 +1109,7 @@
 								<div class="flex items-center gap-2">
 									<StatusDot category={task.status_category} color={status?.color} size={13} />
 									<span class="text-xs font-medium text-muted">{status?.name}</span>
-									<TaskRef ref={task.ref} class="ml-auto" />
+									<TaskMark {task} tip={false} class="ml-auto" />
 								</div>
 								<p class="mt-1 text-[0.8125rem] leading-snug font-semibold text-fg">
 									<TaskTitle {task} wrap parentClass="text-muted font-medium" />
@@ -1199,6 +1291,12 @@
 		border-radius: 0 999px 999px 0;
 		background: var(--fg);
 		color: var(--surface);
+	}
+
+	/* In the heading of a project's group, above its line. */
+	.tl-pill-group {
+		top: auto;
+		bottom: 3px;
 	}
 
 	/* ── grid ── */

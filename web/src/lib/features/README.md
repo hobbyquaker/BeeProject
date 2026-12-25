@@ -49,6 +49,17 @@ navigation to the one for the device, so keep writing links with `projectHref()`
   (`PhoneFrame`) or the desktop shell around it. A view that must know asks `inPhoneFrame()`, a context, so while it is
   created. `onFab` takes an `icon` where the button is not a "+" (the pencil on a wiki page).
 
+## All projects at once (`all/`)
+
+`/all/<view>` (on the phone `/m/all/<view>`) shows a view for all projects; `ALL_VIEWS` in `components/shell/nav.ts` says which ones can.
+The view is the project's own component with the prop `all`, inside `AllProjects`, which loads the projects and hosts the task panel.
+
+- There is no open project in such a view (`currentProject` is that of the task in the panel). A component that shows a task asks
+  `projectOf(task.project_id)`, `statusOf(id)`, `labelOf(id)` and `canEditIn(projectId)` from `stores/allProjects`; they work in a project, too.
+- `TaskMark` instead of `TaskRef`: in these views the ref stands on the project's colour. `inAllProjects()` tells a component where it is.
+- `projectFilter` is the choice of projects, the same in all these views; `newTaskProject` the project a new task goes to.
+- The board's part is in `board/merged.ts`.
+
 ## The person's own settings (`settings/`)
 
 `/settings` is one page of sections, the same address on every device (`sameInBoth`; e-mails link to it, also to

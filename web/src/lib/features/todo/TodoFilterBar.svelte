@@ -1,16 +1,22 @@
 <script lang="ts">
 	/** All / mine / unassigned, and a menu for the tasks of one other member. */
 	import { ChevronDown } from '@lucide/svelte';
+	import type { User } from '$lib/api';
 	import { Avatar, Button, Menu, MenuItem, SegmentedControl } from '$lib/components/ui';
-	import { currentProject } from '$lib/stores/projects.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import type { TodoFilter } from './logic';
 	import { t } from './messages';
 
-	let { value, onchange }: { value: TodoFilter; onchange: (value: TodoFilter) => void } = $props();
+	interface Props {
+		value: TodoFilter;
+		/** Everybody who may have a task here. */
+		users: readonly User[];
+		onchange: (value: TodoFilter) => void;
+	}
+	let { value, users, onchange }: Props = $props();
 
-	const others = $derived(currentProject.users.filter((u) => !session.isMe(u.id)));
-	const person = $derived(currentProject.users.find((u) => u.id === value));
+	const others = $derived(users.filter((u) => !session.isMe(u.id)));
+	const person = $derived(users.find((u) => u.id === value));
 	const options = $derived([
 		{ value: 'all', label: t('todo.filter.all') },
 		{ value: 'me', label: t('todo.filter.me') },

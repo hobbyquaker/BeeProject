@@ -124,6 +124,94 @@ export function layoutGraph(
 const shift = (line: { points: Point[] }, dx: number, dy: number): Point[] =>
 	line.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
 
+/** A project in the picture of all of them: a frame around its cards. */
+export interface ProjectFrame {
+	key: string;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+export interface FramedLayout extends GraphLayout {
+	frames: ProjectFrame[];
+}
+const FRAME_PAD = 20;
+/** Room for the name of the project, also when the picture is small and the name is drawn larger. */
+export const FRAME_HEAD = 48;
+
+/**
+ * Several projects in one picture: each is laid out on its own in a frame, and the lines between
+ * projects run from frame to frame. A project others wait for stands before them.
+ */
+export function layoutProjects(
+	projects: readonly { key: string; ids: readonly Id[] }[],
+	edges: readonly DependencyEdge[],
+	aspect = 1.6
+): FramedLayout {
+	const owner = new Map(projects.flatMap((p) => p.ids.map((id) => [id, p.key] as const)));
+	const between = edges.filter(
+		(e) => owner.has(e.from) && owner.has(e.to) && owner.get(e.from) !== owner.get(e.to)
+	);
+	const waiting = projects.filter((p) => p.ids.length > 0);
+	const boxes: { key: string; inner: GraphLayout; width: number; height: number }[] = [];
+	while (waiting.length > 0) {
+		const left = new Set(waiting.map((p) => p.key));
+		const waitsFor = (key: string) =>
+			between.filter((e) => owner.get(e.to) === key && left.has(owner.get(e.from)!)).length;
+		// In a circle of projects the one with the fewest open ends goes first.
+		const next = waiting.reduce((best, p) => (waitsFor(p.key) < waitsFor(best.key) ? p : best));
+		waiting.splice(waiting.indexOf(next), 1);
+		const inner = layoutGraph(next.ids, edges, aspect);
+		boxes.push({
+			key: next.key,
+			inner,
+			width: inner.width + 2 * FRAME_PAD,
+			height: inner.height + FRAME_HEAD + FRAME_PAD
+		});
+	}
+
+	const area = boxes.reduce((n, b) => n + (b.width + GROUP_GAP) * (b.height + GROUP_GAP), 0);
+	const rowWidth = Math.max(Math.sqrt(area * aspect), ...boxes.map((b) => b.width));
+	const out: FramedLayout = { nodes: [], edges: [], frames: [], width: 0, height: 0 };
+	let [x, y, rowHeight] = [0, 0, 0];
+	for (const { key, inner, width, height } of boxes) {
+		if (x > 0 && x + width > rowWidth) {
+			x = 0;
+			y += rowHeight + GROUP_GAP;
+			rowHeight = 0;
+		}
+		out.frames.push({ key, x, y, width, height });
+		const [dx, dy] = [x + FRAME_PAD, y + FRAME_HEAD];
+		out.nodes.push(...inner.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })));
+		out.edges.push(...inner.edges.map((e) => ({ ...e, path: shiftPath(e.path, dx, dy) })));
+		out.width = Math.max(out.width, x + width);
+		out.height = Math.max(out.height, y + height);
+		x += width + GROUP_GAP;
+		rowHeight = Math.max(rowHeight, height);
+	}
+	const at = new Map(out.nodes.map((n) => [n.id, n]));
+	for (const e of between) {
+		const [a, b] = [at.get(e.from)!, at.get(e.to)!];
+		out.edges.push({
+			from: e.from,
+			to: e.to,
+			path: curve([
+				{ x: a.x + NODE_W, y: a.y + NODE_H / 2 },
+				{ x: b.x, y: b.y + NODE_H / 2 }
+			])
+		});
+	}
+	return out;
+}
+
+/** The paths of `curve` consist of absolute points only. */
+const shiftPath = (path: string, dx: number, dy: number): string =>
+	path.replace(
+		/(-?[\d.]+),(-?[\d.]+)/g,
+		(_, x: string, y: string) =>
+			`${Math.round((Number(x) + dx) * 10) / 10},${Math.round((Number(y) + dy) * 10) / 10}`
+	);
+
 interface Group {
 	nodes: Placed[];
 	lines: (DependencyEdge & { points: Point[] })[];
@@ -260,9 +348,15 @@ export type Direction = 'left' | 'right' | 'up' | 'down';
 
 /**
  * The card to go to with an arrow key: left and right follow the dependencies (the nearest
- * blocker or blocked task), up and down stay in the column.
+ * blocker or blocked task), up and down stay in the column. At its end they go on to the nearest card
+ * there is, if the picture has frames (`anywhere`).
  */
-export function neighbour(layout: GraphLayout, id: Id, direction: Direction): Id | null {
+export function neighbour(
+	layout: GraphLayout,
+	id: Id,
+	direction: Direction,
+	anywhere = false
+): Id | null {
 	const at = new Map(layout.nodes.map((n) => [n.id, n]));
 	const me = at.get(id);
 	if (!me) return null;
@@ -272,9 +366,9 @@ export function neighbour(layout: GraphLayout, id: Id, direction: Direction): Id
 			.filter((e) => (direction === 'left' ? e.to : e.from) === id)
 			.map((e) => at.get(direction === 'left' ? e.from : e.to)!);
 	} else {
-		options = layout.nodes.filter(
-			(n) => n.x === me.x && (direction === 'up' ? n.y < me.y : n.y > me.y)
-		);
+		const beyond = layout.nodes.filter((n) => (direction === 'up' ? n.y < me.y : n.y > me.y));
+		options = beyond.filter((n) => n.x === me.x);
+		if (options.length === 0 && anywhere) options = beyond;
 	}
 	const distance = (n: Placed) => Math.abs(n.y - me.y) + Math.abs(n.x - me.x) / 4;
 	options.sort((a, b) => distance(a) - distance(b));

@@ -102,7 +102,7 @@ type Entry struct {
 // AssignedTo says whether the user is one of the entry's assignees.
 func (e *Entry) AssignedTo(userID int64) bool { return slices.Contains(e.AssigneeIDs, userID) }
 
-// Ranking is the ranked list of all tasks of a project.
+// Ranking is the ranked list of all tasks of one or several projects.
 type Ranking struct {
 	entries []Entry
 	byID    map[int64]*Entry
@@ -141,10 +141,16 @@ func (r *Ranking) Compare(a, b int64) int {
 	return cmp.Compare(pos(a), pos(b))
 }
 
-// Rank ranks the tasks of one project. tasks and deps must also hold what the project is
-// connected to in other projects, directly or through further dependencies; dependencies on
-// tasks that are not in tasks are ignored. It terminates on cyclic data too.
+// Rank ranks the tasks of one project, see RankProjects.
 func Rank(projectID int64, tasks []Task, deps []Dependency) *Ranking {
+	return RankProjects([]int64{projectID}, tasks, deps)
+}
+
+// RankProjects ranks the tasks of the given projects in one list, by the same rules. tasks and
+// deps must also hold what the projects are connected to in others, directly or through further
+// dependencies; dependencies on tasks that are not in tasks are ignored. It terminates on cyclic
+// data too.
+func RankProjects(projectIDs []int64, tasks []Task, deps []Dependency) *Ranking {
 	g := newGraph(tasks, deps)
 	r := &Ranking{byID: map[int64]*Entry{}}
 	relevant := map[int64]bool{}         // may be listed, before subtasks replace their parent
@@ -152,7 +158,7 @@ func Rank(projectID int64, tasks []Task, deps []Dependency) *Ranking {
 
 	for i := range tasks {
 		t := &tasks[i]
-		if t.ProjectID != projectID {
+		if !slices.Contains(projectIDs, t.ProjectID) {
 			continue
 		}
 		e := Entry{TaskID: t.ID, State: StateDone, EffectivePriority: t.Priority, AssigneeIDs: t.AssigneeIDs, task: t}

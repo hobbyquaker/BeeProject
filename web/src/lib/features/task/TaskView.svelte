@@ -25,6 +25,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { isAllProjects } from '$lib/components/shell/nav';
 	import { api, isApiError, isRestricted, type TaskSummary } from '$lib/api';
 	import {
 		Button,
@@ -96,6 +97,7 @@
 
 	// A task of another project takes its project along (a link in a text, a dependency).
 	$effect(() => {
+		if (isAllProjects(page.url.pathname)) return; // they load the task's project themselves
 		if (mode === 'drawer' && task && currentProject.id && currentProject.id !== task.project_id)
 			void goto(panel.href(task.ref), { replace: true, reset: false });
 	});

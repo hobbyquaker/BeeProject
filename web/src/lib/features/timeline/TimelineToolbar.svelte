@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The timeline's controls: search, the board's filters, grouping, done tasks, zoom, today. */
 	import { CalendarCheck, Info, ListFilter, Rows3, Search, X } from '@lucide/svelte';
+	import type { Label, User } from '$lib/api';
 	import {
 		Avatar,
 		Button,
@@ -21,12 +22,11 @@
 		Toolbar
 	} from '$lib/components/ui';
 	import { t } from '$lib/i18n/index.svelte';
-	import { currentProject } from '$lib/stores/projects.svelte';
 	import { tt } from './messages';
 	import TimelineLegend from './TimelineLegend.svelte';
 	import {
 		filterCount,
-		GROUPS,
+		type GroupBy,
 		PRIORITIES,
 		SORTS,
 		ZOOMS,
@@ -41,10 +41,16 @@
 		/** The legend sits in the footer on wide screens and behind a button on narrow ones. */
 		compact: boolean;
 		hasTarget: boolean;
+		/** The ways to group. */
+		groups: readonly GroupBy[];
+		users: readonly User[];
+		/** Each with the ids it stands for (several projects have labels of the same name). */
+		labels: readonly { label: Label; ids: readonly number[] }[];
 		onchange: (part: Partial<ViewState>) => void;
 		ontoday: () => void;
 	}
-	let { view, zoom, compact, hasTarget, onchange, ontoday }: Props = $props();
+	let { view, zoom, compact, hasTarget, groups, users, labels, onchange, ontoday }: Props =
+		$props();
 
 	const count = $derived(filterCount(view));
 
@@ -88,7 +94,7 @@
 			</MenuCheckItem>
 		{/if}
 		<MenuLabel>{tt('tl.filter.assignee')}</MenuLabel>
-		{#each currentProject.users as user (user.id)}
+		{#each users as user (user.id)}
 			<MenuCheckItem
 				checked={view.assignees.includes(user.id)}
 				onchange={(v) => onchange({ assignees: toggle(view.assignees, user.id, v) })}
@@ -117,12 +123,15 @@
 				<PriorityIcon {priority} label />
 			</MenuCheckItem>
 		{/each}
-		{#if currentProject.labels.length > 0}
+		{#if labels.length > 0}
 			<MenuLabel>{tt('tl.filter.labels')}</MenuLabel>
-			{#each currentProject.labels as label (label.id)}
+			{#each labels as { label, ids } (label.id)}
 				<MenuCheckItem
-					checked={view.labels.includes(label.id)}
-					onchange={(v) => onchange({ labels: toggle(view.labels, label.id, v) })}
+					checked={ids.some((id) => view.labels.includes(id))}
+					onchange={(v) =>
+						onchange({
+							labels: ids.reduce((list, id) => toggle(list, id, v), view.labels)
+						})}
 				>
 					<LabelChip {label} size="sm" />
 				</MenuCheckItem>
@@ -144,14 +153,14 @@
 		{#snippet trigger(props)}
 			<Button {...props} icon={Rows3} aria-label={tt('tl.group')} class={compact ? '!px-3' : ''}>
 				{#if !compact}
-					{view.group === 'none' ? tt('tl.group') : tt(`tl.group.${view.group}`)}
+					{view.group === groups[0] ? tt('tl.group') : tt(`tl.group.${view.group}`)}
 				{/if}
 			</Button>
 		{/snippet}
 		<MenuRadioGroup
 			value={view.group}
 			label={tt('tl.group')}
-			options={GROUPS.map((g) => ({ value: g, label: tt(`tl.group.${g}`) }))}
+			options={groups.map((g) => ({ value: g, label: tt(`tl.group.${g}`) }))}
 			onchange={(group) => onchange({ group })}
 		/>
 		<MenuSeparator />

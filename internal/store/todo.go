@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"github.com/hobbyquaker/BeeProject/internal/todo"
 )
@@ -24,8 +25,8 @@ func (r *TodoRanking) State(taskID int64) todo.State {
 	return e.State
 }
 
-// TodoRanking ranks all tasks of a project by the rules of the todo view (docs/api.md). Lists
-// that follow "the todo order of the tasks" sort with it:
+// TodoRanking ranks all tasks of a project, or of several projects in one list, by the rules of
+// the todo view (docs/api.md). Lists that follow "the todo order of the tasks" sort with it:
 //
 //	rank, err := s.TodoRanking(ctx, q, projectID)
 //	slices.SortStableFunc(groups, func(a, b Group) int { return rank.Compare(a.Task.ID, b.Task.ID) })
@@ -34,9 +35,10 @@ func (r *TodoRanking) State(taskID int64) todo.State {
 //
 // The order is: next, blocked, backlog, done. It covers parents too, which the todo view itself
 // replaces by their subtasks.
-func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectID int64) (*TodoRanking, error) {
-	// Priorities are inherited across projects, so load the project and every project it is
+func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectIDs ...int64) (*TodoRanking, error) {
+	// Priorities are inherited across projects, so load the projects and every project they are
 	// connected to through dependencies.
+	in, args := In(projectIDs)
 	projects, err := queryIDs(ctx, q, `
 		WITH RECURSIVE
 		pairs(a, b) AS (
@@ -45,11 +47,11 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectID int64) (*T
 			WHERE t.project_id <> b.project_id
 		),
 		connected(id) AS (
-			VALUES (?)
+			SELECT id FROM projects WHERE id IN (`+in+`)
 			UNION SELECT p.b FROM connected c JOIN pairs p ON p.a = c.id
 			UNION SELECT p.a FROM connected c JOIN pairs p ON p.b = c.id
 		)
-		SELECT id FROM connected ORDER BY id`, projectID)
+		SELECT id FROM connected ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +59,7 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectID int64) (*T
 	if err != nil {
 		return nil, err
 	}
-	in, args := In(projects)
+	in, args = In(projects)
 	deps, err := queryDependencies(ctx, q, `WHERE t.project_id IN (`+in+`)`, args...)
 	if err != nil {
 		return nil, err
@@ -66,7 +68,7 @@ func (s *Store) TodoRanking(ctx context.Context, q Queryer, projectID int64) (*T
 	for i, d := range deps {
 		ranked[i] = todo.Dependency{BlockerID: d.From, BlockedID: d.To}
 	}
-	return &TodoRanking{todo.Rank(projectID, tasks, ranked)}, nil
+	return &TodoRanking{todo.RankProjects(projectIDs, tasks, ranked)}, nil
 }
 
 func (s *Store) todoTasks(ctx context.Context, q Queryer, projectIDs []int64) ([]todo.Task, error) {
@@ -150,13 +152,14 @@ func (s *Store) TaskSummariesFor(ctx context.Context, q Queryer, viewerID int64,
 	return out, nil
 }
 
-// DependencyGraph returns the dependencies the project's tasks take part in, on either end,
+// DependencyGraph returns the dependencies the projects' tasks take part in, on either end,
 // and the tasks at their ends (by id; restricted where the viewer may not see them). Without
 // includeDone, dependencies with a done task on an end are left out.
-func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectID, viewerID int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
+func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectIDs []int64, viewerID int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
+	here, hereArgs := In(projectIDs)
 	found, err := queryDependencies(ctx, q, `
-		WHERE (t.project_id = ? OR b.project_id = ?) AND (? OR (ts.category <> 'done' AND bs.category <> 'done'))`,
-		projectID, projectID, includeDone)
+		WHERE (t.project_id IN (`+here+`) OR b.project_id IN (`+here+`)) AND (? OR (ts.category <> 'done' AND bs.category <> 'done'))`,
+		append(slices.Concat(hereArgs, hereArgs), includeDone)...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -181,23 +184,24 @@ func (s *Store) DependencyGraph(ctx context.Context, q Queryer, projectID, viewe
 	return nodes, edgesAmong(nodes, found), nil
 }
 
-// Timeline returns all tasks of the project in board order, each followed by its subtasks, and
-// the dependencies among them. Without includeDone, done tasks are left out, except a done
+// Timeline returns all tasks of the projects, project by project (by name) in board order, each
+// followed by its subtasks, and the dependencies among them. Without includeDone, done tasks are left out, except a done
 // parent that still has open subtasks.
-func (s *Store) Timeline(ctx context.Context, q Queryer, projectID int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
+func (s *Store) Timeline(ctx context.Context, q Queryer, projectIDs []int64, includeDone bool) ([]TaskSummary, []DependencyEdge, error) {
+	in, args := In(projectIDs)
 	tasks, err := s.TaskSummaries(ctx, q, `
 		LEFT JOIN tasks top ON top.id = coalesce(t.parent_id, t.id)
 		LEFT JOIN statuses tops ON tops.id = top.status_id
-		WHERE t.project_id = ? AND (? OR s.category <> 'done' OR EXISTS (
+		WHERE t.project_id IN (`+in+`) AND (? OR s.category <> 'done' OR EXISTS (
 			SELECT 1 FROM tasks c JOIN statuses cs ON cs.id = c.status_id WHERE c.parent_id = t.id AND cs.category <> 'done'))
-		ORDER BY tops.position, tops.id, top.position, top.id, t.parent_id IS NOT NULL, t.position, t.id`,
-		projectID, includeDone)
+		ORDER BY p.name COLLATE NOCASE, p.id, tops.position, tops.id, top.position, top.id, t.parent_id IS NOT NULL, t.position, t.id`,
+		append(slices.Clone(args), includeDone)...)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Name the project on one end only (edgesAmong drops edges that leave it): with both ends named,
-	// SQLite pairs every task of the project with every other before it looks at the dependencies.
-	found, err := queryDependencies(ctx, q, `WHERE t.project_id = ?`, projectID)
+	// Name the projects on one end only (edgesAmong drops edges that leave them): with both ends named,
+	// SQLite pairs every task of a project with every other before it looks at the dependencies.
+	found, err := queryDependencies(ctx, q, `WHERE t.project_id IN (`+in+`)`, args...)
 	if err != nil {
 		return nil, nil, err
 	}

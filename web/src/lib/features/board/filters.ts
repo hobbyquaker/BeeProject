@@ -2,7 +2,7 @@
  * The board's filters. They live in the URL (`?q=fliesen&assignee=2,none&label=7&prio=high&blocked=1&mine=1`),
  * so a filtered board can be bookmarked and survives a reload.
  */
-import type { Id, Priority, TaskSummary } from '$lib/api';
+import type { Id, Label, Priority, TaskSummary } from '$lib/api';
 import { waitingFor, type KnownTasks } from './model';
 
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
@@ -82,6 +82,18 @@ export function activeCount(f: BoardFilters): number {
 
 export function toggle<T>(list: readonly T[], value: T): T[] {
 	return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
+/** Labels of the same name are one filter: all projects at once have several of them. */
+export function groupLabels(labels: readonly Label[]): { label: Label; ids: Id[] }[] {
+	const out = new Map<string, { label: Label; ids: Id[] }>();
+	for (const label of labels) {
+		const name = label.name.trim().toLowerCase();
+		const group = out.get(name);
+		if (group) group.ids.push(label.id);
+		else out.set(name, { label, ids: [label.id] });
+	}
+	return [...out.values()].sort((a, b) => a.label.name.localeCompare(b.label.name));
 }
 
 export function hasText(t: Pick<TaskSummary, 'title' | 'ref'>, needle: string): boolean {

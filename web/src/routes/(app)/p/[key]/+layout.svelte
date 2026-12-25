@@ -19,11 +19,6 @@
 	$effect(() => {
 		void currentProject.load(key);
 	});
-	$effect(() => () => {
-		// Between the desktop and the phone layout (which mounts this one, too) the project stays:
-		// the next view already renders from it.
-		if (!/^\/[pm]\/[^/]+\//.test(page.url.pathname)) currentProject.clear();
-	});
 
 	const project = $derived(currentProject.project);
 	const ref = $derived(taskPanel.ref);

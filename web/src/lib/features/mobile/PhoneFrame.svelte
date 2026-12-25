@@ -8,7 +8,7 @@
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { MobileShell } from '$lib/components/shell';
+	import { ALL, isAllProjects, MobileShell } from '$lib/components/shell';
 	import { assistant, AssistantHost } from '$lib/features/assistant';
 	import ConnectionBar from './ConnectionBar.svelte';
 	import { isTextField, onWake } from './device.svelte';
@@ -48,10 +48,15 @@
 	const last = $derived(
 		(phone.project.value && projects.byKey(phone.project.value)) || projects.list[0]
 	);
-	const key = $derived(
-		page.params.key?.toUpperCase() ?? last?.key ?? (projects.loaded ? null : phone.project.value)
-	);
-	const projectView = $derived(page.params.key && isProjectView(view) ? view : null);
+	const all = $derived(isAllProjects(page.url.pathname));
+	/** `ALL` in the views over all projects, and after them. */
+	const key = $derived.by(() => {
+		if (all) return ALL;
+		if (page.params.key) return page.params.key.toUpperCase();
+		if (!projects.loaded) return phone.project.value;
+		return phone.project.value === ALL && projects.list.length > 0 ? ALL : (last?.key ?? null);
+	});
+	const projectView = $derived((page.params.key || all) && isProjectView(view) ? view : null);
 	const inWiki = $derived(isWiki(page.url.pathname));
 	const inSettings = $derived(isSettings(page.url.pathname));
 	/** Writing fills the screen: the editor's bar with "Save" takes the place of the header. */
