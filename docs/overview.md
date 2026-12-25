@@ -51,7 +51,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   a category (backlog, ready, active, done). Subtasks are cards of their own, named "Task: Subtask", in the
   column of their status, and stand in for their task's card; a switch shows the task's card instead, with its
   subtasks listed on it (their status changeable right there) or only counted. New tasks are added at the top of a
-  column; cards move by drag and drop or with the keyboard.
+  column; cards move by drag and drop or with the keyboard. A card shows how far the checklists in the description
+  are ("3/19 done").
 - Todo view per project: what to do next, ranked by priority and dependencies (rules in api.md),
   with a "mine" filter; blocked tasks listed below with what they wait for, and work that only waits for a
   service provider in a group of its own.

@@ -351,6 +351,8 @@ type taskSummary struct {
 	CompletedAt         *string    `json:"completed_at"`
 	SubtaskCount        int        `json:"subtask_count"`
 	SubtaskDoneCount    int        `json:"subtask_done_count"`
+	ChecklistCount      int        `json:"checklist_count"`
+	ChecklistDoneCount  int        `json:"checklist_done_count"`
 	Blocked             bool       `json:"blocked"`
 	BlockedByCount      int        `json:"blocked_by_count"`
 	BlocksCount         int        `json:"blocks_count"`
@@ -502,6 +504,9 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 	}
 	if s.SubtaskCount > 0 {
 		parts = append(parts, fmt.Sprintf("subtasks %d/%d done", s.SubtaskDoneCount, s.SubtaskCount))
+	}
+	if s.ChecklistCount > 0 {
+		parts = append(parts, fmt.Sprintf("checklist %d/%d ticked", s.ChecklistDoneCount, s.ChecklistCount))
 	}
 	if p != nil && p.ID == s.ProjectID {
 		if l := p.labelNames(s.LabelIDs); len(l) > 0 {

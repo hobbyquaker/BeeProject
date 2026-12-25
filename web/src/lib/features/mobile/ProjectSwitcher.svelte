@@ -36,13 +36,11 @@
 	let open = $state(false);
 </script>
 
-<div
-	class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 [@media(min-width:35rem)_and_(max-height:31rem)]:max-w-1/2"
->
+<div class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 lying:h-12 lying:max-w-1/2 lying:pr-1">
 	{#if shown || projects.list.length > 0}
 		<button
 			type="button"
-			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover"
+			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover lying:h-11"
 			aria-haspopup="dialog"
 			aria-label={t('project.switch', {
 				name: all ? core('nav.allProjects') : (shown?.name ?? '–')

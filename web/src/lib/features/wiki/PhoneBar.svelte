@@ -7,10 +7,10 @@
 	import { wiki } from './wiki.svelte';
 </script>
 
-<div class="flex h-14 items-center gap-1 pr-3 pl-2">
+<div class="flex h-14 items-center gap-1 pr-3 pl-2 lying:h-12">
 	<a
 		href="/wiki"
-		class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 transition-colors active:bg-hover"
+		class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 transition-colors active:bg-hover lying:h-11"
 	>
 		<span
 			class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text"

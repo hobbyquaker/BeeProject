@@ -182,7 +182,11 @@ export function mockCommissions(host: Host) {
 			currency: p.currency,
 			totals,
 			next_actions: all.flatMap(({ commission, task }) => {
-				const action = actionOf(commission);
+				const idle = { planned: 'drop', requested: 'turn_down', quoted: 'turn_down' } as const;
+				const action =
+					task.status_category === 'done' && commission.state in idle
+						? idle[commission.state as keyof typeof idle]
+						: actionOf(commission);
 				return action ? [{ action, commission, task, effective_priority: task.priority }] : [];
 			}),
 			appointments: all

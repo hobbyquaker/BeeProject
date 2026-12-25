@@ -5,6 +5,7 @@
 		CalendarClock,
 		CalendarPlus,
 		CircleCheckBig,
+		CircleSlash,
 		Hourglass,
 		Scale,
 		Search,
@@ -50,6 +51,7 @@
 		decide: Scale,
 		compare: Scale,
 		turn_down: UserX,
+		drop: CircleSlash,
 		make_appointment: CalendarPlus,
 		appointment: CalendarClock,
 		running: CalendarClock,
@@ -75,6 +77,8 @@
 		switch (kind) {
 			case 'find':
 				return t('step.find');
+			case 'drop':
+				return c.contractor ? t('step.drop', { who: c.contractor.name }) : t('step.dropNobody');
 			case 'compare':
 				return t('step.compare', {
 					count: step.commissions.filter((x) => x.state === 'quoted').length

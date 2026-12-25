@@ -53,6 +53,9 @@ export const t = defineMessages({
 		'blocked.waits': 'Waits for',
 		'blocked.more': 'and {count} more',
 
+		'checklist.short': '{done}/{count} done',
+		'checklist.long': '{done} of {count} checklist items done',
+
 		'description.title': 'Description',
 		'description.add': 'Add a description…',
 		'description.placeholder': 'What is it about? Measurements, ideas, links, pictures…',
@@ -267,6 +270,9 @@ export const t = defineMessages({
 
 		'blocked.waits': 'Wartet auf',
 		'blocked.more': 'und {count} weitere',
+
+		'checklist.short': '{done}/{count} erledigt',
+		'checklist.long': '{done} von {count} Punkten der Checkliste erledigt',
 
 		'description.title': 'Beschreibung',
 		'description.add': 'Beschreibung hinzufügen…',

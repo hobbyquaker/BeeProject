@@ -174,7 +174,7 @@ func readTools() map[string]*tool {
 			},
 		},
 		&tool{
-			def: llm.Tool{Name: "get_bookings", Description: "Bookings of service providers (a tradesperson, a caterer, a venue): with project, what to do next about them (find, wait for a quote, decide, wait for the appointment, confirm it is done, pay), the upcoming appointments, the bookings per task and the totals; with task, the bookings of that task with quotes, appointments and payments. States: planned, requested, quoted, commissioned, done, rejected.",
+			def: llm.Tool{Name: "get_bookings", Description: "Bookings of service providers (a tradesperson, a caterer, a venue): with project, what to do next about them (find, wait for a quote, decide, wait for the appointment, confirm it is done, pay; on a task that is done: turn_down for quotes nobody needs any more, drop for a booking that was only planned), the upcoming appointments, the bookings per task and the totals; with task, the bookings of that task with quotes, appointments and payments. States: planned, requested, quoted, commissioned, done, rejected.",
 				Schema: obj(map[string]any{"project": str("the project's key"), "task": str("a task ref")})},
 			words:    Words{"Liest die Beauftragungen", "Reads the bookings"},
 			describe: func(in map[string]any) string { return sArg(in, "project") + sArg(in, "task") },

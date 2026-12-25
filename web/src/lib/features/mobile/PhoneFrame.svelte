@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * The phone layout (D-17, D-33): the areas as tabs at the thumb; in a project its switcher and the
+	 * The phone layout (D-17, D-33): the areas as tabs at the thumb, on a phone lying on
+	 * its side as a rail at the left; in a project its switcher and the
 	 * bar of its views on top. The assistant lies over the page it is asked about. The app layout puts
 	 * it around the pages under /m, where it sends phones (`PhoneSupport.svelte`), and on a phone
 	 * around the wiki, which has a bar of its own on top. It stays when one goes from one to the other.
@@ -103,9 +104,21 @@
 		else typingTimer = setTimeout(() => (frame.typing = false), 200);
 	}
 
+	// Firefox says nothing when the field goes away with its sheet, and the tabs would stay hidden.
+	$effect(() => {
+		if (!frame.typing) return;
+		const look = setInterval(() => {
+			if (!isTextField(document.activeElement)) setTyping(false);
+		}, 400);
+		return () => clearInterval(look);
+	});
+	// Before anything is drawn. Toasts come up above the tab bar, when it is at the bottom.
+	$effect.pre(() => {
+		const root = document.documentElement;
+		root.toggleAttribute('data-lying', phone.lying);
+		root.style.setProperty('--toast-offset', phone.lying ? '0px' : '3.5rem');
+	});
 	onMount(() => {
-		// Toasts come up above the tab bar.
-		document.documentElement.style.setProperty('--toast-offset', '3.5rem');
 		// A phone cuts the connection of an app in the background: catch up at once.
 		const off = onWake((away) => {
 			if (away > 10_000) live.wake();
@@ -115,6 +128,7 @@
 			clearTimeout(typingTimer);
 			frame.typing = false;
 			document.documentElement.style.removeProperty('--toast-offset');
+			document.documentElement.removeAttribute('data-lying');
 		};
 	});
 </script>
@@ -125,14 +139,15 @@
 />
 
 {#snippet tabs()}
-	<TabBar projectKey={key} />
+	<TabBar projectKey={key} rail={phone.lying} />
 {/snippet}
 
 {#snippet chat()}<AssistantHost area />{/snippet}
 
 <MobileShell
 	flat={writing}
-	tabbar={frame.typing ? undefined : tabs}
+	tabbar={frame.typing && !phone.lying ? undefined : tabs}
+	rail={phone.lying}
 	over={assistant.open ? chat : undefined}
 >
 	{#snippet header()}
@@ -145,7 +160,7 @@
 			/>
 		{:else if !inWiki}
 			<!-- A phone lying on its side has little height: there both share a line. -->
-			<div class="flex flex-col [@media(min-width:35rem)_and_(max-height:31rem)]:flex-row">
+			<div class="flex flex-col lying:flex-row">
 				<ProjectSwitcher />
 				{#if projectView && key}<ViewBar projectKey={key} view={projectView} />{/if}
 			</div>

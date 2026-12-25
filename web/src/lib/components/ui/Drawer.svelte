@@ -83,8 +83,8 @@
 			}}
 			class="fixed top-0 bottom-[var(--keyboard,0px)] z-40 flex w-full flex-col border-line bg-surface shadow-lg outline-none
 			{side === 'right'
-				? 'data-[state=closed]:animate-slide-out-right data-[state=open]:animate-slide-in-right md:border-l'
-				: 'left-0 data-[state=closed]:animate-slide-out-left data-[state=open]:animate-slide-in-left md:border-r'}
+				? 'pr-[var(--safe-right)] data-[state=closed]:animate-slide-out-right data-[state=open]:animate-slide-in-right max-md:pl-[var(--safe-left)] md:border-l'
+				: 'left-0 pl-[var(--safe-left)] data-[state=closed]:animate-slide-out-left data-[state=open]:animate-slide-in-left md:border-r'}
 			{widths[size]} {className}"
 		>
 			<D.Title class="sr-only">{label}</D.Title>

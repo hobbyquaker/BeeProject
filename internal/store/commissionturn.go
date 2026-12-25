@@ -15,6 +15,9 @@ const (
 	ActionWaitForAppointment = "wait_for_appointment"
 	ActionConfirmDone        = "confirm_done"
 	ActionPay                = "pay"
+	// Only on a task that is done.
+	ActionTurnDown = "turn_down"
+	ActionDrop     = "drop"
 )
 
 // ownActions are the actions in which the user has to move, the most pressing first. Waiting for a
@@ -25,7 +28,7 @@ var ownActions = []string{ActionConfirmDone, ActionDecide, ActionWaitForQuote, A
 // UI does not know the number, it goes by Commission.QuoteOverdue.
 const QuoteOverdueDays = 10
 
-// NextAction says what has to happen next about a commission, "" for nothing. It is "" exactly for
+// NextAction says what has to happen next about a commission of an open task, "" for nothing. It is "" exactly for
 // those that TaskSummary.CommissionOpenCount leaves out. today is a date (DateFormat).
 func (c *Commission) NextAction(today string) string {
 	switch c.State {
@@ -46,6 +49,20 @@ func (c *Commission) NextAction(today string) string {
 		}
 	}
 	return ""
+}
+
+// NextActionOn is NextAction with a look at the task. Nobody is looked for or hired for finished work: whoever
+// was asked is still to be turned down, and what was only planned can go. What was ordered goes on as usual.
+func (c *Commission) NextActionOn(taskDone bool, today string) string {
+	if taskDone {
+		switch c.State {
+		case CommissionPlanned:
+			return ActionDrop
+		case CommissionRequested, CommissionQuoted:
+			return ActionTurnDown
+		}
+	}
+	return c.NextAction(today)
 }
 
 // ProvidersTurn reports whether the next action is somebody else's: the user can only wait.

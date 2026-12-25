@@ -67,7 +67,7 @@
 		oninput={(e) => onchange({ q: e.currentTarget.value })}
 		placeholder={tt('tl.search')}
 		aria-label={tt('tl.search')}
-		class="w-52 phone:w-auto phone:min-w-0 phone:flex-1"
+		class="w-52 phone:w-auto phone:min-w-0 phone:flex-1 lying:w-auto lying:min-w-24 lying:flex-1"
 	/>
 
 	<Menu class="w-60">
@@ -190,7 +190,7 @@
 		/>
 		<div class="flex items-center gap-1">
 			<Button icon={CalendarCheck} onclick={ontoday} aria-label={tt('tl.goToday')}>
-				{tt('tl.today')}
+				<span class="lying:max-md:hidden">{tt('tl.today')}</span>
 			</Button>
 			{#if compact}
 				<Popover align="end" label={tt('tl.legend')} class="p-3.5">

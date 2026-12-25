@@ -32,7 +32,14 @@
 
 <div class="flex items-center {className}">
 	{#each shown as user, i (user.id)}
-		<Avatar {user} {size} {tooltip} ring class={i > 0 ? overlap : ''} />
+		<Avatar
+			{user}
+			{size}
+			{tooltip}
+			ring
+			covered={i < shown.length - 1 || rest.length > 0}
+			class={i > 0 ? overlap : ''}
+		/>
 	{/each}
 	{#if rest.length > 0}
 		<Tooltip text={rest.map((u) => u.name).join(', ')} disabled={!tooltip}>

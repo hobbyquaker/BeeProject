@@ -29,7 +29,7 @@
 	{@render children()}
 	{#if end}
 		<div
-			class="ml-auto flex max-w-full min-w-0 items-center gap-2 phone:w-full phone:justify-between"
+			class="ml-auto flex max-w-full min-w-0 items-center gap-2 phone:w-full phone:justify-between lying:w-auto"
 		>
 			{@render end()}
 		</div>

@@ -4,6 +4,7 @@
 	 * and the small counters only when there is something to say.
 	 */
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
+	import ChecklistProgress from '$lib/features/task/ChecklistProgress.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import {
 		CalendarDays,
@@ -87,6 +88,7 @@
 			provider !== null ||
 			task.due_date !== null ||
 			task.subtask_count > 0 ||
+			task.checklist_count > 0 ||
 			counters.length > 0
 	);
 	// Only a picture to show: it tucks in under the title instead of opening a row of its own.
@@ -222,6 +224,7 @@
 					</span>
 				</Tooltip>
 			{/if}
+			<ChecklistProgress {task} {tips} />
 			{#each counters as c (c.text)}
 				<Tooltip text={c.text} disabled={!tips}>
 					<span

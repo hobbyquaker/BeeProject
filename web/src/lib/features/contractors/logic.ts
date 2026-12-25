@@ -173,6 +173,8 @@ export type StepKind =
 	| 'compare'
 	/** Somebody else got the job, or the task is done: these still think they might. */
 	| 'turn_down'
+	/** Only planned, and the task is done without it. */
+	| 'drop'
 	| 'make_appointment'
 	| 'appointment'
 	| 'running'
@@ -253,7 +255,7 @@ export function nextSteps(o: Pick<CommissionOverview, 'groups' | 'next_actions'>
 			const key = `${kind}-${commissions[0].id}`;
 			steps.push({ key, kind, task: g.task, priority, commissions, waiting });
 		};
-		// Nobody is hired for finished work any more, whoever ticked it off (docs/api.md has `decide`).
+		// Nobody is hired for finished work any more, whoever ticked it off.
 		const finished = g.task.status_category === 'done';
 		for (const lot of lots(g.commissions.filter((c) => c.state !== 'rejected'))) {
 			const offers = lot.filter(isOffer);
@@ -267,7 +269,11 @@ export function nextSteps(o: Pick<CommissionOverview, 'groups' | 'next_actions'>
 					add('decide', [...quoted, ...offers.filter((c) => c !== quoted[0])], open);
 				else add(offers.some((c) => stepOf(c) === 'chase') ? 'chase' : 'wait_quote', offers);
 			}
-			for (const c of lot) if (!isOffer(c)) add(stepOf(c, actions.get(c.id)?.action), [c]);
+			for (const c of lot) {
+				if (isOffer(c)) continue;
+				const unneeded = finished && c.state === 'planned';
+				add(unneeded ? 'drop' : stepOf(c, actions.get(c.id)?.action), [c]);
+			}
 		}
 	}
 	return {

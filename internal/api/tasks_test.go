@@ -35,6 +35,8 @@ type tk struct {
 	Position         float64
 	SubtaskCount     int `json:"subtask_count"`
 	SubtaskDoneCount int `json:"subtask_done_count"`
+	Boxes            int `json:"checklist_count"`
+	BoxesDone        int `json:"checklist_done_count"`
 	Blocked          bool
 	BlockedByCount   int `json:"blocked_by_count"`
 	BlocksCount      int `json:"blocks_count"`
@@ -1156,5 +1158,44 @@ func TestBoardWithManyTasks(t *testing.T) {
 	tm.viewer.get(tm.tasksPath()+"?include_subtasks=true").ok(t, 200, &list)
 	if len(list) != n {
 		t.Errorf("with subtasks: %d", len(list))
+	}
+}
+
+// The progress of a task's checklists is in every summary and follows the description.
+func TestTaskChecklist(t *testing.T) {
+	tm := newTeam(t)
+	var task, sub tk
+	tm.member.post(fmt.Sprintf("/projects/%d/tasks", tm.p.ID), map[string]any{"title": "Pack", "description": "- [ ] tent\n- [x] mats"}).ok(t, 201, &task)
+	tm.member.post(fmt.Sprintf("/projects/%d/tasks", tm.p.ID), map[string]any{"title": "Food", "parent_id": task.ID, "description": "- [x] tea"}).ok(t, 201, &sub)
+	if task.Boxes != 2 || task.BoxesDone != 1 || sub.Boxes != 1 || sub.BoxesDone != 1 {
+		t.Errorf("created: %d/%d and %d/%d", task.BoxesDone, task.Boxes, sub.BoxesDone, sub.Boxes)
+	}
+
+	tap := tm.viewer.listen()
+	path := fmt.Sprintf("/tasks/%d", task.ID)
+	for _, c := range []struct {
+		description string
+		done, count int
+	}{
+		{"- [x] tent\n- [x] mats", 2, 2},
+		{"- [x] tent\n- [x] mats\n- [ ] stove", 2, 3},
+		{"No list any more", 0, 0},
+	} {
+		tm.member.patch(path, map[string]any{"description": c.description}).ok(t, 200, &task)
+		if task.Boxes != c.count || task.BoxesDone != c.done {
+			t.Errorf("%q: %d/%d", c.description, task.BoxesDone, task.Boxes)
+		}
+		sent := tap.expect(t, "task.updated")["task"].(map[string]any)
+		if sent["checklist_count"] != float64(c.count) || sent["checklist_done_count"] != float64(c.done) {
+			t.Errorf("event for %q: %v/%v", c.description, sent["checklist_done_count"], sent["checklist_count"])
+		}
+		tap.expect(t, "task.detail_changed")
+	}
+
+	// A comment is not a checklist of the task.
+	tm.member.post(path+"/comments", map[string]any{"body": "- [ ] pegs"}).ok(t, 201, nil)
+	tm.member.get(path).ok(t, 200, &task)
+	if task.Boxes != 0 || len(task.Subtasks) != 1 || task.Subtasks[0].Boxes != 1 {
+		t.Errorf("after the comment: %d, subtasks %+v", task.Boxes, task.Subtasks)
 	}
 }

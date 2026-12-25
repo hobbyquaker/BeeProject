@@ -124,6 +124,8 @@ export function createMock(
 			position: number * 1024,
 			subtask_count: 0,
 			subtask_done_count: 0,
+			checklist_count: 0,
+			checklist_done_count: 0,
 			blocked: false,
 			open_blocker_ids: [],
 			blocked_by_count: 0,
@@ -167,6 +169,10 @@ export function createMock(
 			const subs = tasks.filter((s) => s.parent_id === t.id);
 			t.subtask_count = subs.length;
 			t.subtask_done_count = subs.filter((s) => s.status_category === 'done').length;
+			// Good enough for sample texts: the server also leaves out code and quoted text.
+			const boxes = details.get(t.id)?.description.match(/^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/gm);
+			t.checklist_count = boxes?.length ?? 0;
+			t.checklist_done_count = boxes?.filter((b) => !b.endsWith('[ ]')).length ?? 0;
 			const blockers = (details.get(t.id)?.blocked_by ?? []).map((id) =>
 				tasks.find((x) => x.id === id)
 			);

@@ -15,6 +15,10 @@
 @custom-variant touch (@media (pointer: coarse));
 /* The single phone breakpoint, the same as `viewport.isMobile` (lib/stores/viewport.svelte.ts). */
 @custom-variant phone (@media (max-width: 767.98px));
+/* The phone layout lying on its side: a rail instead of the tabs (lib/stores/screen.svelte.ts). */
+@custom-variant lying (&:where([data-lying] *));
+/* So little height that nothing may be given away. */
+@custom-variant low (@media (max-height: 499.98px));
 
 :root,
 [data-theme='light'] {

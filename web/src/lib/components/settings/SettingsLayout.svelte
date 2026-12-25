@@ -134,7 +134,7 @@
 	<div
 		role="status"
 		class="pointer-events-none fixed inset-x-0 z-30 flex justify-center {named
-			? 'bottom-[calc(var(--safe-bottom)+4.25rem)]'
+			? 'bottom-[calc(var(--safe-bottom)+4.25rem)] lying:bottom-[calc(var(--safe-bottom)+1rem)]'
 			: 'bottom-5'}"
 	>
 		{#if saved}

@@ -71,6 +71,8 @@ func TestTaskSummary(t *testing.T) {
 	commission("done", 0, 0)
 	commission("rejected", 100)
 
+	dbtest.Exec(t, d, `UPDATE tasks SET description = ? WHERE id = ?`, "- [ ] a\n- [X] b\n- [x] c\n\n> - [ ] quoted", main)
+
 	got, err := s.TaskSummary(ctx, d, main)
 	if err != nil {
 		t.Fatal(err)
@@ -89,9 +91,9 @@ func TestTaskSummary(t *testing.T) {
 		got.StartedAt == nil || got.CompletedAt != nil || got.CreatedAt.IsZero() {
 		t.Errorf("dates: %+v", got)
 	}
-	want := map[string]int{"subtasks": 2, "subtasks done": 1, "blocked by": 2, "blocks": 1, "comments": 2, "attachments": 1,
+	want := map[string]int{"boxes": 3, "boxes ticked": 2, "subtasks": 2, "subtasks done": 1, "blocked by": 2, "blocks": 1, "comments": 2, "attachments": 1,
 		"decisions": 1, "commissions": 5, "shopping": 3, "cents": 2*799 + 3000}
-	have := map[string]int{"subtasks": got.SubtaskCount, "subtasks done": got.SubtaskDoneCount, "blocked by": got.BlockedByCount,
+	have := map[string]int{"boxes": got.ChecklistCount, "boxes ticked": got.ChecklistDoneCount, "subtasks": got.SubtaskCount, "subtasks done": got.SubtaskDoneCount, "blocked by": got.BlockedByCount,
 		"blocks": got.BlocksCount, "comments": got.CommentCount, "attachments": got.AttachmentCount,
 		"decisions": got.OpenDecisionCount, "commissions": got.CommissionOpenCount, "shopping": got.ShoppingOpenCount,
 		"cents": int(got.ShoppingOpenCents)}
@@ -128,7 +130,7 @@ func TestTaskSummary(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	wantKeys := strings.Fields(`assignees attachment_count blocked blocked_by_count blocks_count comment_count commission_open_count commissioned
+	wantKeys := strings.Fields(`assignees attachment_count blocked blocked_by_count blocks_count checklist_count checklist_done_count comment_count commission_open_count commissioned
 		completed_at created_at due_date id label_ids number open_blocker_ids open_decision_count parent_id planned_start_date position priority
 		project_id ref shopping_open_cents shopping_open_count started_at status_category status_id subtask_count
 		subtask_done_count title updated_at`)

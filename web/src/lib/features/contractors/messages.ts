@@ -93,6 +93,7 @@ export const t = defineMessages({
 		'do.payRest': 'Mark the rest as paid',
 		'do.payment': 'Enter a payment',
 		'do.turn_down': 'Mark as turned down',
+		'do.drop': 'Remove the booking',
 		'do.changeDate': 'Change the date',
 
 		'step.find': 'Find somebody',
@@ -103,6 +104,8 @@ export const t = defineMessages({
 		'step.decide': 'Quote from {who}: take it?',
 		'step.compare': 'Decide between {count} quotes',
 		'step.turn_down': 'Still to turn down: {who}',
+		'step.drop': '{who} not needed after all?',
+		'step.dropNobody': 'Nobody needed after all?',
 		'step.make_appointment': 'Agree on a date with {who}',
 		'step.appointment': 'Appointment with {who}',
 		'step.running': 'Going on now: {who}',
@@ -442,6 +445,7 @@ export const t = defineMessages({
 		'do.payRest': 'Rest als bezahlt markieren',
 		'do.payment': 'Zahlung eintragen',
 		'do.turn_down': 'Als abgesagt markieren',
+		'do.drop': 'Beauftragung entfernen',
 		'do.changeDate': 'Termin ändern',
 
 		'step.find': 'Jemanden finden',
@@ -452,6 +456,8 @@ export const t = defineMessages({
 		'step.decide': 'Angebot von {who} annehmen?',
 		'step.compare': 'Zwischen {count} Angeboten entscheiden',
 		'step.turn_down': 'Noch absagen: {who}',
+		'step.drop': '{who} doch nicht gebraucht?',
+		'step.dropNobody': 'Doch niemanden gebraucht?',
 		'step.make_appointment': 'Termin mit {who} ausmachen',
 		'step.appointment': 'Termin mit {who}',
 		'step.running': 'Läuft gerade: {who}',

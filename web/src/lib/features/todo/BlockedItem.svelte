@@ -17,6 +17,7 @@
 	const hasMeta = $derived(
 		!!task.due_date ||
 			task.subtask_count +
+				task.checklist_count +
 				task.open_decision_count +
 				task.shopping_open_count +
 				task.commission_open_count >

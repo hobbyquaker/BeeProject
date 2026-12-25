@@ -281,7 +281,7 @@
 			}}
 			class="fixed z-50 flex flex-col overflow-hidden bg-raised shadow-lg outline-none
 			max-sm:inset-0 max-sm:pt-safe max-sm:data-[state=closed]:animate-fade-out max-sm:data-[state=open]:animate-fade-in
-			sm:top-[min(14vh,8rem)] sm:left-1/2 sm:max-h-[min(calc(100dvh-10rem),34rem)] sm:w-[calc(100%-2rem)] sm:max-w-[42rem] sm:-translate-x-1/2 sm:rounded-xl sm:border sm:border-line sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in"
+			sm:top-[min(14vh,8rem)] sm:left-1/2 sm:max-h-[min(calc(100dvh-10rem),34rem)] sm:w-[calc(100%-2rem)] sm:max-w-[42rem] sm:-translate-x-1/2 sm:rounded-xl sm:border sm:border-line sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in sm:low:top-[calc(var(--safe-top)+0.5rem)] sm:low:max-h-[calc(100dvh-var(--safe-top)-var(--keyboard,0px)-1rem)]"
 		>
 			<D.Title class="sr-only">{t('title')}</D.Title>
 			<div class="flex shrink-0 items-center gap-3 border-b border-line pr-3 pl-5">

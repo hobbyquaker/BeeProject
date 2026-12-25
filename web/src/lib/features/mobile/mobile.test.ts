@@ -3,6 +3,7 @@ import type { ShoppingGroup, ShoppingItem, Status, TaskSummary, TodoNext } from 
 import { i18n } from '$lib/i18n/index.svelte';
 import { outdated, strategyFor } from '../../../service-worker/strategy';
 import { barPad, barScroll, place } from './bar';
+import { columnsIn } from './board.svelte';
 import { captureStatus } from './capture.svelte';
 import { hiddenByKeyboard, isTextField } from './device.svelte';
 import {
@@ -21,6 +22,7 @@ import { phone } from './phone.svelte';
 import { shortReason } from './reason';
 import { resist, Swipe, swipeable, type Direction } from './swipe';
 import { plan } from './trip';
+import { isKeyboard, isLow, isLying } from '$lib/stores/screen.svelte';
 import manifestDe from '../../../../static/manifest.de.webmanifest?raw';
 import manifestEn from '../../../../static/manifest.webmanifest?raw';
 
@@ -356,6 +358,42 @@ describe('capture and device', () => {
 		expect(isTextField(el('<textarea></textarea>'))).toBe(true);
 		expect(isTextField(el('<input type="radio">'))).toBe(false);
 		expect(isTextField(el('<button></button>'))).toBe(false);
+	});
+});
+
+describe('a phone on its side', () => {
+	const size = (width: number, height: number) => ({ width, height });
+	it('goes by the size of the screen', () => {
+		for (const s of [size(568, 320), size(667, 375), size(844, 390), size(956, 440)])
+			expect(isLying(s)).toBe(true);
+		// Upright phones, one of them with the keyboard open; small tablets; a small window.
+		for (const s of [
+			size(390, 844),
+			size(412, 380),
+			size(600, 960),
+			size(960, 600),
+			size(700, 620)
+		])
+			expect(isLying(s)).toBe(false);
+	});
+	it('does not take the keyboard for a turn', () => {
+		const tablet = size(1024, 768);
+		const typing = size(1024, 420);
+		expect(isLow(typing)).toBe(true);
+		expect(isKeyboard(tablet, typing, true)).toBe(true);
+		expect(isKeyboard(tablet, typing, false)).toBe(false);
+		// Turned with the keyboard open, and the keyboard closing.
+		expect(isKeyboard(size(390, 500), size(844, 200), true)).toBe(false);
+		expect(isKeyboard(typing, tablet, true)).toBe(false);
+	});
+	it('shows two or three columns by the width, and a bit of the next', () => {
+		const at = (room: number, of = 5) => columnsIn(room, of).count;
+		// The screen without the rail (69 px): 568, 667, 844, 932 px; 844 px between two notches.
+		expect([499, 598, 775, 863, 681].map((room) => at(room))).toEqual([2, 2, 3, 3, 3]);
+		expect(columnsIn(620, 5).width).toBe(300);
+		// All of them fit: no rest to hint at.
+		expect(columnsIn(620, 2)).toEqual({ count: 2, width: 310 });
+		expect(at(800, 1)).toBe(1);
 	});
 });
 

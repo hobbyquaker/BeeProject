@@ -10,6 +10,7 @@
 	import { providerText } from '$lib/features/contractors/provider';
 	import { formatDate, t } from '$lib/i18n/index.svelte';
 	import { projectOf } from '$lib/stores/allProjects.svelte';
+	import { checklistText } from '$lib/features/task/checklist';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { nameList } from '$lib/utils/assignees';
@@ -52,6 +53,7 @@
 			task.subtask_count
 				? m('board.card.subtasks', { done: task.subtask_done_count, count: task.subtask_count })
 				: null,
+			checklistText(task),
 			task.open_decision_count
 				? m('board.card.decisions', { count: task.open_decision_count })
 				: null,

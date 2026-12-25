@@ -97,6 +97,21 @@ describe('Avatar', () => {
 		expect(screen.getByRole('img', { name: '3 more' })).toHaveTextContent('+3');
 	});
 
+	it('shows one initial where the next picture lies over it', () => {
+		const users = ['Ada Lovelace', 'Maja Honig'].map((name, id) => ({
+			id,
+			name,
+			avatar_url: null
+		}));
+		const { unmount } = render(AvatarStack, { users });
+		const text = (name: string) => screen.getByRole('img', { name }).textContent?.trim();
+		expect([text('Ada Lovelace'), text('Maja Honig')]).toEqual(['A', 'MH']);
+		unmount();
+		// The "+1" covers, too.
+		render(AvatarStack, { users, pictures: 1 });
+		expect(text('Ada Lovelace')).toBe('A');
+	});
+
 	it('shows who does a task: up to three, and how many more', async () => {
 		const users = [1, 2, 3, 4, 5].map((id) => ({ id, name: `User ${id}`, avatar_url: null }));
 		const { rerender } = render(Assignees, { users });

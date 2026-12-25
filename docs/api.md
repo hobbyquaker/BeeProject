@@ -124,6 +124,8 @@ docs/                  this contract
  "started_at": "…" | null,          // read-only: when the task entered an `active` status (see Tasks)
  "position": 1024.0,
  "subtask_count": 5, "subtask_done_count": 3,
+ "checklist_count": 19, "checklist_done_count": 3,   // the tick boxes in the description (`- [ ]`, `- [x]`), all its lists
+                                  // together, and the ticked ones; those in code, quoted text and comments do not count
  "blocked": true,                 // has at least one blocker that is not done
  "open_blocker_ids": [9],         // those blockers, by id; also tasks of projects the caller cannot see. [] when not blocked
  "blocked_by_count": 1, "blocks_count": 2,
@@ -524,7 +526,7 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
             "commissioned_cents": 185000,  // ordered, not finished: what is still open of it
             "done_unpaid_cents": 0,        // finished: what is still open of it
             "paid_cents": 90000},          // all payments
- "next_actions": [{"action": "find" | "wait_for_quote" | "decide" | "wait_for_appointment" | "confirm_done" | "pay",
+ "next_actions": [{"action": "find" | "wait_for_quote" | "decide" | "wait_for_appointment" | "confirm_done" | "pay" | "turn_down" | "drop",
                    "commission": Commission, "task": TaskSummary, "effective_priority": "high"}],
  "appointments": [{"commission": Commission, "task": TaskSummary}],   // upcoming, by date
  "groups": [{"task": TaskSummary, "parent": TaskSummary | null, "commissions": [Commission]}]}
@@ -534,8 +536,8 @@ then done (latest first). A parent replaced by its subtasks has a place of its o
   `planned` → find, `requested` → wait_for_quote, `quoted` → decide, `commissioned` with a missing, future or still
   running appointment → wait_for_appointment, `commissioned` with one that is over → confirm_done (is it done?), `done`
   and not paid (something is still open) → pay. Whose turn each of them is: *Todo view*, rule 9. So every commission that `commission_open_count` counts has exactly one action.
-  The action does not look at the task: the open quotes of a task that is done keep `wait_for_quote` and `decide`; the web
-  interface shows "still to turn down" for them, and offers to turn them down when somebody ticks the task off.
+  Nobody is hired for finished work: on a task that is done, `requested` and `quoted` → turn_down (tell them), `planned` → drop
+  (it was not needed; remove it). The web interface offers to turn the quotes down when somebody ticks the task off.
   `appointments` are those of commissions that are neither `done` nor `rejected` (tentative ones before the order too,
   see the commission's `state`) and that are not over yet, by start. "Today" is the server's local date.
   `groups` follow the todo order as well. `state` filters only `groups`; everything else always covers all commissions.
@@ -1127,6 +1129,8 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/m/all/{view}` | the same views as under `/all/` in the phone layout, plus `more` and `notifications` (project keys are written in capitals, so `ALL` is still free as one) |
 | `/m/{key}/{view}` | the same views as under `/p/{key}/` in the phone layout, plus `more` and `notifications`; `/m/{key}` is the last view; `/m/projects` is the overview, `/m/more` is "More" for somebody without a project |
 
+A phone is a screen narrower than 768 px, or a touch screen lower than 500 px (a phone on its side). In the phone layout
+a screen lower than 500 px and at least 560 px wide has the areas at the left instead of at the bottom; the addresses are the same.
 A phone is sent from the desktop address to the phone address and any other device the other way round, query and
 hash included, so links may use either. The wiki, `/settings` and `/admin` have one address for all devices; a phone shows them in the phone layout.
 The assistant has no address: on a phone it lies over the page one came from, as an entry in the history of its own.

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * The board on the phone: one column fills the screen, swipe or tap a name for the next. A card
+	 * The board on the phone: one column fills the screen, swipe or tap a name for the next. Lying on its
+	 * side it shows two or three, each under its name, and is swiped by column, too. A card
 	 * moves through a sheet that asks where to; dragging across columns is for larger screens.
 	 * Columns, placing and rollback are the board's (task 12), and so is the choice where subtasks
 	 * show: as cards of their own instead of their task's card, on that card, or not at all.
@@ -65,10 +66,10 @@
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { errorMessage } from '$lib/utils/errors';
-	import { columnOnScreen } from './board.svelte';
+	import { columnOnScreen, columnsIn } from './board.svelte';
 	import { capture } from './capture.svelte';
 	import { t } from './messages';
-	import { frame } from './phone.svelte';
+	import { frame, phone } from './phone.svelte';
 	import PhoneSubtasks from './PhoneSubtasks.svelte';
 
 	let { all: everywhere = false }: { all?: boolean } = $props();
@@ -165,6 +166,14 @@
 			statuses.findIndex((s) => s.id === columnOnScreen.get(projectId))
 		)
 	);
+	/** The columns side by side: one, or on a phone lying on its side two or three. */
+	let room = $state(0);
+	const side = $derived(phone.lying ? columnsIn(room, statuses.length) : { count: 1, width: room });
+	const first = $derived(Math.max(0, Math.min(current, statuses.length - side.count)));
+	const onScreen = (index: number) => index >= first && index < first + side.count;
+	/** Where the board stands to show this column; the last ones share a place. */
+	const leftOf = (index: number, el: HTMLElement) =>
+		Math.min(index * side.width, el.scrollWidth - el.clientWidth);
 	/** Where work happens: what is running, else what can start, else the first with something in it. */
 	const best = () =>
 		statuses.find((s) => s.category === 'active' && cards.get(s.id)?.length) ??
@@ -188,7 +197,7 @@
 		columnOnScreen.set(projectId, id);
 		travelling = true;
 		touching = false;
-		pager.scrollTo({ left: index * pager.clientWidth, behavior: how });
+		pager.scrollTo({ left: leftOf(index, pager), behavior: how });
 		settle();
 	}
 	/**
@@ -201,7 +210,7 @@
 			if (touching) return; // when the finger is lifted
 			travelling = false;
 			if (!pager) return;
-			const left = current * pager.clientWidth;
+			const left = leftOf(current, pager);
 			if (Math.abs(pager.scrollLeft - left) > 1) pager.scrollTo({ left, behavior: 'instant' });
 		}, 250);
 	}
@@ -214,7 +223,7 @@
 	onMount(() => () => clearTimeout(quiet));
 	let placed = $state(false);
 	$effect(() => {
-		if (!loaded || !pager || placed) return;
+		if (!loaded || !pager || !room || placed) return;
 		untrack(() => {
 			if (!statuses.some((s) => s.id === columnOnScreen.get(projectId)))
 				columnOnScreen.set(projectId, best()?.id ?? 0);
@@ -226,7 +235,7 @@
 		if (!pager || !placed) return;
 		settle();
 		if (travelling) return;
-		const id = statuses[Math.round(pager.scrollLeft / pager.clientWidth)]?.id;
+		const id = statuses[Math.round(pager.scrollLeft / side.width)]?.id;
 		if (id !== undefined) columnOnScreen.set(projectId, id);
 	}
 	$effect(() => {
@@ -237,11 +246,16 @@
 			behavior: behavior()
 		});
 	});
-	// Turned on its side the columns are wider: stay on the same one.
+	// Turned on its side the columns have another width: stay on the same one, at once (the browser
+	// scrolls on its own meanwhile) and when they have it.
 	onMount(() => {
 		const keep = () => show(current, 'instant');
 		window.addEventListener('resize', keep);
 		return () => window.removeEventListener('resize', keep);
+	});
+	$effect(() => {
+		void side.width;
+		if (untrack(() => placed)) untrack(() => show(current, 'instant'));
 	});
 
 	$effect(() => {
@@ -285,7 +299,7 @@
 		const columnId = columnIdOf(task.status_id);
 		const column = statuses.findIndex((s) => s.id === columnId);
 		if (column < 0) return;
-		if (column !== current) show(column);
+		if (!onScreen(column)) show(column);
 		void tick().then(() => {
 			const column = document.getElementById(`column-${columnId}`);
 			const card = column?.querySelector(`[data-card="${task.ref}"]`);
@@ -300,7 +314,7 @@
 
 	/** A new task stands at the top: go there, or it looks as if nothing had happened. */
 	function showTop(task: TaskSummary) {
-		if (task.status_id !== statuses[current]?.id) return;
+		if (!onScreen(statuses.findIndex((s) => s.id === task.status_id))) return;
 		document.getElementById(`column-${task.status_id}`)?.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
@@ -354,7 +368,7 @@
 	function parentMoved(before: TaskSummary, after: TaskSummary) {
 		const parent = after.parent_id === null ? undefined : tasks.get(after.parent_id);
 		if (!parent || view !== 'card' || before.status_id === after.status_id) return;
-		if (columnIdOf(parent.status_id) === statuses[current]?.id) return;
+		if (onScreen(statuses.findIndex((s) => s.id === columnIdOf(parent.status_id)))) return;
 		toast.info(
 			t('board.parentMoved', {
 				title: parent.title,
@@ -380,6 +394,18 @@
 
 <svelte:head><title>{t('tab.board')} · BeeProject</title></svelte:head>
 
+{#snippet subtaskView()}
+	<button
+		type="button"
+		class="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-hover lying:mr-0 lying:h-10"
+		aria-label={t('board.subtasks', { view: m(`board.view.${view}`) })}
+		aria-haspopup="dialog"
+		onclick={() => (choosing = true)}
+	>
+		<ListChecks size={21} strokeWidth={1.8} aria-hidden="true" />
+	</button>
+{/snippet}
+
 {#if loadError && !loaded}
 	<ErrorState error={loadError} onretry={load} />
 {:else if !loaded}
@@ -389,52 +415,52 @@
 	</div>
 {:else}
 	<div class="flex h-full flex-col">
-		{#if everywhere}<ProjectFilter class="shrink-0 px-3 pt-2.5" />{/if}
+		{#if everywhere}<ProjectFilter class="shrink-0 px-3 pt-2.5 lying:pt-1.5" />{/if}
 		{#if shownProjects.length === 0}<NoProject />{/if}
-		<div class="shrink-0 items-center {shownProjects.length === 0 ? 'hidden' : 'flex'}">
-			<div
-				bind:this={names}
-				class="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-2 overflow-x-auto px-3 py-2.5 {subtasks.size >
-				0
-					? '[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] pr-6'
-					: ''}"
-				role="tablist"
-				aria-label={t('board.columns')}
-			>
-				{#each statuses as s, i (s.id)}
-					{const on = $derived(i === current)}
-					<button
-						type="button"
-						role="tab"
-						id="column-tab-{s.id}"
-						aria-selected={on}
-						aria-controls="column-{s.id}"
-						class="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors {on
-							? 'border-line-strong bg-surface text-fg shadow-sm'
-							: 'border-transparent bg-sunken text-muted'}"
-						onclick={() => show(i)}
-					>
-						<StatusDot category={s.category} color={s.color} label="" />
-						{s.name}
-						<span class="text-subtle tabular">{cards.get(s.id)?.length ?? 0}</span>
-					</button>
-				{/each}
-			</div>
+		{#if phone.lying}
 			{#if subtasks.size > 0}
-				<button
-					type="button"
-					class="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-hover"
-					aria-label={t('board.subtasks', { view: m(`board.view.${view}`) })}
-					aria-haspopup="dialog"
-					onclick={() => (choosing = true)}
-				>
-					<ListChecks size={21} strokeWidth={1.8} aria-hidden="true" />
-				</button>
+				<!-- At the end of the line with the names of the columns. -->
+				<div class="relative z-20 h-0">
+					<div class="absolute top-0 right-0 bg-canvas pl-1">{@render subtaskView()}</div>
+				</div>
 			{/if}
-		</div>
+		{:else}
+			<div class="shrink-0 items-center {shownProjects.length === 0 ? 'hidden' : 'flex'}">
+				<div
+					bind:this={names}
+					class="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-2 overflow-x-auto px-3 py-2.5 {subtasks.size >
+					0
+						? '[mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] pr-6'
+						: ''}"
+					role="tablist"
+					aria-label={t('board.columns')}
+				>
+					{#each statuses as s, i (s.id)}
+						{const on = $derived(i === current)}
+						<button
+							type="button"
+							role="tab"
+							id="column-tab-{s.id}"
+							aria-selected={on}
+							aria-controls="column-{s.id}"
+							class="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors {on
+								? 'border-line-strong bg-surface text-fg shadow-sm'
+								: 'border-transparent bg-sunken text-muted'}"
+							onclick={() => show(i)}
+						>
+							<StatusDot category={s.category} color={s.color} label="" />
+							{s.name}
+							<span class="text-subtle tabular">{cards.get(s.id)?.length ?? 0}</span>
+						</button>
+					{/each}
+				</div>
+				{#if subtasks.size > 0}{@render subtaskView()}{/if}
+			</div>
+		{/if}
 
 		<div
 			bind:this={pager}
+			bind:clientWidth={room}
 			role="presentation"
 			class="flex min-h-0 flex-1 snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain"
 			{onscroll}
@@ -455,11 +481,25 @@
 				{const column = $derived(isLong(s, whole.length) ? whole.slice(0, DONE_SHOWN) : whole)}
 				<div
 					id="column-{s.id}"
-					role="tabpanel"
+					role={phone.lying ? 'region' : 'tabpanel'}
 					aria-labelledby="column-tab-{s.id}"
-					inert={i !== current}
-					class="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-3 pt-0.5 pb-28"
+					inert={!phone.lying && i !== current}
+					style:width={phone.lying ? `${side.width}px` : null}
+					class="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-3 pt-0.5 pb-28 lying:px-1.5 lying:pt-0 lying:pb-20"
 				>
+					{#if phone.lying}
+						<h2
+							id="column-tab-{s.id}"
+							class="sticky top-0 z-10 -mx-1.5 flex h-10 items-center gap-2 bg-canvas px-3 text-sm font-semibold text-fg {subtasks.size >
+								0 && i === first + side.count - 1
+								? 'pr-9'
+								: ''}"
+						>
+							<StatusDot category={s.category} color={s.color} label="" />
+							<span class="truncate">{s.name}</span>
+							<span class="font-medium text-subtle tabular">{cards.get(s.id)?.length ?? 0}</span>
+						</h2>
+					{/if}
 					{#if column.length === 0 && nothing}
 						<EmptyState
 							title={m('board.empty.title')}
@@ -506,7 +546,7 @@
 									{/if}
 									<div class="relative flex">
 										<div
-											class="min-w-0 flex-1 pl-4 [&_p]:leading-snug {small
+											class="min-w-0 flex-1 pl-4 lying:pl-3 [&_p]:leading-snug {small
 												? 'py-2.5 [&_p]:text-[0.9375rem]'
 												: 'py-3 [&_p]:text-base'}"
 										>
@@ -522,7 +562,7 @@
 										{#if editable}
 											<button
 												type="button"
-												class="relative flex w-14 shrink-0 items-center justify-center rounded-r-2xl text-muted active:bg-hover"
+												class="relative flex w-14 shrink-0 items-center justify-center rounded-r-2xl text-muted active:bg-hover lying:w-11"
 												aria-label={t('board.move', { title: titleOf(task) })}
 												aria-haspopup="dialog"
 												onclick={() => (moving = task)}

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { newUser, phone, swipe, uniqueKey, watchForErrors } from './helpers';
+import { newUser, phone, signIn, swipe, uniqueKey, watchForErrors } from './helpers';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -417,6 +417,98 @@ test('the areas and the views: one finds back to where one was', async ({ browse
 	});
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	expect(errors).toEqual([]);
+	await context.close();
+});
+
+test('on its side: the areas at the left, two or three columns on the board', async ({ browser, baseURL, browserName }) => {
+	const { context, page, api } = await phone(browser, baseURL!);
+	const errors = watchForErrors(page);
+	const project = await api.project('Turned');
+	const lamp = await api.task(project, 'Hang the lamp');
+	await api.task(project, 'Paint the hall', { status_id: project.status['Idea'] });
+	const main = page.getByRole('main');
+	const box = async (what: Locator) => (await what.boundingBox())!;
+	/** The names of the columns one sees whole. */
+	const seen = () =>
+		main.locator('[id^="column-"]:not([id^="column-tab-"])').evaluateAll((all) => {
+			const room = document.getElementById('main')?.getBoundingClientRect();
+			if (!room) return []; // nothing is drawn yet
+			return all
+				.filter((c) => {
+					const r = c.getBoundingClientRect();
+					return r.left >= room.left - 1 && r.right <= room.right + 1;
+				})
+				.map((c) => document.getElementById(c.getAttribute('aria-labelledby')!)!.innerText.replace(/\s*\d+$/, ''));
+		});
+
+	await page.goto(`/m/${project.key}/board`);
+	await expect.poll(seen).toEqual(['Ready']);
+	const tabs = await box(areas(page));
+	expect(tabs.y).toBeGreaterThan(700);
+
+	await test.step('turned while the page is open', async () => {
+		await page.setViewportSize({ width: 844, height: 390 });
+		await expect.poll(seen).toEqual(['Ready', 'In Progress', 'Done']);
+		const rail = await box(areas(page));
+		expect(rail.x).toBe(0);
+		expect(rail.width).toBeLessThan(80);
+		expect((await box(main)).x).toBeGreaterThanOrEqual(rail.width);
+		await expect(current(areas(page))).toHaveText('Project');
+		// The project and its views share one line.
+		expect((await box(main)).y).toBeLessThan(60);
+		await page.setViewportSize({ width: 667, height: 375 });
+		await expect.poll(seen).toEqual(['Ready', 'In Progress']);
+	});
+
+	if (browserName === 'chromium')
+		await test.step('a swipe goes on by whole columns', async () => {
+			await swipe(page, { x: 200, y: 300 }, 260);
+			await expect.poll(seen).toEqual(['To be refined', 'Ready']);
+			await swipe(page, { x: 600, y: 300 }, -260);
+			await expect.poll(seen).toEqual(['Ready', 'In Progress']);
+		});
+
+	await test.step('a card moves through the sheet', async () => {
+		await main.getByRole('button', { name: 'Move Hang the lamp' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'In Progress' }).click();
+		await expect.poll(async () => (await api.get(`/tasks/${lamp.id}`)).status_id).toBe(project.status['In Progress']);
+		await expect(main.getByRole('region', { name: 'In Progress' }).getByText('Hang the lamp')).toBeInViewport();
+	});
+
+	await test.step('the keyboard changes nothing about it, and upright all is as before', async () => {
+		await page.getByRole('button', { name: 'New task' }).click();
+		await page.getByRole('dialog').getByRole('textbox').focus();
+		await page.setViewportSize({ width: 667, height: 190 });
+		await expect(page.getByRole('dialog').getByRole('textbox')).toBeInViewport();
+		await expect(page.getByRole('dialog').getByRole('button', { name: 'Add task' })).toBeInViewport({ ratio: 1 });
+		await page.keyboard.press('Escape');
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect.poll(seen).toEqual(['Ready']);
+		expect(await box(areas(page))).toEqual(tabs);
+		// Upright with the keyboard open the screen is wider than high.
+		await page.getByRole('button', { name: 'New task' }).click();
+		await page.getByRole('dialog').getByRole('textbox').focus();
+		await page.setViewportSize({ width: 390, height: 350 });
+		await expect(main.getByRole('tablist')).toBeAttached();
+	});
+	expect(errors).toEqual([]);
+	await context.close();
+});
+
+test('a tablet stays in its layout while the keyboard is open', async ({ browser, baseURL }) => {
+	const context = await browser.newContext({ baseURL, locale: 'en-US', viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true });
+	const api = await signIn(context, baseURL!);
+	const page = await context.newPage();
+	const project = await api.project('Tablet');
+	await api.task(project, 'Hang the lamp');
+	await page.goto(`/p/${project.key}/board`);
+	await expect(page.getByText('Hang the lamp')).toBeVisible();
+	await page.keyboard.press('Control+k');
+	const field = page.getByRole('dialog').getByRole('combobox');
+	await field.fill('Hang the lamp');
+	await page.setViewportSize({ width: 1024, height: 400 });
+	await page.getByRole('dialog').getByRole('option').filter({ hasText: project.key }).first().click();
+	await expect(page).toHaveURL(new RegExp(`/p/${project.key}/.*task=`));
 	await context.close();
 });
 

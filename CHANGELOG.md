@@ -8,6 +8,7 @@ migrated automatically when a newer binary starts.
 ### Tasks
 - A task can be assigned to several people. Everybody assigned finds it under "Up next" and in their summary, is
   notified and watches it; cards, lists and the timeline show up to three pictures and how many more there are.
+  Of somebody without a picture one initial shows where the next picture lies over it.
   Filters by person find a task through any of its people, and the timeline grouped by person has a group for what
   people do together. The assistant can assign several people too.
 - Owners can limit a project to one person per task (project settings, *Several people per task*). Tasks that already
@@ -39,6 +40,14 @@ migrated automatically when a newer binary starts.
 - For users of the API: `GET /tasks`, `/todo`, `/graph` and `/timeline` answer for all of one's projects, and
   `GET /projects?details=true` includes columns and labels.
 
+### The phone on its side
+- Turned on its side, the phone shows Project, Wiki, Assistant and More at the left edge instead of at the bottom, so that
+  the height is left for the content.
+- The board shows two columns side by side there, on wider phones three, each under its name; a swipe goes on by whole columns.
+- Dialogs, the search and the choice of a date use the whole height, and the timeline's controls fit into one line.
+- In Firefox the areas and the "+" come back when a sheet is closed with Escape while typing.
+- A tablet no longer changes to the phone layout when a task is opened from the search while the keyboard is on the screen.
+
 ### The board
 - Subtasks are cards of their own from the start, on the desktop and on the phone, and a task with subtasks is no
   longer a card beside them: its name stands on theirs ("Bathroom: Buy tiles"). Whoever has chosen another view keeps
@@ -50,13 +59,21 @@ migrated automatically when a newer binary starts.
   itself waits for this subtask.
 - Fixed: the pictures of several people stood side by side; they overlap now and leave more room for the title.
 - Fixed: the "…" button of a subtask's card covered the first picture when several people are assigned.
+- Cards show how far the checklists in a task's description are: "3/19 done", on the board, on the phone, and in "Up
+  next". The number follows at once when somebody ticks a box. Boxes in quoted text, in code and in comments do not
+  count.
 - For users of the API: `open_blocker_ids` on every task says which tasks it is still waiting for.
+- For users of the API: `checklist_count` and `checklist_done_count` on every task are the tick boxes of its description.
 
 ### Service providers
 - Ticking a task off also asks about its open quotes and offers to mark them as turned down. With somebody booked it stays
   one question, and the quotes are a box to tick. Undo opens them again.
 - "What to do next" under *Service providers* no longer asks to accept or chase a quote for a task that is done; it says
   who is still to be turned down.
+- A booking that was only planned when its task was finished no longer asks to find somebody: the overview asks whether nobody
+  was needed after all, and offers to remove it.
+- The assistant no longer suggests accepting or chasing quotes for work that is finished.
+- For users of the API: on a finished task `next_actions` has `turn_down` for open quotes and `drop` for planned bookings.
 
 ### Settings
 - Settings are in three places now, and each says whom it applies to: *Your settings* (only for you), *Project

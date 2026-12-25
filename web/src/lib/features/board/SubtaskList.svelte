@@ -10,6 +10,8 @@
 	import { statusOf } from '$lib/stores/allProjects.svelte';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { sameAssignees } from '$lib/utils/assignees';
+	import { checklistText } from '../task/checklist';
+	import ChecklistProgress from '../task/ChecklistProgress.svelte';
 	import StatusChip from '../task/StatusChip.svelte';
 	import StatusTick from '../task/StatusTick.svelte';
 	import { getBoard } from './context';
@@ -111,7 +113,13 @@
 						href={taskPanel.href(sub.ref)}
 						draggable="false"
 						tabindex={tab(sub.id)}
-						aria-label={[sub.ref, sub.title, status, provider && providerText(provider)]
+						aria-label={[
+							sub.ref,
+							sub.title,
+							status,
+							checklistText(sub),
+							provider && providerText(provider)
+						]
 							.filter(Boolean)
 							.join(', ')}
 						aria-describedby="bee-board-rows-help"
@@ -125,6 +133,12 @@
 						}}
 					>
 						<span class="line-clamp-2">{sub.title}</span>
+						{#if sub.checklist_count > 0}
+							<!-- A block, not flex: so the line through a finished title stops before it. -->
+							<span class="block text-xs leading-4">
+								<ChecklistProgress task={sub} tips={false} muted={!done} />
+							</span>
+						{/if}
 						{#if provider}
 							<!-- Somebody booked does this one. -->
 							<span class="flex items-center gap-1 text-xs leading-4 text-muted">

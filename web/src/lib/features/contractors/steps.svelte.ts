@@ -173,6 +173,8 @@ export class StepRunner {
 				return void this.run(() => book(store, c));
 			case 'turn_down':
 				return void this.run(() => turnDown(store, [c]));
+			case 'drop':
+				return void this.run(() => remove(store, c));
 			case 'make_appointment':
 			case 'appointment':
 				this.asking = 'date';

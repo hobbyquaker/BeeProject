@@ -63,6 +63,8 @@ function task(part: Partial<TaskSummary> & { status_id?: 1 | 2 | 3 | 4 } = {}): 
 		position: id * 1024,
 		subtask_count: 0,
 		subtask_done_count: 0,
+		checklist_count: 0,
+		checklist_done_count: 0,
 		blocked: false,
 		open_blocker_ids: [],
 		blocked_by_count: 0,

@@ -129,6 +129,9 @@ export interface TaskSummary {
 	position: number;
 	subtask_count: number;
 	subtask_done_count: number;
+	/** The tick boxes in the description, without those in code and quoted text; and the ticked ones. */
+	checklist_count: number;
+	checklist_done_count: number;
 	blocked: boolean;
 	/** The blockers that are not done, also those in projects the caller cannot see. */
 	open_blocker_ids: Id[];
@@ -417,7 +420,15 @@ export interface Commission {
 }
 
 export type CommissionAction =
-	'find' | 'wait_for_quote' | 'decide' | 'wait_for_appointment' | 'confirm_done' | 'pay';
+	| 'find'
+	| 'wait_for_quote'
+	| 'decide'
+	| 'wait_for_appointment'
+	| 'confirm_done'
+	| 'pay'
+	/** Only on a task that is done: an open quote, and a booking that was only planned. */
+	| 'turn_down'
+	| 'drop';
 
 export interface CommissionOverview {
 	currency: string;

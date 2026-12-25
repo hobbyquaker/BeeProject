@@ -98,7 +98,7 @@
 			}}
 			class="fixed flex max-h-[calc(100dvh-var(--safe-top)-var(--keyboard,0px)-1rem)] w-full flex-col overflow-hidden border border-line bg-raised shadow-lg outline-none
 			max-sm:inset-x-0 max-sm:bottom-[var(--keyboard,0px)] max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:data-[state=closed]:animate-slide-out-down max-sm:data-[state=open]:animate-slide-in-up
-			sm:top-[min(18vh,10rem)] sm:left-1/2 sm:max-h-[min(calc(100dvh-12rem),46rem)] sm:-translate-x-1/2 sm:rounded-xl sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in
+			sm:top-[min(18vh,10rem)] sm:left-1/2 sm:max-h-[min(calc(100dvh-12rem),46rem)] sm:-translate-x-1/2 sm:rounded-xl sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in sm:low:top-[calc(var(--safe-top)+0.5rem)] sm:low:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-var(--keyboard,0px)-1rem)]
 			{widths[size]} {onTop ? 'z-[55]' : 'z-50'} {className}"
 		>
 			<header

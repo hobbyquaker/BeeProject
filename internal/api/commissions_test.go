@@ -656,6 +656,45 @@ func TestCommissionedInSummary(t *testing.T) {
 	check("done", "Some day <nil> <nil> <nil>")
 }
 
+// Nobody is looked for or hired for finished work; what was ordered goes on as usual.
+func TestNextActionsOfADoneTask(t *testing.T) {
+	env := newTestEnv(t)
+	olga := env.user("Olga")
+	p := dbtest.Project(t, env.db, "BEE", olga.ID)
+	task := dbtest.Task(t, env.db, dbtest.TaskSpec{ProjectID: p.ID, StatusID: p.Ready})
+	for i, state := range store.CommissionStates {
+		addCommission(t, olga, task, map[string]any{"title": fmt.Sprint(i), "state": state})
+	}
+	check := func(want ...string) {
+		t.Helper()
+		var got struct {
+			NextActions []struct {
+				Action     string
+				Commission store.Commission
+			} `json:"next_actions"`
+		}
+		olga.get(fmt.Sprintf("/projects/%d/commissions", p.ID)).ok(t, 200, &got)
+		var actions []string
+		for _, a := range got.NextActions {
+			actions = append(actions, a.Commission.State+" "+a.Action)
+		}
+		if !reflect.DeepEqual(actions, want) {
+			t.Errorf("actions %q\nwant    %q", actions, want)
+		}
+		// Each that counts as open has one, on a done task as well.
+		var detail struct {
+			Open int `json:"commission_open_count"`
+		}
+		olga.get(fmt.Sprintf("/tasks/%d", task)).ok(t, 200, &detail)
+		if detail.Open != len(want) {
+			t.Errorf("%d open, %d actions", detail.Open, len(want))
+		}
+	}
+	check("planned find", "requested wait_for_quote", "quoted decide", "commissioned wait_for_appointment", "done pay")
+	olga.patch(fmt.Sprintf("/tasks/%d", task), map[string]any{"status_id": p.Done}).ok(t, 200, nil)
+	check("planned drop", "requested turn_down", "quoted turn_down", "commissioned wait_for_appointment", "done pay")
+}
+
 func TestCommissionOverviewAndCosts(t *testing.T) {
 	env := newTestEnv(t)
 	olga := env.user("Olga")

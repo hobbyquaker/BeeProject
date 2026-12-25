@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import cases from '../../../../../internal/checklist/testdata/cases.json';
 import { mentionNames } from './mentions';
 import { HOSTILE } from './wysiwyg/corpus';
 import { isSafeUrl, renderMarkdown, sanitize, toggleTask, type RenderOptions } from './render';
@@ -177,6 +178,13 @@ describe('refs and mentions', () => {
 
 describe('checklists', () => {
 	const boxes = (s: string) => [...html(s, { interactive: true }).querySelectorAll('input')];
+
+	// The server counts them for the cards; quoted ones are shown but do not count.
+	it.each(cases)('has the boxes the server counts: $name', ({ text, total, done }) => {
+		const counted = boxes(text).filter((b) => !b.closest('blockquote'));
+		expect(counted).toHaveLength(total);
+		expect(counted.filter((b) => b.checked)).toHaveLength(done);
+	});
 
 	it('are disabled without a handler', () => {
 		expect(html('- [ ] a').querySelector('input')).toBeDisabled();

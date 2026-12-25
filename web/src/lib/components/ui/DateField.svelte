@@ -157,7 +157,7 @@
 			{value ? formatDate(value, 'long') : t('date.none')}
 		</p>
 	</Field>
-{:else if viewport.isMobile}
+{:else if viewport.isPhone}
 	<Field for={id} {label} {hint} error={message} {optional} class={className}>
 		<DatePicker {value} label={name} {marked} {clearable} {min} {max} {prefer} onchange={set}>
 			{#snippet trigger(props)}

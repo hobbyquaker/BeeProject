@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/hobbyquaker/BeeProject/internal/checklist"
 )
 
 // TaskSummary is the task as lists, the board, the todo view, the graph, events and references
@@ -34,8 +36,10 @@ type TaskSummary struct {
 	// Derived fields.
 	SubtaskCount        int     `json:"subtask_count"`
 	SubtaskDoneCount    int     `json:"subtask_done_count"`
-	Blocked             bool    `json:"blocked"`          // at least one blocker is not done
-	OpenBlockerIDs      []int64 `json:"open_blocker_ids"` // the blockers that are not done, by id; never nil
+	ChecklistCount      int     `json:"checklist_count"`      // tick boxes in the description
+	ChecklistDoneCount  int     `json:"checklist_done_count"` // the ticked ones
+	Blocked             bool    `json:"blocked"`              // at least one blocker is not done
+	OpenBlockerIDs      []int64 `json:"open_blocker_ids"`     // the blockers that are not done, by id; never nil
 	BlockedByCount      int     `json:"blocked_by_count"`
 	BlocksCount         int     `json:"blocks_count"`
 	CommentCount        int     `json:"comment_count"`
@@ -82,7 +86,8 @@ func (t TaskSummary) MarshalJSON() ([]byte, error) {
 func (t *TaskSummary) IsDone() bool { return t.StatusCategory == CategoryDone }
 
 // taskSummarySelect is the one query shape behind every TaskSummary. The aliases t (tasks),
-// p (projects) and s (statuses) are available to the tail the callers append.
+// p (projects) and s (statuses) are available to the tail the callers append. The description
+// comes along only where it may have tick boxes, which are counted here and not stored.
 const taskSummarySelect = `
 SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s.category, t.priority,
        (SELECT json_group_array(json_object('id', u.id, 'name', u.name, 'email', u.email, 'avatar_url', u.avatar_url)
@@ -93,6 +98,7 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
        (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id),
        (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
          WHERE c.parent_id = t.id AND cs.category = 'done'),
+       CASE WHEN t.description LIKE '%[ ]%' OR t.description LIKE '%[x]%' THEN t.description END,
        (SELECT group_concat(id) FROM (SELECT b.id FROM task_dependencies d JOIN tasks b ON b.id = d.blocked_by_id
           JOIN statuses bs ON bs.id = b.status_id WHERE d.task_id = t.id AND bs.category <> 'done' ORDER BY b.id)),
        (SELECT count(*) FROM task_dependencies d WHERE d.task_id = t.id),
@@ -139,11 +145,12 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			assignees    string
 			labels       *string
 			openBlockers *string
+			withBoxes    *string
 			commissioned *string
 		)
 		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
 			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Position,
-			&t.SubtaskCount, &t.SubtaskDoneCount, &openBlockers, &t.BlockedByCount, &t.BlocksCount,
+			&t.SubtaskCount, &t.SubtaskDoneCount, &withBoxes, &openBlockers, &t.BlockedByCount, &t.BlocksCount,
 			&t.CommentCount, &t.AttachmentCount, &t.OpenDecisionCount, &t.CommissionOpenCount,
 			&t.ShoppingOpenCount, &t.ShoppingOpenCents, &commissioned,
 			&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt}
@@ -153,6 +160,9 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		t.Ref = TaskRef(key, t.Number)
 		if err := json.Unmarshal([]byte(assignees), &t.Assignees); err != nil {
 			return nil, err
+		}
+		if withBoxes != nil {
+			t.ChecklistCount, t.ChecklistDoneCount = checklist.Count(*withBoxes)
 		}
 		t.OpenBlockerIDs = splitIDs(openBlockers)
 		t.Blocked = len(t.OpenBlockerIDs) > 0

@@ -36,7 +36,7 @@
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import { groupLabels } from '$lib/features/board/filters';
 	import { mergeStatuses } from '$lib/features/board/merged';
-	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
+	import { inPhoneFrame, phone } from '$lib/features/mobile/phone.svelte';
 	import { formatDate, i18n, t } from '$lib/i18n/index.svelte';
 	import { onLive, onLiveReconnect } from '$lib/stores/live.svelte';
 	import { ALL, projectHref } from '$lib/components/shell';
@@ -111,7 +111,7 @@
 		everywhere ? canEditIn(task.project_id) : currentProject.canEdit;
 	const canEdit = $derived(shownProjects.some((p) => p.role !== 'viewer'));
 	const users = $derived(everywhere ? allProjects.peopleOf(shownProjects) : currentProject.users);
-	const compact = $derived(viewport.isMobile);
+	const compact = $derived(viewport.isMobile || (onPhone && phone.lying));
 	const groups = $derived(everywhere ? GROUPS_OF_ALL : GROUPS);
 
 	// ── view state, kept in the URL ─────────────────────────────────────────────

@@ -29,9 +29,18 @@
 		tooltip?: boolean;
 		/** A ring in the surface colour, for overlapping avatars. */
 		ring?: boolean;
+		/** The next picture lies over its right edge: one initial, in the part one sees. */
+		covered?: boolean;
 		class?: string;
 	}
-	let { user, size = 'sm', tooltip = false, ring = false, class: className = '' }: Props = $props();
+	let {
+		user,
+		size = 'sm',
+		tooltip = false,
+		ring = false,
+		covered = false,
+		class: className = ''
+	}: Props = $props();
 
 	let failedUrl = $state<string | null>(null);
 	// The newest picture known, also when `user` is a copy from an older response (item 40).
@@ -69,7 +78,9 @@
 			role="img"
 			aria-label={name}
 		>
-			<span aria-hidden="true">{initials(user.name)}</span>
+			<span aria-hidden="true" class={covered ? 'pr-[0.4em]' : ''}>
+				{covered ? [...initials(user.name)][0] : initials(user.name)}
+			</span>
 		</span>
 	{/if}
 </Tooltip>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * The frame of the phone layout (D-17, task 23): an optional header, the scrolling content
-	 * and a slot for the bottom tab bar, with the safe areas of the device respected.
+	 * and a slot for the bottom tab bar, with the safe areas of the device respected. With `rail` the
+	 * tabs stand at the left edge instead, from top to bottom: for a phone lying on its side.
 	 *
 	 *   <MobileShell>
 	 *     {#snippet header()}…project switcher…{/snippet}
@@ -17,15 +18,34 @@
 		/** The page draws the line below its own bar. */
 		flat?: boolean;
 		tabbar?: Snippet;
+		rail?: boolean;
 		over?: Snippet;
 		children: Snippet;
 	}
-	let { header, flat = false, tabbar, over, children }: Props = $props();
+	let { header, flat = false, tabbar, rail = false, over, children }: Props = $props();
+	const bar = $derived(over ? 'pointer-events-auto z-[46]' : 'z-30');
 </script>
 
 <!-- Ends above the on-screen keyboard where that covers the page (iOS, see features/mobile/device). -->
-<div class="flex h-[calc(100dvh-var(--keyboard,0px))] flex-col overflow-hidden bg-canvas">
-	<div class="relative flex min-h-0 flex-1 flex-col">
+<div
+	class="flex h-[calc(100dvh-var(--keyboard,0px))] overflow-hidden bg-canvas {rail
+		? ''
+		: 'flex-col'}"
+>
+	{#if tabbar && rail}
+		<nav
+			data-side-panel={over ? '' : undefined}
+			class="shrink-0 [scrollbar-width:none] overflow-y-auto border-r border-line bg-surface pt-safe pb-safe pl-[var(--safe-left)] {bar}"
+		>
+			{@render tabbar()}
+		</nav>
+	{/if}
+	<!-- The rail keeps the content clear of what the left edge has (a notch). -->
+	<div
+		class="relative flex min-h-0 min-w-0 flex-1 flex-col {tabbar && rail
+			? '[--safe-left:0px]'
+			: ''}"
+	>
 		<div class="contents" inert={over !== undefined}>
 			{#if header}
 				<header
@@ -50,13 +70,14 @@
 			<!-- Above a task that is open (Drawer), too: one may ask about it. -->
 			<div class="absolute inset-0 z-[45] flex flex-col bg-surface">{@render over()}</div>
 		{/if}
+		{#if rail}<div class="shrink-0 pb-safe"></div>{/if}
 	</div>
-	{#if tabbar}
+	{#if rail}
+		<!-- The tabs are at the left. -->
+	{:else if tabbar}
 		<nav
 			data-side-panel={over ? '' : undefined}
-			class="shrink-0 border-t border-line bg-surface px-safe pb-safe {over
-				? 'pointer-events-auto z-[46]'
-				: 'z-30'}"
+			class="shrink-0 border-t border-line bg-surface px-safe pb-safe {bar}"
 		>
 			{@render tabbar()}
 		</nav>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * The areas of the phone layout (D-33), always in reach of the thumb. A tab leads to where one was
+	 * The areas of the phone layout (D-33), always in reach of the thumb: side by side at the bottom, or
+	 * one below the other as a rail when the phone lies on its side. A tab leads to where one was
 	 * in its area. The assistant has one only when there is an assistant.
 	 */
 	import { BookOpen, Ellipsis, FolderKanban, Sparkles } from '@lucide/svelte';
@@ -14,7 +15,7 @@
 	import { phone } from './phone.svelte';
 
 	/** `null`: somebody without a project. */
-	let { projectKey }: { projectKey: string | null } = $props();
+	let { projectKey, rail = false }: { projectKey: string | null; rail?: boolean } = $props();
 
 	const icons: Record<Area, IconComponent> = {
 		project: FolderKanban,
@@ -63,20 +64,25 @@
 		}
 	}
 	const look = (on: boolean) =>
-		`group flex h-full w-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${on ? 'text-fg' : 'text-muted'}`;
+		`group flex w-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${rail ? 'h-15' : 'h-full'} ${on ? 'text-fg' : 'text-muted'}`;
 </script>
 
 {#snippet face(id: Area, on: boolean)}
 	{const Icon = $derived(icons[id])}
 	{const unread = $derived(id === 'more' ? notifications.unread : 0)}
 	<span
-		class="relative flex h-7 w-16 items-center justify-center rounded-full transition-colors duration-200 {on
+		class="relative flex h-7 {rail
+			? 'w-14'
+			: 'w-16'} items-center justify-center rounded-full transition-colors duration-200 {on
 			? 'bg-accent text-on-accent'
 			: 'group-active:bg-hover'}"
 	>
 		<Icon size={21} strokeWidth={on ? 2.2 : 1.9} aria-hidden="true" />
 		{#if unread > 0}
-			<span class="absolute -top-1 left-9 rounded-full ring-2 ring-surface" aria-hidden="true">
+			<span
+				class="absolute -top-1 {rail ? 'left-8' : 'left-9'} rounded-full ring-2 ring-surface"
+				aria-hidden="true"
+			>
 				<CountBadge count={unread} />
 			</span>
 		{/if}
@@ -85,7 +91,12 @@
 	{#if unread > 0}<span class="sr-only">, {t('tab.unread', { count: unread })}</span>{/if}
 {/snippet}
 
-<ul class="mx-auto grid h-14 max-w-lg auto-cols-fr grid-flow-col" aria-label={t('tab.label')}>
+<ul
+	class={rail
+		? 'flex w-17 flex-col gap-0.5 py-1'
+		: 'mx-auto grid h-14 max-w-lg auto-cols-fr grid-flow-col'}
+	aria-label={t('tab.label')}
+>
 	{#each areas as id (id)}
 		{const on = $derived(current === id)}
 		<li class="min-w-0">

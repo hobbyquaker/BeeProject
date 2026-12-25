@@ -48,7 +48,7 @@
 	<DatePanel {value} {onpick} {label} {marked} {clearable} {min} {max} {prefer} {large} entry />
 {/snippet}
 
-{#if viewport.isMobile}
+{#if viewport.isPhone}
 	{@render trigger({
 		onclick: () => (open = true),
 		'aria-haspopup': 'dialog',

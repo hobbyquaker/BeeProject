@@ -85,6 +85,8 @@ const task = (data: Partial<TaskSummary> = {}) =>
 		status_category: 'active',
 		subtask_count: 0,
 		subtask_done_count: 0,
+		checklist_count: 0,
+		checklist_done_count: 0,
 		planned_start_date: null,
 		due_date: null,
 		...data
@@ -307,6 +309,16 @@ describe('nextSteps', () => {
 		});
 		expect(s.yours).toMatchObject([{ kind: 'turn_down', commissions: offers }, { kind: 'pay' }]);
 		expect(s.waiting).toEqual([]);
+	});
+	it('has nobody look for somebody for a task that is done', () => {
+		const planned = [booking({ contractor: null }), booking({ title: 'Something else' })];
+		const done = { ...task(1), status_category: 'done' } as TaskSummary;
+		const s = nextSteps({
+			groups: [{ task: done, parent: null, commissions: planned }],
+			next_actions: []
+		});
+		expect(kinds(s.yours)).toEqual(['drop', 'drop']);
+		expect(kinds(steps(planned).yours)).toEqual(['find', 'ask']);
 	});
 	it('keeps the order and sets apart what only takes patience; future dates are no step', () => {
 		const s = steps(

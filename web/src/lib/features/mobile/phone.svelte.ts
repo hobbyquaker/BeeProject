@@ -14,6 +14,7 @@ import {
 	type Area,
 	type PhoneView
 } from './layout';
+import { screenSize } from '$lib/stores/screen.svelte';
 
 function read(key: string): string | null {
 	try {
@@ -74,12 +75,6 @@ function viewsByProject(): Record<string, unknown> {
 const shoppingBy = new Remembered<'task'>('bee.phone.shopping');
 const swipeHint = new Remembered<'seen'>('bee.phone.swipeHint');
 
-/** A phone lying on its side is wider than the breakpoint, but not high. */
-const lying =
-	typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-		? window.matchMedia('(pointer: coarse) and (max-height: 499.98px)')
-		: null;
-
 export const phone = {
 	/** This device should get the phone layout. */
 	get wanted(): boolean {
@@ -87,7 +82,11 @@ export const phone = {
 	},
 	/** The screen is a phone's, whatever was chosen. */
 	get fits(): boolean {
-		return viewport.isMobile || (lying?.matches ?? false);
+		return viewport.isPhone;
+	},
+	/** Little height and some width: the areas at the left, several columns on the board. */
+	get lying(): boolean {
+		return screenSize.lying;
 	},
 	/**
 	 * Where a page belongs in the layout for this device; `null`: it is right here. Follows the

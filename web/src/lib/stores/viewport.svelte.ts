@@ -1,3 +1,5 @@
+import { screenSize } from './screen.svelte';
+
 /**
  * The one breakpoint the views share (D-17). `viewport.isMobile` is true below 768 px,
  * the same width as the `phone:` Tailwind variant and Tailwind's `md:`.
@@ -26,6 +28,10 @@ export const viewport = {
 	/** Phone width: use the phone layout. */
 	get isMobile(): boolean {
 		return mobile.value;
+	},
+	/** A phone's screen, upright or on its side. */
+	get isPhone(): boolean {
+		return mobile.value || (touch.value && screenSize.low);
 	},
 	/** The primary pointer is a finger. */
 	get isTouch(): boolean {

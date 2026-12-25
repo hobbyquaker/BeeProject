@@ -14,7 +14,7 @@
 <div
 	role="group"
 	aria-label={t('filter.label')}
-	class="flex min-w-0 items-center gap-1.5 sm:flex-wrap phone:[scrollbar-width:none] phone:overflow-x-auto {className}"
+	class="flex min-w-0 items-center gap-1.5 sm:flex-wrap phone:[scrollbar-width:none] phone:overflow-x-auto lying:[scrollbar-width:none] lying:flex-nowrap lying:overflow-x-auto {className}"
 >
 	{#each allProjects.list as project (project.id)}
 		{const on = $derived(projectFilter.has(project.id))}
