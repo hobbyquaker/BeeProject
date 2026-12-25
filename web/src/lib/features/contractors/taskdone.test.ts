@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type CommissionState } from '$lib/api';
 import { confirmState } from '$lib/components/ui/confirm.svelte';
 import { createMock, type Mock } from '$lib/dev/mock';
-import { i18n, toDateString } from '$lib/i18n/index.svelte';
+import { formatDate, i18n, toDateString } from '$lib/i18n/index.svelte';
 import { currentProject, projects } from '$lib/stores/projects.svelte';
 import { session } from '$lib/stores/session.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
@@ -159,5 +159,40 @@ describe('ticking a task off with somebody booked', () => {
 		await set('done');
 		expect(confirmState.current).toBeNull();
 		expect(await states()).toEqual(['planned', 'commissioned', 'quoted']);
+	});
+});
+
+describe('ticking off a task that repeats', () => {
+	it('says when the next one is planned for, and the undo removes it', async () => {
+		tasks.set(await api.tasks.update(id, { repeat: 'week', due_date: day(2) }));
+		await set('done');
+		expect(tasks.get(id)!.repeat).toBeNull();
+		expect(toast.items).toHaveLength(1);
+		expect(toast.items[0].description).toBe(
+			`Die nächste ist für den ${formatDate(day(9))} geplant`
+		);
+		const next = tasks.get(id)!.repeat_next!;
+		expect(next.due_date).toBe(day(9));
+
+		toast.items[0].action!.run();
+		await vi.waitFor(() => expect(tasks.get(id)!.repeat).toBe('week'));
+		await expect(api.tasks.get(next.id)).rejects.toThrow();
+	});
+	it('names the task when its last subtask was ticked', async () => {
+		await api.tasks.update(id, { repeat: 'year' });
+		const project = currentProject.id!;
+		const sub = await api.tasks.create(project, { title: 'Abkleben', parent_id: id });
+		tasks.set(await api.tasks.get(id));
+		const ref = tasks.get(id)!.ref;
+		id = sub.id;
+		tasks.set(sub);
+		await set('done');
+		expect(toast.items[0].description).toMatch(
+			new RegExp(`^${ref} ist damit auch erledigt, die nächste ist für den .* geplant$`)
+		);
+	});
+	it('says nothing about any other task', async () => {
+		await set('done');
+		expect(toast.items).toHaveLength(0);
 	});
 });

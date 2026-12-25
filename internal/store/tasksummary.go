@@ -31,6 +31,7 @@ type TaskSummary struct {
 	PlannedStartDate *string  `json:"planned_start_date"`
 	DueDate          *string  `json:"due_date"`
 	StartedAt        *Time    `json:"started_at"`
+	Repeat           *string  `json:"repeat"` // the interval (repeat.go), nil: never
 	Position         float64  `json:"position"`
 
 	// Derived fields.
@@ -55,6 +56,9 @@ type TaskSummary struct {
 	// NotNeeded says why the task is not needed: another option was chosen than the one it, or the
 	// task it belongs to, depends on. nil: it is needed, or done. It then waits for nothing.
 	NotNeeded *NotNeeded `json:"not_needed"`
+
+	// RepeatNext is the task that was made when this one was done, nil if there is none.
+	RepeatNext *RepeatNext `json:"repeat_next"`
 
 	// Commissioned is the commission somebody is on or will come for, nil if there is none.
 	Commissioned *CommissionedSummary `json:"commissioned"`
@@ -101,7 +105,9 @@ SELECT t.id, p.key, t.project_id, t.number, t.parent_id, t.title, t.status_id, s
                                 ORDER BY ta.position, ta.user_id)
           FROM task_assignees ta JOIN users u ON u.id = ta.user_id WHERE ta.task_id = t.id),
        (SELECT group_concat(label_id) FROM (SELECT label_id FROM task_labels WHERE task_id = t.id ORDER BY label_id)),
-       t.planned_start_date, t.due_date, t.started_at, t.position,
+       t.planned_start_date, t.due_date, t.started_at, t.repeat_every, t.position,
+       (SELECT json_object('id', n.id, 'ref', p.key || '-' || n.number, 'planned_start_date', n.planned_start_date, 'due_date', n.due_date)
+          FROM tasks n WHERE n.repeat_of = t.id ORDER BY n.id DESC LIMIT 1),
        (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
          WHERE c.parent_id = t.id AND ` + countedSubtaskSQL + `),
        (SELECT count(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
@@ -161,9 +167,10 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 			notNeeded    bool
 			waiting      string
 			commissioned *string
+			repeatNext   *string
 		)
 		dest := []any{&t.ID, &key, &t.ProjectID, &t.Number, &t.ParentID, &t.Title, &t.StatusID, &t.StatusCategory, &t.Priority,
-			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Position,
+			&assignees, &labels, &t.PlannedStartDate, &t.DueDate, &t.StartedAt, &t.Repeat, &t.Position, &repeatNext,
 			&t.SubtaskCount, &t.SubtaskDoneCount, &t.SubtaskIdleCount, &withBoxes, &openBlockers, &notNeeded, &waiting, &t.BlockedByCount, &t.BlocksCount,
 			&t.CommentCount, &t.AttachmentCount, &t.OpenDecisionCount, &t.CommissionOpenCount,
 			&t.ShoppingOpenCount, &t.ShoppingOpenCents, &commissioned,
@@ -189,6 +196,11 @@ func (s *Store) TaskSummaries(ctx context.Context, q Queryer, tail string, args 
 		t.Blocked = len(t.OpenBlockerIDs)+len(t.WaitingDecisions) > 0
 		if commissioned != nil {
 			if err := json.Unmarshal([]byte(*commissioned), &t.Commissioned); err != nil {
+				return nil, err
+			}
+		}
+		if repeatNext != nil {
+			if err := json.Unmarshal([]byte(*repeatNext), &t.RepeatNext); err != nil {
 				return nil, err
 			}
 		}

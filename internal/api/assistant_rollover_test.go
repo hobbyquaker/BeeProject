@@ -120,9 +120,9 @@ func TestAssistantLongConversationRollsOver(t *testing.T) {
 		} else if n > 1 && !strings.Contains(sent, fmt.Sprintf("Seitentext-%d-2", n-1)) && n != 19 {
 			t.Errorf("question %d: the session lost the page of the question before", n)
 		}
-		// a page is cut at the instance's bound: 8,000 tokens, later 4,000
+		// a page is cut at the bound the instance had when it was read: 8,000 tokens, 4,000 from question 19 on
 		limit := 8000 * 4
-		if n >= 19 {
+		if n-1 >= 19 {
 			limit = 4000 * 4
 		}
 		unit := fmt.Sprintf("Seitentext-%d-0 ", n-1)

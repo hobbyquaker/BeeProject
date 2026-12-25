@@ -20,7 +20,7 @@ import (
 // (rows for new tables and columns, none for dropped ones); the assertions about what one of the
 // copied migrations converted go, because it no longer runs here. The test then covers the
 // migrations that are not deployed yet. Currently deployed: 0001 to 0010 (build v1.2.0-dev.12).
-// Waiting for the next deploy: 0011 (a new table; nothing to convert).
+// Waiting for the next deploy: 0011 (a new table; nothing to convert), 0012 (new columns; asserted below).
 const deployedDir = "testdata/deployed"
 
 // deployedRows is data for the deployed schema, in plain SQL: the fixtures of dbtest follow the
@@ -212,6 +212,13 @@ func TestUpgradeFromDeployed(t *testing.T) {
 	}
 	if now := queryRows(t, upgraded, `SELECT id, project_id, number, title, parent_id, status_id, created_by FROM tasks ORDER BY id`); !reflect.DeepEqual(now, tasks) {
 		t.Errorf("tasks = %v, were %v", now, tasks)
+	}
+	// 0012: tasks can repeat, and none of the old ones does.
+	if rows := queryRows(t, upgraded, `SELECT id FROM tasks WHERE coalesce(repeat_every, repeat_day, repeat_of) IS NOT NULL`); len(rows) != 0 {
+		t.Errorf("tasks that repeat after the upgrade: %v", rows)
+	}
+	if _, err := upgraded.Exec(`UPDATE tasks SET repeat_every = 'month', repeat_day = 31, repeat_of = 2 WHERE id = 1`); err != nil {
+		t.Errorf("an old task cannot repeat: %v", err)
 	}
 	for query, were := range kept {
 		if len(were) == 0 {

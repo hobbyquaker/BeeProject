@@ -82,6 +82,8 @@ type Tx struct {
 	*sql.Tx
 	after []func()
 	watch txWatch // what the transaction logged and whom it notified, for the watchers (watch.go)
+
+	repeats []txRepeat // the tasks that became done or were opened (repeat.go)
 }
 
 // AfterCommit registers fn to run after a successful commit, in the order of registration.
@@ -106,6 +108,10 @@ func (s *Store) Tx(ctx context.Context, fn func(tx *Tx) error) error {
 	}()
 	if err := fn(tx); err != nil {
 		return err
+	}
+	// The one place where a repeating task that is done is followed by the next one (repeat.go).
+	if err := s.applyRepeats(ctx, tx); err != nil {
+		return fmt.Errorf("store: repeat: %w", err)
 	}
 	// The one place where watching happens: whatever fn logged with AddActivity is told to the
 	// task's watchers, and whoever became involved starts to watch (watch.go).

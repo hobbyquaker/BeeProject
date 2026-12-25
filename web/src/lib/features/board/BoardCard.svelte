@@ -11,6 +11,7 @@
 	import { formatDate, t } from '$lib/i18n/index.svelte';
 	import { projectOf } from '$lib/stores/allProjects.svelte';
 	import { checklistText } from '$lib/features/task/checklist';
+	import { repeatMark } from '$lib/features/task/repeat';
 	import { taskPanel } from '$lib/stores/taskPanel.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 	import { nameList } from '$lib/utils/assignees';
@@ -55,6 +56,7 @@
 				? m('board.card.blockedBy', { count: waiting.blockers.length })
 				: null,
 			task.due_date ? m('board.card.due', { date: formatDate(task.due_date, 'long') }) : null,
+			task.repeat ? repeatMark(task.repeat) : null,
 			task.subtask_count
 				? m('board.card.subtasks', { done: task.subtask_done_count, count: task.subtask_count })
 				: null,

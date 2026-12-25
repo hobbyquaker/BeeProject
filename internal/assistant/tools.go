@@ -399,6 +399,7 @@ type taskSummary struct {
 	LabelIDs            []int64       `json:"label_ids"`
 	PlannedStartDate    *string       `json:"planned_start_date"`
 	DueDate             *string       `json:"due_date"`
+	Repeat              *string       `json:"repeat"`
 	StartedAt           *string       `json:"started_at"`
 	CompletedAt         *string       `json:"completed_at"`
 	SubtaskCount        int           `json:"subtask_count"`
@@ -520,6 +521,11 @@ func assigneesText(names []string) string {
 	return "assignees " + strings.Join(names, ", ")
 }
 
+// repeatWords says how often a task comes back: "repeats every 3 months".
+func repeatWords(interval string) string {
+	return "repeats every " + strings.ReplaceAll(interval, "_", " ")
+}
+
 // taskLine is a task in one line. p may be nil (a task of a project not read: no status name);
 // parent is the title of its parent, "" for none or unknown.
 func taskLine(s *taskSummary, p *project, parent string) string {
@@ -550,6 +556,9 @@ func taskLine(s *taskSummary, p *project, parent string) string {
 	}
 	if s.DueDate != nil {
 		parts = append(parts, "due "+*s.DueDate)
+	}
+	if s.Repeat != nil {
+		parts = append(parts, repeatWords(*s.Repeat))
 	}
 	if need := needText(s.NotNeeded, s.WaitingDecisions); need != "" {
 		parts = append(parts, need)

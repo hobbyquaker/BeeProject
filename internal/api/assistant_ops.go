@@ -106,6 +106,7 @@ type opTaskState struct {
 	LabelIDs         []int64 `json:"label_ids"`
 	PlannedStartDate *string `json:"planned_start_date"`
 	DueDate          *string `json:"due_date"`
+	Repeat           *string `json:"repeat"`
 	UpdatedAt        string  `json:"updated_at"`
 	SubtaskCount     int     `json:"subtask_count"`
 	SubtaskDoneCount int     `json:"subtask_done_count"`
@@ -197,6 +198,8 @@ func (s *opTaskState) field(name string) any {
 		return ptrValue(s.PlannedStartDate)
 	case "due_date":
 		return ptrValue(s.DueDate)
+	case "repeat":
+		return ptrValue(s.Repeat)
 	case "label_ids":
 		ids := slices.Clone(s.LabelIDs)
 		slices.Sort(ids)
@@ -656,6 +659,21 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 		}
 		set(f, f, d, from, d)
 	}
+	if args.has("repeat") {
+		if err := c.repeats(args, p, cur, body["status_id"]); err != nil {
+			return nil, nil, nil, err
+		}
+		var from, to any
+		if cur != nil {
+			from = cur.field("repeat")
+		}
+		if v := args.str("repeat"); v != "never" {
+			to = v
+		}
+		if cur != nil || to != nil {
+			set("repeat", "repeat", to, from, to)
+		}
+	}
 	if args.has("labels") {
 		var ids []int64
 		var names []string
@@ -705,6 +723,36 @@ func (c *opCheck) taskFields(args opArgs, p *opProject, cur *opTaskState) (map[s
 		}
 	}
 	return body, fields, texts, nil
+}
+
+// repeats checks that a repetition is set on an open task of its own. A done task passes its repetition
+// on to the next one, so in one operation with "done" there would be nothing an undo could restore.
+func (c *opCheck) repeats(args opArgs, p *opProject, cur *opTaskState, status any) error {
+	v := args.str("repeat")
+	if v != "never" && !store.ValidRepeat(v) {
+		return refusal("repeat: %q is not one of week, 2_weeks, month, 3_months, 6_months, year, never", v)
+	}
+	if v == "never" {
+		return nil
+	}
+	if args.str("parent") != "" || (cur != nil && cur.ParentID != nil) {
+		return refusal("repeat: a subtask cannot repeat. Set it on the task it belongs to: that comes back with all its subtasks")
+	}
+	done := func(id any) bool {
+		for _, s := range p.Statuses {
+			if any(s.ID) == id {
+				return s.Category == store.CategoryDone
+			}
+		}
+		return false
+	}
+	switch {
+	case cur != nil && done(cur.StatusID):
+		return refusal("repeat: %s is done already. Create the next one as a new task with repeat and its due_date", cur.Ref)
+	case done(status):
+		return refusal("repeat: not in one operation with done. Use two for the task, first the one with repeat, then the one with done: the next task is then planned by itself")
+	}
+	return nil
 }
 
 // assignees reads who shall do a task: "assignees", a list of names, or "assignee", the single

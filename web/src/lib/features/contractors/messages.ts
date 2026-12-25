@@ -152,6 +152,7 @@ export const t = defineMessages({
 		},
 		'did.taskDone': '{ref} is done',
 		'did.freed': 'Now possible: {list}',
+		'did.nextOf': '{ref} is done with it; the next one is planned for {date}',
 		'did.dates': '{ref} is planned for the appointment',
 		// ticking the task off while somebody is booked for it
 		'along.who': 'Is the work of {who} done too?',
@@ -504,6 +505,7 @@ export const t = defineMessages({
 		},
 		'did.taskDone': '{ref} ist erledigt',
 		'did.freed': 'Jetzt möglich: {list}',
+		'did.nextOf': '{ref} ist damit auch erledigt, die nächste ist für den {date} geplant',
 		'did.dates': '{ref} ist für den Termin eingeplant',
 		'along.who': 'Ist die Arbeit von {who} damit auch erledigt?',
 		'along.title': 'Ist „{title}“ damit auch erledigt?',

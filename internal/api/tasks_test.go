@@ -32,6 +32,8 @@ type tk struct {
 	StartedAt        *string `json:"started_at"`
 	CompletedAt      *string `json:"completed_at"`
 	UpdatedAt        string  `json:"updated_at"`
+	Repeat           *string
+	RepeatNext       *store.RepeatNext `json:"repeat_next"`
 	Position         float64
 	SubtaskCount     int `json:"subtask_count"`
 	SubtaskDoneCount int `json:"subtask_done_count"`

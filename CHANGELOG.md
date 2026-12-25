@@ -5,6 +5,17 @@ migrated automatically when a newer binary starts.
 
 ## 1.3.0 (in development)
 
+### Tasks that repeat
+- A task can repeat: every week, every 2 weeks, every month, every 3 or 6 months, every year (*Repeat* in the task). When it
+  is ticked off the next one is made at once, with the same people, labels, description, shopping list and subtasks, all
+  open again. The message says when it is planned for, and undo takes it back. A small sign on cards and in lists marks
+  such a task; *never* ends the repetition.
+- The next date is counted from the due date, not from the day the task was done: what is due on the 1st stays due on the
+  1st, and dates that have gone by are skipped. Without a date it is counted from the day it was done.
+- A task with subtasks comes back when the last of them is done. Subtasks do not repeat on their own.
+- The assistant can set a repetition and knows about it.
+- For users of the API: tasks have `repeat` and `repeat_next`; the history has the kind `repeat_changed`.
+
 ### Shopping without a connection
 - The shopping list works where there is no reception: once it has been opened on a device, it opens there without a
   connection too, shows what was last seen, and things can be ticked off. A quiet line says so. The ticks are kept on the
@@ -23,6 +34,8 @@ migrated automatically when a newer binary starts.
 
 ### Phone
 - Board: on a busy phone, a tap on a column's name could end on a column beside it. It ends on the one that was tapped.
+- On its side, the project's views and the other buttons at the top stand a little lower, away from the edge of the screen where
+  an iPhone may keep a tap for itself, and react over a larger area.
 
 ### Assistant
 - A "+" beside the assistant's input attaches pictures, PDFs and text files to a message. On a phone it offers the camera

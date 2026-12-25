@@ -122,6 +122,9 @@ docs/                  this contract
  "label_ids": [1, 2],
  "planned_start_date": "2027-01-10" | null,   // planning: when one intends to start
  "due_date": "2027-01-31" | null,
+ "repeat": "month" | null,         // "week", "2_weeks", "month", "3_months", "6_months", "year"; null: never (see Tasks)
+ "repeat_next": {"id": 9, "ref": "BEE-51", "planned_start_date": null, "due_date": "2027-02-28"} | null,   // the task that was
+                                  // made when this one was done
  "started_at": "…" | null,          // read-only: when the task entered an `active` status (see Tasks)
  "position": 1024.0,
  "subtask_count": 5, "subtask_done_count": 3,        // without the subtasks that are not needed,
@@ -170,15 +173,16 @@ docs/                  this contract
 {"id": 1, "task_id": 7, "actor": User, "kind": "status_changed", "data": {"from": "Ready", "to": "Done"}, "created_at": "…"}
 // Rows written by applying a proposal of the assistant carry "via": "assistant" in data (see Assistant).
 // kinds: task_created, title_changed, description_changed, status_changed, priority_changed,
-//        assignee_changed, planned_start_changed, due_date_changed, label_added, label_removed, parent_changed,
+//        assignee_changed, planned_start_changed, due_date_changed, repeat_changed, label_added, label_removed, parent_changed,
 //        dependency_added, dependency_removed, option_dependency_added, option_dependency_removed,
 //        decision_dependency_added, decision_dependency_removed, subtask_added, attachment_added, attachment_removed,
 //        comment_added, shopping_item_added, shopping_item_changed, shopping_item_removed,
 //        decision_added, decision_decided, decision_reopened, decision_removed,
 //        commission_added, commission_changed, commission_moved, commission_removed
 // data carries human-readable from/to values (names, refs), so the UI can render without lookups.
-// task_created: {"title"}; title_, status_, priority_, planned_start_, due_date_ and parent_changed: {"from", "to"}
-//   (status names, priority names, dates, parent refs; null for "none"); description_changed: {};
+// task_created: {"title"}, plus "repeats": ref where it follows a repeating task that was done; title_, status_, priority_,
+//   planned_start_, due_date_, repeat_ and parent_changed: {"from", "to"} (status names, priority names, dates, the values of
+//   `repeat`, parent refs; null for "none"); description_changed: {};
 //   status_changed carries "automatic": true where the status followed the subtasks (see Tasks); the actor is who changed those;
 //   assignee_changed: {"from": [name], "to": [name]}, everybody assigned before and after ([] for nobody);
 //   label_added/_removed: {"label": name}; subtask_added (on the parent): {"subtask": ref, "title"};
@@ -318,7 +322,7 @@ docs/                  this contract
 - `GET /tasks?include_subtasks=false&include_done=true` → `[TaskSummary]`, the same for **all of the caller's projects that are not
   archived**, in one list. `GET /todo`, `GET /graph` and `GET /timeline` below work the same way: the answer, the parameters
   and the rules are those of the project's endpoint. Without any project they are empty.
-- `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
+- `POST /projects/{id}/tasks` `{title, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, repeat?, label_ids?, parent_id?, before_task_id?}` → `Task` (201).
   Default status: the first by position; for a subtask see below. New tasks go to the end of their column (a subtask to the end of its parent's list), or in front of `before_task_id`, which follows the rules of `move` below (including the renumbering); the board's quick-add uses it to create at the top. A subtask's parent must be a top-level task of the same project.
   Labels and status must be the project's (`validation` otherwise).
   **Assignees:** `assignee_ids` is the whole list, in order; `[]` or `null` is nobody. Whoever is new on it must be a member
@@ -340,7 +344,7 @@ docs/                  this contract
   At the start of the server, tasks from before this rule are brought in line, without notifications and with the dates of
   their subtasks.
 - `GET /tasks/{id}` → `Task`. Also `GET /tasks/by-ref/{ref}` → `Task`.
-- `PATCH /tasks/{id}` `{title?, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, label_ids?, parent_id?}` → `Task`.
+- `PATCH /tasks/{id}` `{title?, description?, status_id?, priority?, assignee_ids?, planned_start_date?, due_date?, repeat?, label_ids?, parent_id?}` → `Task`.
   `parent_id` can turn a task into a subtask (only if it has no subtasks itself) or back (`null`).
   A task whose status changes goes to the end of the new column; one that becomes a subtask to the end of the parent's list.
   Fields sent with the value they already have change nothing (no activity, no event, `updated_at` stays). The same
@@ -380,6 +384,24 @@ docs/                  this contract
   - The assignees of a task that waited or was not needed, and can be worked on now, get `unblocked`.
   - Deleting the option, the decision or its task takes the dependency away: the tasks are ordinary ones again, also those that were not
     needed. A client asks first and says so (`options[].tasks`).
+- **Repeating.** `repeat` is an interval or `null` (never). When such a task becomes `done`, whatever brought that about (also the
+  last of its subtasks), the next one is made in the same step:
+  - It has the same title, description (nothing ticked in the checklists), priority, labels, assignees (without people who left the
+    project), watchers, shopping items (all `open`) and subtasks (without those that are not needed), these with their
+    dependencies among each other. Comments, attachments, decisions, bookings and dependencies on other tasks stay with the done one.
+    It starts on top of the project's first column that is not a `done` one, and so do its subtasks.
+  - `due_date` moves on by the interval, counted from the due date, not from the day the task was done: the 1st stays the 1st.
+    Dates up to the day it was done are skipped. Without a due date it is counted from `planned_start_date`, without that from the last date of
+    a subtask, and without any from the day it was done (in the time zone of who did it); the next one then has a `due_date`. All other dates
+    keep their distance. A day a month does not have becomes its last one, and the month after has the day again (31 January, 28 February,
+    31 March).
+  - The repetition moves on: the done task has `repeat: null` and `repeat_next`. So `repeat: null` on the current task ends it, and so does
+    deleting that task.
+  - Opening the done task again takes the next one back (`task.deleted`) and gives the task its `repeat` back, unless anything was
+    changed on the next one or its subtasks by then: it stays, keeps the repetition, and the task opened again is an ordinary one.
+  - The next one sends `task.created` (also for its subtasks) and no notifications.
+  - A subtask cannot repeat (`validation` on `repeat`); a task that becomes one stops. Neither can a task that has a `repeat_next`. A task
+    that is not needed stays alone. Setting `repeat` on a task that is done makes the next one at once.
 - `GET /search?q=…&project_id=?&limit=20` → `[TaskSummary]` over title, ref and description in all projects of the caller (command palette, dependency picker). Empty `q` returns the most recently updated tasks. Every word of `q` must match; for a subtask the title of its parent counts too, because the interface shows it as "Parent: Subtask" ("gästezimmer vorhänge" finds the subtask "Vorhänge montieren" of "Gästezimmer"). Tasks whose own title contains `q` come before those found only through the description or the parent.
   Every word of `q` must occur (case-insensitive); an exact ref comes first, then refs starting with `q`, then title matches, then the rest, each newest first.
   Subtasks and done tasks are included. Without `project_id` archived projects are left out. `limit` is 1 to 100.

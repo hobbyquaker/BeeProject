@@ -247,6 +247,42 @@ func TestAssistantUndoLeavesStatusToSubtasks(t *testing.T) {
 	}
 }
 
+// A repetition is set on an open task; with the task done in the same card, both can be undone (item 98).
+func TestAssistantRepeat(t *testing.T) {
+	r := newAssistantRig(t)
+	h := newHousehold(t, r)
+	filter := dbtest.Task(t, r.db, dbtest.TaskSpec{ProjectID: h.p.ID, Title: "Filter", StatusID: h.p.Ready})
+	dbtest.Task(t, r.db, dbtest.TaskSpec{ProjectID: h.p.ID, Title: "Alt", StatusID: h.p.Done})
+	conv := h.olga.conversation(t)
+	for op, want := range map[string]string{
+		`{"op":"update_task","task":"BAD-4","repeat":"month","done":true}`:                  "not in one operation with done",
+		`{"op":"update_task","task":"BAD-5","repeat":"month"}`:                              "BAD-5 is done already",
+		`{"op":"update_task","task":"BAD-2","repeat":"month"}`:                              "a subtask cannot repeat",
+		`{"op":"create_task","project":"BAD","parent":"BAD-1","title":"x","repeat":"week"}`: "a subtask cannot repeat",
+		`{"op":"create_task","project":"BAD","title":"x","repeat":"day"}`:                   "repeat",
+		`{"op":"update_task","task":"BAD-4","repeat":"never"}`:                              "nothing to change",
+	} {
+		if e := toolEvent(r.propose(t, h.olga, conv, "Test", op), "propose_changes"); !e.Failed || !strings.Contains(e.Error, want) {
+			t.Errorf("%s: %q", op, e.Error)
+		}
+	}
+	r.propose(t, h.olga, conv, "Filter", `{"op":"update_task","task":"BAD-4","repeat":"3_months"}`, `{"op":"update_task","task":"BAD-4","done":true}`)
+	h.olga.proposalAction(t, conv, "p1", "apply", 200)
+	var task store.Task
+	h.olga.get(taskPath(filter)).ok(t, 200, &task)
+	if task.RepeatNext == nil || task.Repeat != nil {
+		t.Fatalf("applied: %+v", task)
+	}
+	next := task.RepeatNext.ID
+	p := h.olga.proposalAction(t, conv, "p1", "undo", 200)
+	task = store.Task{}
+	h.olga.get(taskPath(filter)).ok(t, 200, &task)
+	if p.Items[0].State != "undone" || p.Items[1].State != "undone" || task.StatusID != h.p.Ready || task.Repeat != nil || task.RepeatNext != nil {
+		t.Errorf("undone: %+v, %+v", p.Items, task)
+	}
+	h.olga.get(taskPath(next)).fail(t, 404, "not_found")
+}
+
 // When a request of a batch is refused, what was written before it is taken back and the card
 // says why.
 func TestAssistantApplyRollsBack(t *testing.T) {

@@ -82,6 +82,12 @@ concurrently; a round limit per turn.
 - **Web research** when the instance switch "Web-Zugriff" is on (see *Web research* below). No other tool has an
   effect outside BeeProject.
 
+## Tasks that come back
+"Service the heating every year" is one task with `repeat` and its first due date, not a row of tasks. The field belongs to
+`create_task` and `update_task` ("never" ends it), every line that names such a task says `repeats every year`, and the prompt tells the model that the
+next one is made by itself. It is refused on a subtask, on a task that is done and together with `done` in one operation: a done task has passed
+its repetition on, so an undo could not restore it. In two operations of one card, first `repeat` and then `done`, both can be undone.
+
 ## Alternatives
 "We do not know yet whether it will be tiles or vinyl, plan both" is a decision with the follow-up tasks hung on its options, and not
 a list of tasks with "if" in their titles. So the prompt tells the model to use `add_decision` (with an as-name) and

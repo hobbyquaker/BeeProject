@@ -219,6 +219,9 @@ func summaryLine(o object) string {
 	if d := o.str("due_date"); d != "" {
 		parts = append(parts, "due "+d)
 	}
+	if r := o.str("repeat"); r != "" {
+		parts = append(parts, repeatWords(r))
+	}
 	var notNeeded *decisionRef
 	if v, ok := o.get("not_needed"); ok {
 		if d, ok := v.(object); ok {

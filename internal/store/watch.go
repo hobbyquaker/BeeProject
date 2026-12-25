@@ -47,7 +47,7 @@ type txWatch struct {
 	notified   []txNotified
 }
 
-// toldToWatchers are the activity kinds a watcher hears of. Labels and removed attachments are
+// toldToWatchers are the activity kinds a watcher hears of. Labels, the repetition and removed attachments are
 // housekeeping and stay in the task's log only. A kind that is added later and is missing here
 // is simply not told; TestEveryActivityKindIsClassified keeps the two lists together.
 var toldToWatchers = map[string]bool{
@@ -59,6 +59,7 @@ var toldToWatchers = map[string]bool{
 	ActAssigneeChanged:     true,
 	ActPlannedStartChanged: true,
 	ActDueDateChanged:      true,
+	ActRepeatChanged:       false,
 	ActLabelAdded:          false,
 	ActLabelRemoved:        false,
 	ActParentChanged:       true,

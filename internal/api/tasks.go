@@ -89,6 +89,7 @@ type taskBody struct {
 	AssigneeID       httpx.Optional[int64]   `json:"assignee_id"` // short for a list of one, or null for nobody
 	PlannedStartDate httpx.Optional[string]  `json:"planned_start_date"`
 	DueDate          httpx.Optional[string]  `json:"due_date"`
+	Repeat           httpx.Optional[string]  `json:"repeat"`
 	LabelIDs         httpx.Optional[[]int64] `json:"label_ids"`
 	ParentID         httpx.Optional[int64]   `json:"parent_id"`
 }
@@ -144,6 +145,8 @@ func (b *taskBody) fields(create bool) (store.TaskFields, error) {
 	}
 	f.PlannedStartDate = date(b.PlannedStartDate, "planned_start_date")
 	f.DueDate = date(b.DueDate, "due_date")
+	v.Check(!b.Repeat.HasValue() || store.ValidRepeat(b.Repeat.Value), "repeat", "must be week, 2_weeks, month, 3_months, 6_months, year or null")
+	f.Repeat = store.TaskOpt[string]{Set: b.Repeat.Set, Value: b.Repeat.Ptr()}
 	if b.LabelIDs.Set {
 		ids := b.LabelIDs.Value
 		if ids == nil {

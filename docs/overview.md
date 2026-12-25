@@ -29,6 +29,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
 - Subtasks are full tasks, one level deep. Where a subtask stands alone (lists, search, notifications) it is shown as
   "Parent: Subtask". A task with subtasks takes its status from them: done when all are done, in progress as soon as
   one has begun.
+- Repeating tasks: every week, 2 weeks, month, 3 months, 6 months or year. Ticking one off makes the next one, with its
+  checklists, shopping list and subtasks open again and the due date moved on.
 - Dependencies ("blocked by"), also across projects; cycles are refused.
 - Comments and an activity log. File attachments.
 - Decisions: a question with options on a task, decided later, with the rationale kept. A task can wait for a

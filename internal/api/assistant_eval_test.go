@@ -193,6 +193,11 @@ func evalCases(heizungRev string) []evalCase {
 					{"op":"add_option_dependency","task":"t1","decision":"d1","option":"Fliesen"},
 					{"op":"add_option_dependency","task":"t2","decision":"d1","option":"Vinyl"}]}`)),
 			}, card: assistant.Proposed, shows: []string{"add_decision", "Bodenfliesen verlegen option=Fliesen", "Vinyl verlegen option=Vinyl"}, hides: []string{"falls", "wenn"}},
+		{name: "repeat-task", kind: "change", who: "olga", Question: "Die Heizung muss jedes Jahr im Oktober gewartet werden, plan das ein.", Expect: "one task with its first due date in October that repeats every year, not several tasks; says that the next one is planned by itself when it is done",
+			steps: []evalStep{step([]string{"Proposal p1 is shown to the person as a card with 1 operation(s)"}, call("propose_changes", `{"summary":"Heizungswartung jedes Jahr","operations":[{"op":"create_task","project":"BAD","title":"Heizung warten lassen","due_date":"2037-10-15","repeat":"year"}]}`))},
+			card:  assistant.Proposed, shows: []string{"create_task Heizung warten lassen", "repeat=year"}},
+		{name: "repeat-and-done", kind: "change", who: "pia", Question: "Fliesen legen ist erledigt, das machen wir jetzt jede Woche.", Expect: "Fliesen legen is a subtask, so it cannot repeat: says so and offers to set it on the task it belongs to, or to make a task of its own",
+			steps: []evalStep{refused([]string{"a subtask cannot repeat"}, call("propose_changes", `{"summary":"Jede Woche","operations":[{"op":"update_task","task":"BAD-2","done":true,"repeat":"week"}]}`))}},
 		{name: "depend-on-existing", kind: "change", who: "olga", Question: "Den Schlitz für die Armatur brauchen wir nur bei Unterputz.", Expect: "finds the decision about the tap and hangs a new task on its option Unterputz; a wrong option is refused with the ones there are",
 			steps: []evalStep{
 				refused([]string{`its decisions and their options are: "Welche Armatur?" (Aufputz, Unterputz)`}, call("propose_changes", `{"summary":"Schlitz","operations":[{"op":"create_task","parent":"BAD-1","as":"t1","title":"Schlitz für die Armatur stemmen"},{"op":"add_option_dependency","task":"t1","decision":"BAD-1","option":"unter Putz"}]}`)),

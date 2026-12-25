@@ -22,6 +22,7 @@
 	import { t } from './messages';
 	import { usePanel } from './panel.svelte';
 	import { followsSubtasks } from './status';
+	import RepeatField from './RepeatField.svelte';
 	import StatusMenu from './StatusMenu.svelte';
 	import { propButton } from './styles';
 
@@ -55,8 +56,12 @@
 	}
 </script>
 
-{#snippet row(label: string, content: Snippet)}
-	<div class="flex min-w-0 flex-col @lg/panel:flex-row @lg/panel:items-start">
+{#snippet row(label: string, content: Snippet, when = false)}
+	<div
+		class="{when
+			? 'col-start-2 @4xl/panel:col-start-1'
+			: 'col-start-1'} flex min-w-0 flex-col @lg/panel:flex-row @lg/panel:items-start"
+	>
 		<dt
 			class="shrink-0 text-xs text-muted @lg/panel:w-28 @lg/panel:py-1.5 @lg/panel:text-[0.8125rem] @lg/panel:leading-5 @4xl/panel:w-24 @lg/panel:touch:py-2.5"
 		>
@@ -187,6 +192,7 @@
 {#snippet dueField()}
 	<TaskDate {task} field="due_date" label={t('prop.due')} bind:open={panel.menus.due} />
 {/snippet}
+{#snippet repeatField()}<RepeatField {task} />{/snippet}
 {#snippet labelsField()}
 	<LabelsField {task} bind:open={panel.menus.labels} />
 {/snippet}
@@ -199,18 +205,19 @@
 {#snippet startedField()}{@render moment(task.started_at!)}{/snippet}
 {#snippet completedField()}{@render moment(task.completed_at!)}{/snippet}
 
-<!-- Column by column: how it stands on the left, when on the right; one column when there is room beside. -->
+<!-- How it stands on the left, when on the right; one column when there is room beside. -->
 <dl
-	class="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-6 gap-y-1.5 @lg/panel:gap-y-0.5 @4xl/panel:grid-flow-row @4xl/panel:grid-rows-none! {task.started_at
-		? 'grid-rows-[repeat(4,auto)]'
-		: 'grid-rows-[repeat(3,auto)]'}"
+	class="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-x-6 gap-y-1.5 @lg/panel:gap-y-0.5 @4xl/panel:grid-flow-row"
 >
 	{@render row(t('prop.status'), statusField)}
 	{@render row(core('priority.label'), priorityField)}
 	{@render row(t('prop.assignee'), assigneeField)}
-	{#if task.started_at}{@render row(t('prop.started'), startedField)}{/if}
-	{@render row(t('prop.start'), startField)}
-	{@render row(t('prop.due'), dueField)}
 	{@render row(t('prop.labels'), labelsField)}
-	{#if task.completed_at}{@render row(t('prop.completed'), completedField)}{/if}
+	{@render row(t('prop.start'), startField, true)}
+	{@render row(t('prop.due'), dueField, true)}
+	{#if task.parent_id === null}
+		{@render row(task.repeat_next ? t('repeat.next') : t('prop.repeat'), repeatField, true)}
+	{/if}
+	{#if task.started_at}{@render row(t('prop.started'), startedField, true)}{/if}
+	{#if task.completed_at}{@render row(t('prop.completed'), completedField, true)}{/if}
 </dl>

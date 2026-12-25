@@ -134,7 +134,7 @@
 	</EmptyState>
 {:else}
 	<header
-		class="sticky top-0 z-20 border-b border-line bg-canvas/92 px-4 pt-2.5 pb-3 backdrop-blur-md lying:flex lying:flex-row-reverse lying:items-center lying:gap-3 lying:py-1"
+		class="sticky top-0 z-20 border-b border-line bg-canvas/92 px-4 pt-2.5 pb-3 backdrop-blur-md lying:flex lying:min-h-11 lying:flex-row-reverse lying:items-center lying:gap-3 lying:py-0"
 	>
 		<div
 			class="flex items-baseline justify-between gap-3 lying:ml-auto lying:shrink-0"
@@ -152,7 +152,7 @@
 		</div>
 		{#if vendors.length > 1}
 			<div
-				class="-mx-4 mt-2.5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 lying:mt-0 lying:mr-0 lying:min-w-0 lying:flex-1 lying:gap-1.5"
+				class="-mx-4 mt-2.5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 lying:mt-0 lying:mr-0 lying:min-w-0 lying:flex-1 lying:gap-1.5 lying:py-1"
 				role="group"
 				aria-label={shopping('filter.vendor')}
 			>
@@ -162,7 +162,7 @@
 					<button
 						type="button"
 						aria-pressed={on}
-						class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors lying:h-9 lying:px-3 {on
+						class="relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors lying:h-9 lying:px-3 lying:before:absolute lying:before:inset-x-0 lying:before:-inset-y-1 {on
 							? 'border-accent bg-accent text-on-accent'
 							: 'border-line-strong bg-surface text-fg'}"
 						onclick={() => (vendor = value)}

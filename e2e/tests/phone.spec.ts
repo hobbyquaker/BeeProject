@@ -595,6 +595,64 @@ test('on its side: the view gets the height, down to the edge of the screen', as
 	await context.close();
 });
 
+test('on its side: the views react over their whole height, clear of the edge of the screen', async ({ browser, baseURL }) => {
+	const { context, page, api } = await phone(browser, baseURL!);
+	const project = await api.project('Edge');
+	await api.task(project, 'Hang the lamp');
+	await page.goto(`/m/${project.key}/board`);
+	await expect(page.getByText('Hang the lamp')).toBeVisible();
+	// Where a tap arrives, without going there.
+	await page.evaluate(() => {
+		const w = window as unknown as { tapped: (string | null)[] };
+		w.tapped = [];
+		document.addEventListener(
+			'click',
+			(e) => {
+				w.tapped.push((e.target as Element).closest('a')?.getAttribute('href') ?? null);
+				e.preventDefault();
+				e.stopImmediatePropagation();
+			},
+			true
+		);
+	});
+	const tapped = () => page.evaluate(() => (window as unknown as { tapped: (string | null)[] }).tapped.splice(0));
+
+	for (const [width, height] of [[800, 360], [844, 390], [932, 430]])
+		await test.step(`${width} × ${height}`, async () => {
+			await page.setViewportSize({ width, height });
+			await expect.poll(async () => (await areas(page).boundingBox())!.x).toBe(0);
+			for (const link of await views(page).getByRole('link').all()) {
+				await link.scrollIntoViewIfNeeded();
+				const href = await link.getAttribute('href');
+				const box = (await link.boundingBox())!;
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				// An iPhone keeps taps at the very edge for itself: the word one aims at stands below that.
+				expect((await link.locator('[data-face]').boundingBox())!.y, `${href}: the word`).toBeGreaterThanOrEqual(16);
+				const x = box.x + box.width / 2;
+				for (const y of [box.y + 1, box.y + box.height / 2, box.y + box.height - 2]) {
+					await page.touchscreen.tap(x, y);
+					expect(await tapped(), `${href} at ${y}`).toEqual([href]);
+				}
+			}
+			// What else stands at the top reacts from the edge on, too.
+			for (const what of [page.getByRole('button', { name: /^Switch project/ }), page.getByRole('button', { name: 'Search', exact: true }), areas(page).getByRole('link').first()]) {
+				const box = (await what.boundingBox())!;
+				expect(box.y).toBeGreaterThanOrEqual(16);
+				const hit = await what.evaluate((el, x) => [1, 24, 46].map((y) => el.contains(document.elementFromPoint(x, y))), box.x + box.width / 2);
+				expect(hit).toEqual([true, true, true]);
+			}
+		});
+
+	await test.step('a tap low in an entry goes there', async () => {
+		await page.reload();
+		const link = views(page).getByRole('link', { name: 'Shopping' });
+		const box = (await link.boundingBox())!;
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 2);
+		await expect(page).toHaveURL(new RegExp(`/m/${project.key}/shopping$`));
+	});
+	await context.close();
+});
+
 test('a tablet stays in its layout while the keyboard is open', async ({ browser, baseURL }) => {
 	const context = await browser.newContext({ baseURL, locale: 'en-US', viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true });
 	const api = await signIn(context, baseURL!);

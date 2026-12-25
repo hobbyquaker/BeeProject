@@ -68,7 +68,7 @@
 		}
 	}
 	const look = (on: boolean) =>
-		`group flex w-full flex-col items-center justify-center gap-0.5 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${rail ? 'h-12 text-2xs leading-3.5' : 'h-full text-xs leading-4'} ${on ? 'text-fg' : 'text-muted'}`;
+		`group flex w-full flex-col items-center justify-center gap-0.5 font-medium select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 ${rail ? 'relative h-12 text-2xs leading-3.5 before:absolute before:inset-x-0 before:inset-y-0 in-[li:first-child]:before:-top-[calc(var(--safe-top)+0.25rem)]' : 'h-full text-xs leading-4'} ${on ? 'text-fg' : 'text-muted'}`;
 </script>
 
 {#snippet face(id: Area, on: boolean)}

@@ -118,6 +118,8 @@ describe('a proposal in sentences', () => {
 		expect(v('priority', 'high')).toBe('Hoch');
 		expect(v('due_date', '2031-01-04')).toBe('4. Jan. 2031');
 		expect(v('due_date', null)).toBe('–');
+		expect(v('repeat', '3_months')).toBe('alle 3 Monate');
+		expect(v('repeat', null)).toBe('nie');
 		expect(v('unit_price_cents', 1299)).toBe('12,99 €');
 		expect(v('labels', ['Holz', 'Eilig'])).toBe('Holz, Eilig');
 		expect(v('labels', [])).toBe('–');

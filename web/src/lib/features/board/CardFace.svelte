@@ -5,6 +5,7 @@
 	 */
 	import TaskMark from '$lib/features/all/TaskMark.svelte';
 	import ChecklistProgress from '$lib/features/task/ChecklistProgress.svelte';
+	import RepeatMark from '$lib/features/task/RepeatMark.svelte';
 	import TaskTitle from '$lib/features/task/TaskTitle.svelte';
 	import {
 		CalendarDays,
@@ -90,6 +91,7 @@
 			task.not_needed !== null ||
 			provider !== null ||
 			task.due_date !== null ||
+			task.repeat !== null ||
 			task.subtask_count > 0 ||
 			task.checklist_count > 0 ||
 			counters.length > 0
@@ -209,6 +211,7 @@
 					</span>
 				</Tooltip>
 			{/if}
+			<RepeatMark {task} {tips} />
 			{#if provider}
 				<Tooltip text={providerText(provider)} disabled={!tips}>
 					<span class="inline-flex max-w-full min-w-0 items-center gap-1 text-muted">

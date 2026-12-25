@@ -84,6 +84,15 @@ describe('the history in words', () => {
 			'removed the due date',
 			'Fälligkeit entfernt'
 		],
+		['repeat_changed', { from: null, to: 'month' }, 'repeat: every month', 'jeden Monat'],
+		[
+			'repeat_changed',
+			{ from: 'week', to: 'year' },
+			'every year instead of every week',
+			'jedes Jahr statt jede Woche'
+		],
+		['repeat_changed', { from: 'year', to: null }, 'ended the repetition', 'Wiederholung beendet'],
+		['task_created', { title: 'Tile', repeats: 'BAD-2' }, 'finished BAD-2', 'BAD-2 erledigt hat'],
 		['label_added', { label: 'Loud' }, 'added the label Loud', 'Label Loud hinzugefügt'],
 		['label_removed', { label: 'Loud' }, 'removed the label Loud', 'Label Loud entfernt'],
 		['parent_changed', { from: null, to: 'BAD-1' }, 'a subtask of BAD-1', 'Teilaufgabe von BAD-1'],

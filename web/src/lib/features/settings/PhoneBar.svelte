@@ -7,13 +7,13 @@
 	let { title, back }: { title: string; back: string } = $props();
 </script>
 
-<div class="flex h-14 items-center gap-1 pr-3 pl-2 lying:h-10 lying:pl-1">
+<div class="bee-top flex h-14 items-center gap-1 pr-3 pl-2 lying:h-8 lying:pl-1">
 	<IconButton
 		icon={ArrowLeft}
 		label={core('common.back')}
 		tooltip={false}
 		href={back}
-		class="lying:size-10"
+		class="lying:h-8 lying:w-11"
 	/>
 	<span class="truncate text-base font-semibold tracking-tight text-fg lying:text-sm">{title}</span>
 </div>

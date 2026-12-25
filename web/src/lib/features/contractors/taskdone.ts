@@ -3,10 +3,13 @@
  * done too, and should the quotes be marked as turned down (D-44)? Asked once, for all of the task
  * together: with both, the quotes are a box to tick below the question about the work.
  *
+ * A task that repeats is followed by the next one when it is done (item 98): when that is planned for is
+ * said here, too. Opening the task again takes it back, which the server does.
+ *
  * Whatever gives a task another status here calls one of these two when the server has said yes:
  *
  *   const note = await afterStatus(before, after);   // the place has a toast of its own; put the note into it
- *   void settleStatus(before, after);                // it has none: a toast with undo appears if a booking changed
+ *   void settleStatus(before, after);                // it has none: a toast with undo appears if there is a note
  *
  * Both also know the way back: when the task is opened again in this tab, the bookings that were
  * done with it are booked again and its quotes are open again, unless somebody has touched them since.
@@ -17,6 +20,7 @@ import { i18n, t as core } from '$lib/i18n/index.svelte';
 import { canEditIn, projectOf } from '$lib/stores/allProjects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
+import { nextDay, nextNote } from '$lib/features/task/repeat';
 import { formatPeriod, money, nameOf, names } from './format';
 import { isOffer } from './logic';
 import { providerMoment } from './provider';
@@ -35,14 +39,18 @@ const keyOf = (c: Commission) => `${isOffer(c) ? 'quote' : 'work'}:${c.id}`;
 
 /**
  * The status of a task was changed by hand from `before` to `after`. Resolves when the question,
- * if there is one, is answered: with what happened to the bookings, or `null`.
+ * if there is one, is answered: with what happened to the bookings and when a task that repeats is
+ * planned for next, or `null`.
  */
 export async function afterStatus(
 	before: Pick<TaskSummary, 'status_category'>,
 	after: TaskSummary
 ): Promise<string | null> {
 	const [was, is] = [before.status_category === 'done', after.status_category === 'done'];
-	if (is && !was) return ask(after);
+	if (is && !was) {
+		const bookings = await ask(after);
+		return [bookings, await planned(after)].filter(Boolean).join('. ') || null;
+	}
 	if (was && !is) await reopen(after.id);
 	return null;
 }
@@ -56,6 +64,24 @@ export async function settleStatus(before: TaskSummary, after: TaskSummary): Pro
 		duration: 6000,
 		action: { label: core('common.undo'), run: () => void untick(before) }
 	});
+}
+
+/** What is planned next, for the task or for the one that was done with its last subtask. */
+async function planned(task: TaskSummary): Promise<string | null> {
+	const now = tasks.get(task.id) ?? task;
+	if (now.repeat_next) return nextNote(now);
+	if (task.parent_id === null) return null;
+	let parent = tasks.get(task.parent_id);
+	// Still repeating: the news that it is done may be on its way.
+	if (parent?.repeat && parent.subtask_done_count >= parent.subtask_count - 1)
+		try {
+			parent = await api.tasks.get(parent.id);
+			tasks.set(parent);
+		} catch {
+			return null;
+		}
+	const date = parent && nextDay(parent);
+	return date ? t('did.nextOf', { ref: parent!.ref, date }) : null;
 }
 
 async function ask(task: TaskSummary): Promise<string | null> {

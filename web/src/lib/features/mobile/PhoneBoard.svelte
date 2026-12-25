@@ -431,7 +431,10 @@
 			{#if everywhere || subtasks.size > 0}
 				<!-- At the end of the line with the names of the columns. -->
 				<div class="relative z-20 h-0">
-					<div class="bee-bar absolute top-0 right-0 flex h-9 items-center bg-canvas pl-1">
+					<!-- The cards begin right below. -->
+					<div
+						class="bee-bar absolute top-0 right-0 flex h-9 items-center bg-canvas pl-1 [--reach:0px]"
+					>
 						{#if everywhere}<ProjectFilter small />{/if}
 						{#if subtasks.size > 0}{@render subtaskView()}{/if}
 					</div>

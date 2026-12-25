@@ -530,7 +530,7 @@ func (s *seeder) garden(olga, jonas *actor) {
 	water := p.task(jonas, "Bewässerung verlegen", "refine", obj{"priority": "medium", "labels": []string{"Bauen"},
 		"planned_start_date": s.day(20), "due_date": s.day(34)})
 	shed := p.task(olga, "Gartenhaus streichen", "ready", obj{"priority": "low", "assignee_id": olga.ID, "labels": []string{"Pflege"}, "due_date": s.day(45)})
-	p.task(olga, "Rasen vertikutieren und nachsäen", "ready", obj{"priority": "medium", "labels": []string{"Pflege"}, "due_date": s.day(14)})
+	p.task(olga, "Rasen vertikutieren und nachsäen", "ready", obj{"priority": "medium", "labels": []string{"Pflege"}, "due_date": s.day(14), "repeat": "year"})
 	p.task(jonas, "Kompost umsetzen", "done", obj{"priority": "low", "assignee_id": jonas.ID, "labels": []string{"Pflege"}})
 	p.task(olga, "Obstbäume schneiden", "done", obj{"priority": "medium", "assignee_id": olga.ID, "labels": []string{"Pflege"}})
 	p.task(olga, "Teich? Vielleicht nächstes Jahr", "backlog", obj{"priority": "low"})

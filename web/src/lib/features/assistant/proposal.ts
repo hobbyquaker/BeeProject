@@ -4,6 +4,7 @@
  */
 import type { FieldChange, FieldSource, Proposal, ProposalItem, ProposalTarget } from '$lib/api';
 import { formatDate, formatMoney, i18n, t as core, type CoreKey } from '$lib/i18n/index.svelte';
+import { repeatText } from '../task/repeat';
 import { t } from './messages';
 
 export interface Group {
@@ -145,6 +146,7 @@ const FIELDS = [
 	'assignee',
 	'planned_start_date',
 	'due_date',
+	'repeat',
 	'labels',
 	'description',
 	'quantity',
@@ -177,6 +179,7 @@ export function fieldName(field: string): string {
 
 /** A value as people write it; nothing is a dash. */
 export function fieldValue(field: string, value: unknown, currency: string): string {
+	if (field === 'repeat') return repeatText((value as string | null) ?? null);
 	if (value === null || value === undefined || value === '') return '–';
 	if (Array.isArray(value)) {
 		if (!value.length) return '–';

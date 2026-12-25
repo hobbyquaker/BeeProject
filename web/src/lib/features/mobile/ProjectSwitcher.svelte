@@ -38,12 +38,12 @@
 </script>
 
 <div
-	class="flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 lying:h-10 lying:max-w-1/2 lying:gap-0 lying:pr-0 lying:pl-1"
+	class="bee-top flex h-14 min-w-0 items-center gap-2 pr-3 pl-2 lying:h-8 lying:max-w-1/2 lying:gap-0 lying:pr-0 lying:pl-1"
 >
 	{#if shown || projects.list.length > 0}
 		<button
 			type="button"
-			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover lying:h-10 lying:gap-2"
+			class="flex h-12 min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors active:bg-hover lying:h-8 lying:gap-2"
 			aria-haspopup="dialog"
 			aria-label={t('project.switch', {
 				name: all ? core('nav.allProjects') : (shown?.name ?? '–')
@@ -92,7 +92,7 @@
 		icon={Search}
 		label={core('common.search')}
 		tooltip={false}
-		class="lying:size-10"
+		class="lying:h-8 lying:w-11"
 		onclick={() => (ui.paletteOpen = true)}
 	/>
 </div>

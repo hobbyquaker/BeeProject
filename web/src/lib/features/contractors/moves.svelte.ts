@@ -19,6 +19,7 @@ import { currentProject } from '$lib/stores/projects.svelte';
 import { tasks } from '$lib/stores/tasks.svelte';
 import { toast } from '$lib/stores/toasts.svelte';
 import { sameJob, subtaskFor, taskDates } from './logic';
+import { nextNote } from '$lib/features/task/repeat';
 import { t } from './messages';
 import { attempt, type CommissionData } from './store.svelte';
 
@@ -154,7 +155,12 @@ export async function finishTask(task: TaskSummary): Promise<boolean> {
 	tell(
 		t('did.taskDone', { ref }),
 		() => tasks.update(id, { status_id }, { status_id, status_category }),
-		freed.length ? t('did.freed', { list: freed.map((x) => x.title).join(', ') }) : undefined
+		[
+			nextNote(saved),
+			freed.length ? t('did.freed', { list: freed.map((x) => x.title).join(', ') }) : null
+		]
+			.filter(Boolean)
+			.join('. ') || undefined
 	);
 	return true;
 }

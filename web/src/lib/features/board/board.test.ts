@@ -49,6 +49,8 @@ function task(id: number, part: Partial<TaskSummary> = {}): TaskSummary {
 		label_ids: [],
 		planned_start_date: null,
 		due_date: null,
+		repeat: null,
+		repeat_next: null,
 		started_at: null,
 		position: id * 1024,
 		subtask_count: 0,

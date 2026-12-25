@@ -13,6 +13,7 @@ import {
 } from '$lib/i18n/index.svelte';
 import { nameList } from '$lib/utils/assignees';
 import { t } from './messages';
+import { repeatText } from './repeat';
 
 /** A piece of a sentence; `strong` ones are values (names, dates, titles). */
 export interface Part {
@@ -171,7 +172,12 @@ function describeText(a: Happened, currency: string): string {
 	const from = str(d.from);
 	const to = str(d.to);
 	switch (a.kind) {
-		case 'task_created':
+		case 'task_created': {
+			const ref = str(d.repeats);
+			return ref ? sentence('a.task_repeated', { who, ref }) : sentence('a.task_created', { who });
+		}
+		case 'repeat_changed':
+			return setOrCleared('repeat', who, from && repeatText(from), to && repeatText(to));
 		case 'description_changed':
 		case 'comment_added':
 			return sentence(`a.${a.kind}`, { who });

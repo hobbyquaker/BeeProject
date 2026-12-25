@@ -2,7 +2,8 @@
 	/**
 	 * The views of the project in one line at the top: tap one, or push the line sideways for the rest.
 	 * Words only, with a line below the current one: what looks like a pill further down (the board's
-	 * columns, the shops) is a choice inside a view.
+	 * columns, the shops) is a choice inside a view. On its side the words stand at the top of the screen, and
+	 * their links reach up to its edge.
 	 */
 	import { ALL, allProjectViews } from '$lib/components/shell';
 	import { t as core } from '$lib/i18n/index.svelte';
@@ -79,7 +80,7 @@
 <nav aria-label={t('views.label', { name })} class="min-w-0 flex-1 content-end self-stretch">
 	<div
 		bind:this={bar}
-		class="relative [scrollbar-width:none] overflow-x-auto overscroll-x-contain [--pad:0.75rem]"
+		class="relative [scrollbar-width:none] overflow-x-auto overscroll-x-contain [--pad:0.75rem] lying:-mt-(--safe-top)"
 		style:mask-image={mask}
 		onscroll={look}
 	>
@@ -94,7 +95,7 @@
 						href="/m/{projectKey}/{id}"
 						aria-current={on ? 'page' : undefined}
 						onclick={(e) => onclick(e, id)}
-						class="relative flex h-11 items-center px-(--pad) text-[0.9375rem] select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 lying:h-10 lying:text-sm {on
+						class="relative flex h-11 items-center px-(--pad) text-[0.9375rem] select-none [-webkit-touch-callout:none] focus-visible:-outline-offset-2 lying:h-[calc(2rem+var(--safe-top))] lying:pt-(--safe-top) lying:text-sm {on
 							? 'font-semibold text-fg after:absolute after:inset-x-(--pad) after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-accent'
 							: 'font-medium text-muted active:text-fg'}"
 					>

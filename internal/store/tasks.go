@@ -62,6 +62,7 @@ type TaskFields struct {
 	AssigneeIDs      TaskOpt[[]int64] // the whole list, in order
 	PlannedStartDate TaskOpt[string]
 	DueDate          TaskOpt[string]
+	Repeat           TaskOpt[string] // an interval of ValidRepeat; cleared: never
 	LabelIDs         TaskOpt[[]int64]
 	ParentID         TaskOpt[int64]
 	// BeforeID is the task a new one goes in front of (nil: the end of the list). CreateTask
@@ -211,6 +212,8 @@ type taskRow struct {
 	StatusName, Category  string
 	Priority              Priority
 	PlannedStart, Due     *string
+	Repeat                *string
+	RepeatDay             *int
 	Position              float64
 	UpdatedAt             Time
 }
@@ -221,11 +224,11 @@ func (s *Store) taskRow(ctx context.Context, q Queryer, id int64) (*taskRow, err
 	var r taskRow
 	err := q.QueryRowContext(ctx, `
 		SELECT t.id, t.project_id, t.number, p.key, t.parent_id, t.title, t.description, t.status_id, s.name, s.category,
-		       t.priority, t.planned_start_date, t.due_date, t.position, t.updated_at
+		       t.priority, t.planned_start_date, t.due_date, t.repeat_every, t.repeat_day, t.position, t.updated_at
 		FROM tasks t JOIN projects p ON p.id = t.project_id JOIN statuses s ON s.id = t.status_id
 		WHERE t.id = ?`, id).
 		Scan(&r.ID, &r.ProjectID, &r.Number, &r.ProjectKey, &r.ParentID, &r.Title, &r.Description, &r.StatusID, &r.StatusName, &r.Category,
-			&r.Priority, &r.PlannedStart, &r.Due, &r.Position, &r.UpdatedAt)
+			&r.Priority, &r.PlannedStart, &r.Due, &r.Repeat, &r.RepeatDay, &r.Position, &r.UpdatedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -237,10 +240,10 @@ func (s *Store) taskRow(ctx context.Context, q Queryer, id int64) (*taskRow, err
 func (s *Store) saveTaskRow(ctx context.Context, tx *Tx, r *taskRow) error {
 	_, err := tx.ExecContext(ctx, `
 		UPDATE tasks SET parent_id = ?, title = ?, description = ?, status_id = ?, priority = ?,
-		       planned_start_date = ?, due_date = ?, position = ?, updated_at = ?
+		       planned_start_date = ?, due_date = ?, repeat_every = ?, repeat_day = ?, position = ?, updated_at = ?
 		WHERE id = ?`,
 		r.ParentID, r.Title, r.Description, r.StatusID, r.Priority,
-		r.PlannedStart, r.Due, r.Position, r.UpdatedAt, r.ID)
+		r.PlannedStart, r.Due, r.Repeat, r.RepeatDay, r.Position, r.UpdatedAt, r.ID)
 	return err
 }
 
@@ -495,6 +498,10 @@ func (s *Store) labelNames(ctx context.Context, q Queryer, projectID int64, ids 
 	return names, nil
 }
 
+func errSubtaskRepeats() error {
+	return invalidTask("repeat", "a subtask cannot repeat; the task it belongs to can, with all its subtasks")
+}
+
 func checkDates(plannedStart, due *string) error {
 	if plannedStart != nil && due != nil && *plannedStart > *due {
 		return invalidTask("planned_start_date", "must not be after the due date")
@@ -546,6 +553,9 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 		if err := checkDates(in.PlannedStartDate.Value, in.DueDate.Value); err != nil {
 			return err
 		}
+		if in.Repeat.Value != nil && parent != nil {
+			return errSubtaskRepeats()
+		}
 		priority := PriorityMedium
 		if in.Priority.Value != nil {
 			priority = *in.Priority.Value
@@ -571,10 +581,10 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 		now := Now()
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority,
-			                   planned_start_date, due_date, position, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			                   planned_start_date, due_date, repeat_every, position, created_by, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			projectID, number, in.ParentID.Value, *in.Title.Value, description, st.ID, priority,
-			in.PlannedStartDate.Value, in.DueDate.Value, position, actorID, now, now)
+			in.PlannedStartDate.Value, in.DueDate.Value, in.Repeat.Value, position, actorID, now, now)
 		if err != nil {
 			return err
 		}
@@ -753,6 +763,34 @@ func (s *Store) UpdateTask(ctx context.Context, actorID, taskID int64, in TaskFi
 			}
 			next.ParentID = in.ParentID.Value
 			if err := log(ActParentChanged, Change{From: from, To: to}); err != nil {
+				return err
+			}
+		}
+
+		if !equalPtr(next.Due, cur.Due) || !equalPtr(next.PlannedStart, cur.PlannedStart) {
+			next.RepeatDay = nil // somebody chose the day anew
+		}
+		repeat := cur.Repeat
+		if in.Repeat.Set {
+			repeat = in.Repeat.Value
+		}
+		if next.ParentID != nil && repeat != nil {
+			if in.Repeat.Value != nil {
+				return errSubtaskRepeats()
+			}
+			repeat = nil // a task that becomes a subtask stops
+		}
+		if !equalPtr(repeat, cur.Repeat) {
+			if cur.Repeat == nil {
+				if follower, err := queryIDs(ctx, tx, `SELECT id FROM tasks WHERE repeat_of = ?`, taskID); err != nil {
+					return err
+				} else if len(follower) > 0 {
+					return invalidTask("repeat", "goes on with the task that followed this one")
+				}
+			}
+			next.Repeat = repeat
+			tx.repeats = append(tx.repeats, txRepeat{taskID, actorID}) // of a done task the next one is made at once
+			if err := log(ActRepeatChanged, Change{From: anyPtr(cur.Repeat), To: anyPtr(repeat)}); err != nil {
 				return err
 			}
 		}
@@ -947,104 +985,114 @@ func (s *Store) MoveTask(ctx context.Context, actorID, taskID int64, statusID, b
 // parent and for the tasks that had a dependency with a deleted one. A task that waited for a
 // deleted one and has no open blocker left is free: its assignee gets the "unblocked" notification.
 func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
-	return s.Tx(ctx, func(tx *Tx) error {
-		cur, err := s.taskRow(ctx, tx, taskID)
+	return s.Tx(ctx, func(tx *Tx) error { return s.deleteTask(ctx, tx, actorID, taskID) })
+}
+
+func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64) error {
+	cur, err := s.taskRow(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	subtasks, err := queryIDs(ctx, tx, `SELECT id FROM tasks WHERE parent_id = ? ORDER BY position, id`, taskID)
+	if err != nil {
+		return err
+	}
+	gone := append([]int64{taskID}, subtasks...)
+	ph, args := In(gone)
+	// The tasks on the far end of a dependency, with their project (for the events).
+	rows, err := tx.QueryContext(ctx, `
+		SELECT DISTINCT t.id, t.project_id FROM tasks t
+		WHERE t.id NOT IN (`+ph+`) AND (
+		      t.id IN (SELECT task_id FROM task_dependencies WHERE blocked_by_id IN (`+ph+`))
+		   OR t.id IN (SELECT blocked_by_id FROM task_dependencies WHERE task_id IN (`+ph+`)))
+		ORDER BY t.id`, append(append(append([]any{}, args...), args...), args...)...)
+	if err != nil {
+		return err
+	}
+	type neighbour struct{ id, project int64 }
+	var neighbours []neighbour
+	for rows.Next() {
+		var n neighbour
+		if err := rows.Scan(&n.id, &n.project); err != nil {
+			rows.Close()
+			return err
+		}
+		neighbours = append(neighbours, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Those of them that are blocked now may be free once the task is gone: their assignees
+	// hear of it like when the last blocker gets done.
+	neighbourIDs := make([]int64, len(neighbours))
+	for i, n := range neighbours {
+		neighbourIDs[i] = n.id
+	}
+	wereBlocked, err := s.idleAmong(ctx, tx, neighbourIDs)
+	if err != nil {
+		return err
+	}
+	// The decisions of the deleted tasks go with them, and what depended on them is free.
+	waited, err := queryIDs(ctx, tx, `
+		SELECT DISTINCT od.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
+		WHERE d.task_id IN (`+ph+`) AND od.task_id NOT IN (`+ph+`) ORDER BY od.task_id`, append(slices.Clone(args), args...)...)
+	if err != nil {
+		return err
+	}
+	before, err := s.needsBefore(ctx, tx, waited...)
+	if err != nil {
+		return err
+	}
+	wereBlocked = slices.DeleteFunc(wereBlocked, func(id int64) bool { return slices.Contains(before.idle, id) }) // once is enough
+	holders, err := queryIDs(ctx, tx, `
+		SELECT DISTINCT d.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
+		WHERE od.task_id IN (`+ph+`) AND d.task_id NOT IN (`+ph+`) ORDER BY d.task_id`, append(slices.Clone(args), args...)...)
+	if err != nil {
+		return err
+	}
+	// Pictures in the text of a repeating task are files of the one they were added to. Where the text
+	// lives on in another task they stay as inline images, which go when no text shows them any more.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE attachments SET task_id = NULL WHERE task_id IN (`+ph+`) AND EXISTS (
+			SELECT 1 FROM tasks t WHERE t.project_id = attachments.project_id AND t.id NOT IN (`+ph+`)
+			AND instr(t.description, '/attachments/' || attachments.id || '/raw') > 0)`, append(slices.Clone(args), args...)...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, taskID); err != nil {
+		return err
+	}
+	if err := s.notifyNowUnblocked(ctx, tx, actorID, wereBlocked); err != nil {
+		return err
+	}
+	updated, err := s.needsAfter(ctx, tx, actorID, before)
+	if err != nil {
+		return err
+	}
+	if cur.ParentID != nil {
+		more, err := s.followSubtasks(ctx, tx, actorID, *cur.ParentID)
 		if err != nil {
 			return err
 		}
-		subtasks, err := queryIDs(ctx, tx, `SELECT id FROM tasks WHERE parent_id = ? ORDER BY position, id`, taskID)
-		if err != nil {
-			return err
+		updated = append(updated, more...)
+	}
+	s.tasksChanged(ctx, tx, actorID, nil, append(waited, holders...))
+	tx.AfterCommit(func() {
+		for _, id := range subtasks {
+			s.PublishTaskDeleted(cur.ProjectID, actorID, id, &taskID)
 		}
-		gone := append([]int64{taskID}, subtasks...)
-		ph, args := In(gone)
-		// The tasks on the far end of a dependency, with their project (for the events).
-		rows, err := tx.QueryContext(ctx, `
-			SELECT DISTINCT t.id, t.project_id FROM tasks t
-			WHERE t.id NOT IN (`+ph+`) AND (
-			      t.id IN (SELECT task_id FROM task_dependencies WHERE blocked_by_id IN (`+ph+`))
-			   OR t.id IN (SELECT blocked_by_id FROM task_dependencies WHERE task_id IN (`+ph+`)))
-			ORDER BY t.id`, append(append(append([]any{}, args...), args...), args...)...)
-		if err != nil {
-			return err
-		}
-		type neighbour struct{ id, project int64 }
-		var neighbours []neighbour
-		for rows.Next() {
-			var n neighbour
-			if err := rows.Scan(&n.id, &n.project); err != nil {
-				rows.Close()
-				return err
-			}
-			neighbours = append(neighbours, n)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		// Those of them that are blocked now may be free once the task is gone: their assignees
-		// hear of it like when the last blocker gets done.
-		neighbourIDs := make([]int64, len(neighbours))
-		for i, n := range neighbours {
-			neighbourIDs[i] = n.id
-		}
-		wereBlocked, err := s.idleAmong(ctx, tx, neighbourIDs)
-		if err != nil {
-			return err
-		}
-		// The decisions of the deleted tasks go with them, and what depended on them is free.
-		waited, err := queryIDs(ctx, tx, `
-			SELECT DISTINCT od.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
-			WHERE d.task_id IN (`+ph+`) AND od.task_id NOT IN (`+ph+`) ORDER BY od.task_id`, append(slices.Clone(args), args...)...)
-		if err != nil {
-			return err
-		}
-		before, err := s.needsBefore(ctx, tx, waited...)
-		if err != nil {
-			return err
-		}
-		wereBlocked = slices.DeleteFunc(wereBlocked, func(id int64) bool { return slices.Contains(before.idle, id) }) // once is enough
-		holders, err := queryIDs(ctx, tx, `
-			SELECT DISTINCT d.task_id FROM `+onDecisionsSQL+` od JOIN decisions d ON d.id = od.decision_id
-			WHERE od.task_id IN (`+ph+`) AND d.task_id NOT IN (`+ph+`) ORDER BY d.task_id`, append(slices.Clone(args), args...)...)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, taskID); err != nil {
-			return err
-		}
-		if err := s.notifyNowUnblocked(ctx, tx, actorID, wereBlocked); err != nil {
-			return err
-		}
-		updated, err := s.needsAfter(ctx, tx, actorID, before)
-		if err != nil {
-			return err
-		}
+		s.PublishTaskDeleted(cur.ProjectID, actorID, taskID, cur.ParentID)
 		if cur.ParentID != nil {
-			more, err := s.followSubtasks(ctx, tx, actorID, *cur.ParentID)
-			if err != nil {
-				return err
-			}
-			updated = append(updated, more...)
+			updated = append(updated, *cur.ParentID)
+			s.PublishTaskDetailChanged(cur.ProjectID, actorID, *cur.ParentID)
 		}
-		s.tasksChanged(ctx, tx, actorID, nil, append(waited, holders...))
-		tx.AfterCommit(func() {
-			for _, id := range subtasks {
-				s.PublishTaskDeleted(cur.ProjectID, actorID, id, &taskID)
-			}
-			s.PublishTaskDeleted(cur.ProjectID, actorID, taskID, cur.ParentID)
-			if cur.ParentID != nil {
-				updated = append(updated, *cur.ParentID)
-				s.PublishTaskDetailChanged(cur.ProjectID, actorID, *cur.ParentID)
-			}
-			for _, n := range neighbours {
-				updated = append(updated, n.id)
-				s.PublishTaskDetailChanged(n.project, actorID, n.id)
-			}
-			s.PublishTaskUpdated(ctx, actorID, updated...)
-		})
-		return nil
+		for _, n := range neighbours {
+			updated = append(updated, n.id)
+			s.PublishTaskDetailChanged(n.project, actorID, n.id)
+		}
+		s.PublishTaskUpdated(ctx, actorID, updated...)
 	})
+	return nil
 }
 
 // anyPtr turns a nil pointer into an untyped nil, so it is sent as JSON null.

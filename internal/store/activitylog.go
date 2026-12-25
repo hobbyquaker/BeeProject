@@ -15,6 +15,7 @@ const (
 	ActAssigneeChanged     = "assignee_changed"
 	ActPlannedStartChanged = "planned_start_changed"
 	ActDueDateChanged      = "due_date_changed"
+	ActRepeatChanged       = "repeat_changed"
 	ActLabelAdded          = "label_added"
 	ActLabelRemoved        = "label_removed"
 	ActParentChanged       = "parent_changed"

@@ -467,6 +467,7 @@ func opSchema(wiki, files bool) map[string]any {
 		"assignees":          strs("who does the task: members of the project by name, \"me\" for the person; the whole list as it should be, empty to clear. Some projects allow one person per task (get_project says so)"),
 		"planned_start_date": str("YYYY-MM-DD; \"none\" to clear"),
 		"due_date":           str("YYYY-MM-DD; \"none\" to clear"),
+		"repeat":             enum("how often the task comes back: when it is done, the app makes the next one by itself, due one interval later. Not for a subtask (its task comes back with all of them) and not in one operation with done", "week", "2_weeks", "month", "3_months", "6_months", "year", "never"),
 		"labels":             strs("the task's labels by name: the whole set as it should be (existing labels of the project only)"),
 		"blocked_by":         str("add_dependency, remove_dependency: the ref (or as-name) of the task that must be done first"),
 		"name":               str("add_shopping_item: what to buy; create_provider: the business's name; update_provider: a new name, only to rename"),

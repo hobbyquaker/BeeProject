@@ -15,6 +15,9 @@ export type Role = 'owner' | 'member' | 'viewer';
 export type Priority = 'urgent' | 'high' | 'medium' | 'low';
 export type StatusCategory = 'backlog' | 'ready' | 'active' | 'done';
 
+/** How often a task can come back. */
+export const REPEATS = ['week', '2_weeks', 'month', '3_months', '6_months', 'year'] as const;
+export type Repeat = (typeof REPEATS)[number];
 export const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low'];
 export const STATUS_CATEGORIES: readonly StatusCategory[] = ['backlog', 'ready', 'active', 'done'];
 export const ROLES: readonly Role[] = ['owner', 'member', 'viewer'];
@@ -124,6 +127,10 @@ export interface TaskSummary {
 	/** The plan: when one intends to start. Editable. */
 	planned_start_date: DateString | null;
 	due_date: DateString | null;
+	/** When it is done, the next one is made and carries this on; `null`: never. Not for subtasks. */
+	repeat: Repeat | null;
+	/** The task that was made when this one was done. */
+	repeat_next: RepeatNext | null;
 	/** Read-only: set by the server when the task enters an `active` status. */
 	started_at: Timestamp | null;
 	position: number;
@@ -155,6 +162,13 @@ export interface TaskSummary {
 	created_at: Timestamp;
 	updated_at: Timestamp;
 	completed_at: Timestamp | null;
+}
+
+export interface RepeatNext {
+	id: Id;
+	ref: string;
+	planned_start_date: DateString | null;
+	due_date: DateString | null;
 }
 
 /** A decision as the summary of another task names it. */
@@ -263,6 +277,7 @@ export type ActivityKind =
 	| 'assignee_changed'
 	| 'planned_start_changed'
 	| 'due_date_changed'
+	| 'repeat_changed'
 	| 'label_added'
 	| 'label_removed'
 	| 'parent_changed'
@@ -742,6 +757,7 @@ export interface TaskCreate {
 	assignee_ids?: Id[];
 	planned_start_date?: DateString | null;
 	due_date?: DateString | null;
+	repeat?: Repeat | null;
 	label_ids?: Id[];
 	parent_id?: Id | null;
 	/** The task of the same column (or parent) it goes in front of; else it goes to the end. */

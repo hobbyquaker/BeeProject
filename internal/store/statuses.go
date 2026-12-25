@@ -282,6 +282,9 @@ func (s *Store) applyCategory(ctx context.Context, tx *Tx, actorID int64, tasks 
 	if (from == CategoryDone) == (to == CategoryDone) {
 		return tasks, nil
 	}
+	for _, id := range tasks {
+		tx.repeats = append(tx.repeats, txRepeat{id, actorID})
+	}
 	parents, err := queryIDs(ctx, tx, `SELECT DISTINCT parent_id FROM tasks WHERE parent_id IS NOT NULL AND id IN (`+ph+`) ORDER BY parent_id`, args...)
 	if err != nil {
 		return nil, err

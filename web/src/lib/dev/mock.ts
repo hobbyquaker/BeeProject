@@ -135,6 +135,8 @@ export function createMock(
 			label_ids: [],
 			planned_start_date: null,
 			due_date: null,
+			repeat: null,
+			repeat_next: null,
 			started_at: status.category === 'active' || status.category === 'done' ? now() : null,
 			position: number * 1024,
 			subtask_count: 0,
@@ -421,6 +423,37 @@ export function createMock(
 		t.started_at =
 			s.category === 'active' || s.category === 'done' ? (t.started_at ?? now()) : null;
 	}
+	/**
+	 * After a change of status: a done task that repeats is followed by the next one, and opening it
+	 * takes that back. Simplified: without subtasks and shopping items, and it always goes back.
+	 */
+	function repeatTask(t: T.TaskSummary) {
+		const done = t.status_category === 'done';
+		const p = project(t.project_id)!;
+		if (done && t.repeat) {
+			const d = new Date(`${t.due_date ?? day(0)}T12:00:00`);
+			const months = { month: 1, '3_months': 3, '6_months': 6, year: 12 }[t.repeat as string];
+			do {
+				if (months) d.setMonth(d.getMonth() + months);
+				else d.setDate(d.getDate() + (t.repeat === 'week' ? 7 : 14));
+			} while (d.toISOString().slice(0, 10) <= day(0));
+			const { title, priority, assignees, label_ids, repeat } = t;
+			const next = addTask(p, title, 0, {
+				...{ priority, assignees, label_ids, repeat },
+				due_date: d.toISOString().slice(0, 10)
+			});
+			const { id, ref, planned_start_date, due_date } = next;
+			t.repeat = null;
+			t.repeat_next = { id, ref, planned_start_date, due_date };
+			emit('task.created', { project_id: p.id, task: { ...next } });
+		} else if (!done && t.repeat_next) {
+			const at = tasks.findIndex((x) => x.id === t.repeat_next!.id);
+			const [next] = at >= 0 ? tasks.splice(at, 1) : [];
+			t.repeat = next?.repeat ?? null;
+			t.repeat_next = null;
+			if (next) emit('task.deleted', { project_id: p.id, task_id: next.id, parent_id: null });
+		}
+	}
 	/** A task with subtasks takes its status from them (docs/api.md, Tasks). */
 	function follow(id: number | null) {
 		const t = tasks.find((x) => x.id === id);
@@ -436,6 +469,7 @@ export function createMock(
 		if (!to || to.id === t.status_id) return;
 		setStatus(t, to.id);
 		t.position = Math.max(0, ...tasks.map((x) => x.position)) + 1024;
+		repeatTask(t);
 		touch(t);
 	}
 	const followAll = (p: T.ProjectDetail) =>
@@ -729,6 +763,7 @@ export function createMock(
 								priority: (body.priority as T.Priority) ?? 'medium',
 								assignees: people(body.assignee_ids),
 								due_date: (body.due_date as string) ?? null,
+								repeat: (body.repeat as T.Repeat) ?? null,
 								planned_start_date: (body.planned_start_date as string) ?? null,
 								label_ids: (body.label_ids as number[]) ?? [],
 								parent_id: (body.parent_id as number) ?? null
@@ -947,6 +982,8 @@ export function createMock(
 				Object.assign(t, rest);
 				if (status_id !== undefined) setStatus(t, status_id);
 				if (description !== undefined) details.get(t.id)!.description = description;
+				if (t.parent_id !== null) t.repeat = null;
+				repeatTask(t);
 				touch(t);
 				for (const id of new Set([parentBefore, t.parent_id])) follow(id);
 				return { status: 200, body: detail(t) };
@@ -962,6 +999,7 @@ export function createMock(
 			if (sub === 'move' && method === 'POST') {
 				if (notFree(t, body.status_id)) return statusFollows();
 				if (body.status_id !== undefined) setStatus(t, body.status_id as number);
+				repeatTask(t);
 				const column = tasks
 					.filter(
 						(x) => x.status_id === t.status_id && x.parent_id === t.parent_id && x.id !== t.id
