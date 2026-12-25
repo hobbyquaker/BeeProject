@@ -16,10 +16,13 @@ import {
 	labelNameTaken,
 	moveItem,
 	nextTarget,
+	nextYearOf,
 	rebaseForm,
 	rowShift,
 	settleOffset,
-	suggestFreeKey
+	suggestCopyKey,
+	suggestFreeKey,
+	withNextYear
 } from './logic';
 
 describe('overview', () => {
@@ -155,5 +158,27 @@ describe('labels and people', () => {
 		expect(isLastOwner([m(1, 'owner'), m(2, 'member')], 1)).toBe(true);
 		expect(isLastOwner([m(1, 'owner'), m(2, 'member')], 2)).toBe(false);
 		expect(isLastOwner([m(1, 'owner'), m(2, 'owner')], 1)).toBe(false);
+	});
+});
+
+describe('duplicating a project', () => {
+	it('offers the same day in the next year to come', () => {
+		expect(nextYearOf('2025-06-14', '2026-02-01')).toEqual({ date: '2026-06-14', years: 1 });
+		expect(nextYearOf('2023-06-14', '2026-07-01')).toEqual({ date: '2027-06-14', years: 4 });
+		expect(nextYearOf('2026-08-01', '2026-07-01')).toEqual({ date: '2027-08-01', years: 1 });
+		expect(nextYearOf('2024-02-29', '2024-12-01').date).toBe('2025-02-28');
+	});
+
+	it('moves a year in the name on', () => {
+		expect(withNextYear('Birthday 2025', 1)).toBe('Birthday 2026');
+		expect(withNextYear('Garden', 1)).toBeNull();
+		expect(withNextYear('Part no. 120255', 1)).toBeNull();
+	});
+
+	it('suggests a key that looks like the old one', () => {
+		expect(suggestCopyKey('BDAY', 'Birthday 2026', new Set(['BDAY']))).toBe('BDAY26');
+		expect(suggestCopyKey('BDAY25', 'Birthday 2026', new Set())).toBe('BDAY26');
+		expect(suggestCopyKey('GARDEN', 'Garden (copy)', new Set(['GARDEN', 'GARDE2']))).toBe('GARDE3');
+		expect(suggestCopyKey('BDAY', 'Birthday 2026', new Set(['BDAY26']))).toBe('BDAY2');
 	});
 });

@@ -1,11 +1,28 @@
 <script lang="ts">
 	/** A project on the overview: the whole card opens the board, on a phone the view one was in. */
-	import { ArchiveRestore, CircleCheckBig, ListTodo } from '@lucide/svelte';
+	import {
+		ArchiveRestore,
+		CircleCheckBig,
+		Copy,
+		Ellipsis,
+		ListTodo,
+		SlidersHorizontal
+	} from '@lucide/svelte';
 	import type { Project } from '$lib/api';
 	import { projectHref } from '$lib/components/shell/nav';
-	import { AvatarStack, Button, Card, Countdown, ProjectTile } from '$lib/components/ui';
+	import {
+		AvatarStack,
+		Button,
+		Card,
+		Countdown,
+		IconButton,
+		Menu,
+		MenuItem,
+		ProjectTile
+	} from '$lib/components/ui';
 	import { inPhoneFrame } from '$lib/features/mobile/phone.svelte';
 	import { t as core } from '$lib/i18n/index.svelte';
+	import { duplicateProject } from './duplicate-project.svelte';
 	import { excerpt } from './logic';
 	import { t } from './messages';
 
@@ -46,6 +63,25 @@
 					<span class="relative z-10 inline-flex"><Countdown date={project.target_date} /></span>
 				{/if}
 			</div>
+		</div>
+		<div class="relative z-10 -mt-1 -mr-1.5">
+			<Menu align="end">
+				{#snippet trigger(props)}
+					<IconButton
+						{...props}
+						icon={Ellipsis}
+						size="sm"
+						label={t('card.actions', { name: project.name })}
+						tooltip={false}
+					/>
+				{/snippet}
+				<MenuItem icon={Copy} onselect={() => duplicateProject.open(project)}>
+					{t('duplicate.action')}
+				</MenuItem>
+				<MenuItem icon={SlidersHorizontal} href={projectHref(project.key, 'settings')}>
+					{t('settings.title')}
+				</MenuItem>
+			</Menu>
 		</div>
 	</div>
 

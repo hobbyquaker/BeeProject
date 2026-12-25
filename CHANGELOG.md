@@ -15,6 +15,12 @@ migrated automatically when a newer binary starts.
 - What a device keeps is removed on signing out. Without a connection signing out is refused with a message, because
   the session would go on.
 
+### Projects
+- A project can be duplicated: last year's birthday becomes the plan for this one. *Duplicate project* is in the menu of a
+  project on the overview, archived ones included, and in its settings. The new project has the same tasks with subtasks,
+  checklists, labels, people and dependencies, the decisions and the shopping lists, all of it open again. Dates stay behind, or
+  move along to a new target date.
+
 ## 1.2.0 (2026-12-25)
 
 ### Tasks

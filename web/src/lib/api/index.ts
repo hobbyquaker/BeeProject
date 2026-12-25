@@ -83,6 +83,9 @@ export const api = {
 		details: (o?: Sig) =>
 			http.get<T.ProjectDetail[]>('/projects', { query: { details: true }, ...o }),
 		create: (data: T.ProjectCreate) => http.post<T.Project>('/projects', data),
+		/** A new project made from this one, everything in it open again. */
+		duplicate: (id: T.Id, data: T.ProjectDuplicate) =>
+			http.post<T.Project>(`/projects/${id}/duplicate`, data),
 		get: (id: T.Id, o?: Sig) => http.get<T.ProjectDetail>(`/projects/${id}`, o),
 		update: (id: T.Id, data: T.ProjectUpdate) => http.patch<T.Project>(`/projects/${id}`, data),
 		remove: (id: T.Id) => http.delete(`/projects/${id}`),

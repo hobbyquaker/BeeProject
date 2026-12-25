@@ -18,6 +18,7 @@
 	import PhoneFrame from '$lib/features/mobile/PhoneFrame.svelte';
 	import PhoneSupport from '$lib/features/mobile/PhoneSupport.svelte';
 	import { settings } from '$lib/features/settings';
+	import DuplicateProjectDialog from '$lib/features/projects/DuplicateProjectDialog.svelte';
 	import NewProjectDialog from '$lib/features/projects/NewProjectDialog.svelte';
 	import Shortcuts from '$lib/features/shortcuts/Shortcuts.svelte';
 	import NoConnection from '$lib/features/shopping/NoConnection.svelte';
@@ -137,6 +138,7 @@
 	{/if}
 	<PhoneSupport />
 	<NewProjectDialog />
+	<DuplicateProjectDialog />
 	<ProfileDialog />
 	<CommandPalette />
 	<Shortcuts />

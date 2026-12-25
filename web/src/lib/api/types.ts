@@ -701,6 +701,17 @@ export interface ProjectCreate {
 	/** Language of the default columns' names; English if absent. */
 	locale?: 'de' | 'en';
 }
+export interface ProjectDuplicate {
+	key: string;
+	name: string;
+	/** What comes along; all of it when absent. Decisions and shopping lists need the tasks. */
+	tasks?: boolean;
+	decisions?: boolean;
+	shopping?: boolean;
+	members?: boolean;
+	/** Moves the dates along with the target date; without it the copy has none. */
+	target_date?: DateString | null;
+}
 export interface ProjectUpdate {
 	name?: string;
 	description?: string;

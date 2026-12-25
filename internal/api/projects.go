@@ -18,6 +18,7 @@ import (
 func (a *API) registerProjectRoutes(mux *http.ServeMux) {
 	a.route(mux, "GET /projects", a.listProjects)
 	a.route(mux, "POST /projects", a.createProject)
+	a.route(mux, "POST /projects/{id}/duplicate", a.duplicateProject)
 	a.route(mux, "GET /projects/{id}", a.getProject)
 	a.route(mux, "PATCH /projects/{id}", a.updateProject)
 	a.route(mux, "DELETE /projects/{id}", a.deleteProject)
@@ -112,7 +113,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) error {
 		p.Currency = normalCode(*in.Currency)
 	}
 	var v httpx.Validator
-	v.Check(projectKeyPattern.MatchString(p.Key), "key", "must be 2 to 6 letters or digits, starting with a letter")
+	checkProjectKey(&v, p.Key)
 	checkSettingName(&v, p.Name, maxProjectName)
 	v.Check(currencyPattern.MatchString(p.Currency), "currency", msgWrongCurrency)
 	v.Check(p.TargetDate == nil || store.ValidDate(*p.TargetDate), "target_date", msgWrongDate)
@@ -289,6 +290,10 @@ func (a *API) requireRoleFor(r *http.Request, what string, projectID int64, min 
 
 // normalCode trims and upper-cases a project key or currency code.
 func normalCode(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+
+func checkProjectKey(v *httpx.Validator, key string) {
+	v.Check(projectKeyPattern.MatchString(key), "key", "must be 2 to 6 letters or digits, starting with a letter")
+}
 
 func checkSettingName(v *httpx.Validator, name string, max int) {
 	if v.Check(name != "", "name", "is required") {

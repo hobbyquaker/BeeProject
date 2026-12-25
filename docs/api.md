@@ -275,6 +275,18 @@ docs/                  this contract
 - `GET /projects?archived=false` → `[Project]` (only where the caller is a member; `archived=true` lists only the archived ones)
   With `details=true` each one also has its `statuses` and `labels`, as in `GET /projects/{id}`: for views over all projects.
 - `POST /projects` `{key, name, description?, currency?, target_date?, locale?}` → `Project` (201). `locale` (`"de"` | `"en"`, default `"en"`, anything else → 422) is the language of the default statuses' names; it is not stored.
+- `POST /projects/{id}/duplicate` `{key, name, tasks?, decisions?, shopping?, members?, target_date?}` → `Project` (201): a new
+  project made from this one, archived or not, by anybody who can see it; the caller owns it. The four switches default to `true`.
+  Always copied: description, colour, currency, the rule for assignees, columns, labels. `tasks`: the tasks with subtasks,
+  descriptions, priorities, labels, assignees (as far as they are in the new project) and the dependencies among them, numbered
+  from 1 in the old order. `decisions`: with their options, and what depends on them. `shopping`: the shopping items.
+  (Both hang on tasks: without `tasks` there are none.) `members`: the members in their roles.
+  Everything is open again: all tasks in the first column, decisions undecided, nothing bought, checklists unticked. Not copied:
+  comments, history, bookings with quotes and payments, watches, dependencies on other projects, dates, and files, except for the
+  pictures that a copied text shows, which the new project gets as its own. References to the project's tasks in those texts
+  (`BEE-12`) become those of the new one.
+  With `target_date` the planned start and due dates come along, moved by the days between the old target date and this one (422 on
+  `target_date` if the project has none). Nobody is notified; the members get `project.updated`. A key in use → 409.
 - `GET /projects/{id}` → `Project` plus `statuses: [Status]`, `labels: [Label]`
 - `PATCH /projects/{id}` `{name?, description?, archived?, currency?, target_date?, multiple_assignees?, color?}` → `Project` (owner).
   `multiple_assignees: false` limits the project to one person per task from now on; tasks that have several keep them

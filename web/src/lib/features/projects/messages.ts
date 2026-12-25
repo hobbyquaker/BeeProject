@@ -40,6 +40,31 @@ export const t = defineMessages({
 		'new.dateHint': 'The wedding, the move. You will see a countdown to it.',
 		'new.dateCountdown': 'That is {countdown}.',
 
+		// Duplicate a project
+		'duplicate.action': 'Duplicate project',
+		'duplicate.section': 'Duplicate',
+		'duplicate.body':
+			'Does it come round every year? Use this project as a template: the same tasks, all open again.',
+		'duplicate.title': 'Duplicate “{name}”',
+		'duplicate.description': 'A new project like this one, with everything open again.',
+		'duplicate.copyName': '{name} (copy)',
+		'duplicate.parts': 'What comes along',
+		'duplicate.tasks': 'Tasks',
+		'duplicate.tasksHint': 'With subtasks, descriptions, people and what waits for what',
+		'duplicate.decisions': 'Decisions',
+		'duplicate.decisionsHint': 'With their options, not yet decided',
+		'duplicate.shopping': 'Shopping lists',
+		'duplicate.shoppingHint': 'Nothing bought yet',
+		'duplicate.members': 'People',
+		'duplicate.not':
+			'Columns, labels, colour and settings always come along. Comments, bookings and files stay behind, except pictures in descriptions.',
+		'duplicate.move': 'Move the dates',
+		'duplicate.moveHint': 'Otherwise the new project starts without dates',
+		'duplicate.date': 'New target date',
+		'duplicate.dateHint': 'It was {date}. All dates move by the same number of days.',
+		'duplicate.submit': 'Duplicate',
+		'card.actions': 'Actions for {name}',
+
 		// Settings: general
 		'settings.title': 'Project settings',
 		'settings.scope': 'For everybody in “{name}”.',
@@ -254,6 +279,30 @@ export const t = defineMessages({
 		'new.date': 'Gibt es einen Tag, auf den alles zuläuft?',
 		'new.dateHint': 'Die Hochzeit, der Umzug. Du siehst dann, wie lange es noch ist.',
 		'new.dateCountdown': 'Das ist {countdown}.',
+
+		'duplicate.action': 'Projekt duplizieren',
+		'duplicate.section': 'Duplizieren',
+		'duplicate.body':
+			'Kommt das jedes Jahr wieder? Nimm dieses Projekt als Vorlage: dieselben Aufgaben, alle wieder offen.',
+		'duplicate.title': '„{name}“ duplizieren',
+		'duplicate.description': 'Ein neues Projekt wie dieses, in dem alles wieder offen ist.',
+		'duplicate.copyName': '{name} (Kopie)',
+		'duplicate.parts': 'Das kommt mit',
+		'duplicate.tasks': 'Aufgaben',
+		'duplicate.tasksHint': 'Mit Teilaufgaben, Beschreibungen, Personen und was worauf wartet',
+		'duplicate.decisions': 'Entscheidungen',
+		'duplicate.decisionsHint': 'Mit ihren Optionen, noch nicht entschieden',
+		'duplicate.shopping': 'Einkaufslisten',
+		'duplicate.shoppingHint': 'Noch nichts gekauft',
+		'duplicate.members': 'Leute',
+		'duplicate.not':
+			'Spalten, Labels, Farbe und Einstellungen kommen immer mit. Kommentare, Beauftragungen und Dateien bleiben zurück, außer Bildern in Beschreibungen.',
+		'duplicate.move': 'Termine verschieben',
+		'duplicate.moveHint': 'Sonst fängt das neue Projekt ohne Termine an',
+		'duplicate.date': 'Neues Zieldatum',
+		'duplicate.dateHint': 'Bisher {date}. Alle Termine verschieben sich um gleich viele Tage.',
+		'duplicate.submit': 'Duplizieren',
+		'card.actions': 'Aktionen für {name}',
 
 		'settings.title': 'Projekteinstellungen',
 		'settings.scope': 'Für alle im Projekt „{name}“.',

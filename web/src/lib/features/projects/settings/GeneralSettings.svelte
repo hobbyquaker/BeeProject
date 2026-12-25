@@ -1,11 +1,12 @@
 <script lang="ts">
 	/** Name, description, target date, currency; the colour, the rule for assignees; archiving and deleting. */
-	import { Archive, ArchiveRestore, Trash2 } from '@lucide/svelte';
+	import { Archive, ArchiveRestore, Copy, Trash2 } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { api, type ProjectDetail } from '$lib/api';
 	import { Button, Card, DateField, Input, Select, toast } from '$lib/components/ui';
 	import { formatCountdown, formatDate, i18n, t as core } from '$lib/i18n/index.svelte';
 	import { currentProject, projects } from '$lib/stores/projects.svelte';
+	import { duplicateProject } from '../duplicate-project.svelte';
 	import { currencyItems } from '../logic';
 	import { t } from '../messages';
 	import AssigneeRule from './AssigneeRule.svelte';
@@ -167,6 +168,18 @@
 
 	<SettingsSection title={t('rules.title')}>
 		<AssigneeRule {project} {onsaved} />
+	</SettingsSection>
+
+	<!-- For everybody: a viewer may take it as a template too. -->
+	<SettingsSection title={t('duplicate.section')}>
+		<Card class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+			<p class="min-w-0 flex-1 basis-72 text-[0.8125rem] leading-5 text-pretty text-muted">
+				{t('duplicate.body')}
+			</p>
+			<Button icon={Copy} onclick={() => duplicateProject.open(project)}>
+				{t('duplicate.action')}
+			</Button>
+		</Card>
 	</SettingsSection>
 
 	{#if isOwner}

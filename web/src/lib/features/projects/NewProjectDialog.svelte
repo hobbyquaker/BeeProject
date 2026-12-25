@@ -11,34 +11,21 @@
 	import { formatCountdown, i18n, t as core } from '$lib/i18n/index.svelte';
 	import { projects } from '$lib/stores/projects.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
-	import { isValidProjectKey } from '$lib/utils/project';
+	import { KeyDraft } from './key-draft.svelte';
+	import KeyField from './KeyField.svelte';
 	import { suggestFreeKey } from './logic';
 	import { t } from './messages';
 	import { newProject } from './new-project.svelte';
 	import { overview } from './overview.svelte';
 
 	let name = $state('');
-	let key = $state('');
-	let keyTouched = $state(false);
 	let targetDate = $state('');
 	let dateInvalid = $state(false);
 	let saving = $state(false);
-	/** Keys the server refused: projects of others, which this person cannot see. */
-	let refused = $state<string[]>([]);
 	let nameInput = $state<HTMLInputElement | null>(null);
 
-	const taken = $derived(
-		new Set([...projects.list, ...overview.archived].map((p) => p.key).concat(refused))
-	);
-	const effectiveKey = $derived(keyTouched ? key : suggestFreeKey(name, taken));
-	const keyError = $derived.by(() => {
-		if (!effectiveKey) return null;
-		if (!isValidProjectKey(effectiveKey)) return core('project.new.keyInvalid');
-		return taken.has(effectiveKey) ? core('project.new.keyTaken') : null;
-	});
-	const valid = $derived(
-		name.trim().length > 0 && effectiveKey !== '' && !keyError && !dateInvalid
-	);
+	const key = new KeyDraft((taken) => suggestFreeKey(name, taken));
+	const valid = $derived(name.trim().length > 0 && key.valid && !dateInvalid);
 
 	$effect(() => {
 		if (ui.newProjectOpen) {
@@ -47,10 +34,8 @@
 			void tick().then(() => nameInput?.select());
 		} else {
 			name = '';
-			key = '';
-			keyTouched = false;
 			targetDate = '';
-			refused = [];
+			key.reset();
 			newProject.clear();
 		}
 	});
@@ -59,7 +44,7 @@
 		e.preventDefault();
 		if (!valid || saving) return;
 		saving = true;
-		const tried = effectiveKey;
+		const tried = key.value;
 		try {
 			const project = await api.projects.create({
 				name: name.trim(),
@@ -73,12 +58,8 @@
 			toast.success(core('project.new.created', { name: project.name }));
 			await goto(projectHref(project.key));
 		} catch (err) {
-			if (isApiError(err, 'conflict')) {
-				// Keep what was tried in the field, so the message has something to point at.
-				key = tried;
-				keyTouched = true;
-				refused.push(tried);
-			} else toast.error(err);
+			if (isApiError(err, 'conflict')) key.refuse(tried);
+			else toast.error(err);
 		} finally {
 			saving = false;
 		}
@@ -102,25 +83,7 @@
 			maxlength={100}
 			autocomplete="off"
 		/>
-		<Input
-			label={core('project.new.key')}
-			value={effectiveKey}
-			oninput={(e) => {
-				keyTouched = true;
-				key = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-				e.currentTarget.value = key;
-			}}
-			onblur={() => {
-				// Emptied: go back to the suggestion.
-				if (!key) keyTouched = false;
-			}}
-			hint={core('project.new.keyHint', { key: effectiveKey || 'KEY' })}
-			error={keyError}
-			maxlength={6}
-			autocomplete="off"
-			spellcheck={false}
-			inputClass="font-mono uppercase tracking-wide sm:max-w-32"
-		/>
+		<KeyField draft={key} />
 		<DateField
 			label={t('new.date')}
 			optional

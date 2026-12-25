@@ -1,6 +1,7 @@
 /** Pure helpers of the project overview, creation and settings (unit-tested in logic.test.ts). */
 import type { Member, Project, Status, StatusCategory } from '$lib/api';
 import { STATUS_CATEGORIES } from '$lib/api';
+import { addMonths } from '$lib/utils/dates';
 import { isValidProjectKey, suggestProjectKey } from '$lib/utils/project';
 
 // ── Overview ──
@@ -56,6 +57,34 @@ export function suggestFreeKey(name: string, taken: ReadonlySet<string>): string
 		if (isValidProjectKey(next) && !taken.has(next)) return next;
 	}
 	return key;
+}
+
+// ── Duplicating a project ──
+
+/** The same day in the next year that is still to come, and how many years that is away. */
+export function nextYearOf(date: string, today: string): { date: string; years: number } {
+	let years = 1;
+	while (addMonths(date, 12 * years) < today) years++;
+	return { date: addMonths(date, 12 * years), years };
+}
+
+const YEAR = /(?<!\d)20\d\d(?!\d)/;
+
+/** "Birthday 2025" → "Birthday 2026"; `null` for a name without a year. */
+export function withNextYear(name: string, years: number): string | null {
+	return YEAR.test(name) ? name.replace(YEAR, (y) => String(Number(y) + years)) : null;
+}
+
+/** A free key for the copy that still looks like the source's: BDAY → BDAY26 for a name with that year, else BDAY2. */
+export function suggestCopyKey(source: string, name: string, taken: ReadonlySet<string>): string {
+	const base = source.replace(/\d+$/, '');
+	const year = YEAR.exec(name)?.[0].slice(2);
+	const numbers = Array.from({ length: 98 }, (_, i) => String(i + 2));
+	for (const n of year ? [year, ...numbers] : numbers) {
+		const key = base.slice(0, 6 - n.length) + n;
+		if (isValidProjectKey(key) && !taken.has(key)) return key;
+	}
+	return source;
 }
 
 // ── General settings: a form that survives changes made by someone else ──

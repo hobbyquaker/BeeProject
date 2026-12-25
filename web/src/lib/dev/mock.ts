@@ -649,6 +649,16 @@ export function createMock(
 				);
 			return { status: 201, body: summary(p) };
 		}
+		// The shell of a copy only: columns and settings, no tasks.
+		if ((r = m(/^\/projects\/(\d+)\/duplicate$/)) && method === 'POST') {
+			const from = project(Number(r[1]));
+			if (!from) return err(404, 'not_found', 'no such project');
+			const key = String(body.key ?? '');
+			if (projects.some((p) => p.key === key)) return err(409, 'conflict', 'key in use');
+			const p = addProject(key, String(body.name), (body.target_date as string) ?? null);
+			Object.assign(p, { description: from.description, color: from.color });
+			return { status: 201, body: summary(p) };
+		}
 		if ((r = m(/^\/projects\/(\d+)$/))) {
 			const p = project(Number(r[1]));
 			if (!p) return err(404, 'not_found', 'no such project');

@@ -45,44 +45,81 @@ var markdown = parser.NewParser(
 // Count returns how many boxes the text has and how many of them are ticked. Boxes in code and in
 // quoted text do not count.
 func Count(source string) (total, done int) {
-	if !strings.Contains(source, "[ ]") && !strings.Contains(source, "[x]") && !strings.Contains(source, "[X]") {
+	if !mayHaveBoxes(source) {
 		return 0, 0
 	}
-	// A line may end with a lone CR for the page, but not for this parser.
-	src := []byte(strings.ReplaceAll(strings.ReplaceAll(source, "\r\n", "\n"), "\r", "\n"))
+	src := normalize(source)
+	eachBox(src, false, func(at int) {
+		total++
+		if src[at] != ' ' {
+			done++
+		}
+	})
+	return total, done
+}
+
+// Untick returns the text with every ticked box open again, those in quoted text included. A text
+// without ticked boxes comes back as it is; in others the line ends become "\n".
+func Untick(source string) string {
+	if !mayHaveBoxes(source) {
+		return source
+	}
+	src := normalize(source)
+	out, changed := []byte(string(src)), false
+	eachBox(src, true, func(at int) {
+		if src[at] != ' ' {
+			out[at], changed = ' ', true
+		}
+	})
+	if !changed {
+		return source
+	}
+	return string(out)
+}
+
+func mayHaveBoxes(source string) bool {
+	return strings.Contains(source, "[ ]") || strings.Contains(source, "[x]") || strings.Contains(source, "[X]")
+}
+
+// normalize: a line may end with a lone CR for the page, but not for this parser.
+func normalize(source string) []byte {
+	return []byte(strings.ReplaceAll(strings.ReplaceAll(source, "\r\n", "\n"), "\r", "\n"))
+}
+
+// eachBox calls found with the place of every box's mark in src: a space, x or X.
+func eachBox(src []byte, quoted bool, found func(at int)) {
 	_ = ast.Walk(markdown.Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n.Kind() {
 		case ast.KindBlockquote:
-			return ast.WalkSkipChildren, nil
+			if !quoted {
+				return ast.WalkSkipChildren, nil
+			}
 		case ast.KindListItem:
-			if m := boxOf(n.FirstChild(), src); m != 0 {
-				total++
-				if m != ' ' {
-					done++
-				}
+			if at := boxOf(n.FirstChild(), src); at >= 0 {
+				found(at)
 			}
 		}
 		return ast.WalkContinue, nil
 	})
-	return total, done
 }
 
-// boxOf returns what stands in the box a list item's first block starts with, or 0 without a box.
-func boxOf(n ast.Node, src []byte) byte {
+// boxOf returns where the mark of the box stands that a list item's first block starts with, or -1
+// without a box.
+func boxOf(n ast.Node, src []byte) int {
 	if n == nil || (n.Kind() != ast.KindParagraph && n.Kind() != ast.KindTextBlock) || n.Lines().Len() == 0 {
-		return 0
+		return -1
 	}
 	// "[x]" can also be a link, when the text defines an address for it.
 	if first := n.FirstChild(); first == nil || first.Kind() != ast.KindText {
-		return 0
+		return -1
 	}
 	line := n.Lines().At(0)
-	m := box.FindSubmatch(line.Value(src))
+	m := box.FindSubmatchIndex(line.Value(src))
 	if m == nil {
-		return 0
+		return -1
 	}
-	return m[1][0]
+	return line.Start - line.Padding + m[2] // Value puts the padding in front of the line
 }

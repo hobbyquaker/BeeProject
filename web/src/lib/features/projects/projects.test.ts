@@ -8,6 +8,8 @@ import { tasks } from '$lib/stores/tasks.svelte';
 import { ui } from '$lib/stores/ui.svelte';
 import Overview from '../../../routes/(app)/+page.svelte';
 import { goto, setUrl } from '../../../test/app-mocks';
+import { duplicateProject } from './duplicate-project.svelte';
+import DuplicateProjectDialog from './DuplicateProjectDialog.svelte';
 import NewProjectDialog from './NewProjectDialog.svelte';
 import { GeneralForm } from './settings/general-form.svelte';
 import LabelSettings from './settings/LabelSettings.svelte';
@@ -79,6 +81,27 @@ describe('new project', () => {
 		await fireEvent.click(submit);
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/GRG/board'));
 		expect(projects.byKey('GRG')?.name).toBe('Garage');
+	});
+});
+
+describe('duplicate a project', () => {
+	it('sends what comes along, and opens the copy', async () => {
+		render(DuplicateProjectDialog);
+		const source = projects.byKey('GAR')!;
+		duplicateProject.open(source);
+		expect(await screen.findByLabelText('Name')).toHaveValue('Garten & Hochbeet (copy)');
+		const key = screen.getByLabelText('Short key');
+		expect(key).toHaveValue('GAR2');
+		// Decisions and shopping lists hang on the tasks.
+		await fireEvent.click(screen.getByRole('checkbox', { name: /^Tasks/ }));
+		for (const name of [/^Decisions/, /^Shopping lists/]) {
+			expect(screen.getByRole('checkbox', { name })).toBeDisabled();
+			expect(screen.getByRole('checkbox', { name })).not.toBeChecked();
+		}
+		await fireEvent.input(key, { target: { value: 'g27' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/p/G27/board'));
+		expect(projects.byKey('G27')?.name).toBe('Garten & Hochbeet (copy)');
 	});
 });
 
