@@ -357,7 +357,8 @@ docs/                  this contract
 - `POST /tasks/{id}/move` `{status_id, before_task_id: id | null}` → `TaskSummary`. Places the task in the column before the given task, or at the end. For subtasks it orders within the parent's subtask list (`status_id` optional there).
   `before_task_id` must be another task of that column (or another subtask of the same parent), else `validation`. Reordering alone does not touch `updated_at`.
   When the gaps between positions run out the list is renumbered, with a `task.updated` for every task of it.
-- `DELETE /tasks/{id}` → 204 (deletes subtasks, dependencies, comments, attachments); `task.deleted` is sent for each subtask too
+- `DELETE /tasks/{id}` → 204. Moves the task into the trash with its subtasks, dependencies, comments, attachments and everything else
+  on it (see *Trash*); `task.deleted` is sent for each subtask too, and `trash.changed`
 - `POST /tasks/{id}/dependencies` `{blocked_by_id}` → `Task`. 409 `dependency_cycle` if it would create a cycle (also self-reference). The caller needs member role in the task's project and at least viewer in the other,
   although the blocker then changes for everybody there (activity entry, `blocks_count`, its rank in the todo view): the one
   exception to "viewer: read only", known and kept ([deployment.md](deployment.md), *Known limits*);
@@ -401,7 +402,7 @@ docs/                  this contract
     keep their distance. A day a month does not have becomes its last one, and the month after has the day again (31 January, 28 February,
     31 March).
   - The repetition moves on: the done task has `repeat: null` and `repeat_next`. So `repeat: null` on the current task ends it, and so does
-    deleting that task.
+    deleting that task (restoring it from the trash brings the repetition back).
   - Opening the done task again takes the next one back (`task.deleted`) and gives the task its `repeat` back, unless anything was
     changed on the next one or its subtasks by then: it stays, keeps the repetition, and the task opened again is an ordinary one.
   - The next one sends `task.created` (also for its subtasks) and no notifications.
@@ -417,6 +418,25 @@ docs/                  this contract
 into such a column), kept while it stays `active` or goes on to `done`, and cleared when it goes back to a `backlog` or
 `ready` status. A task that goes straight to `done` gets `started_at` = `completed_at`. A task that comes back from `done` to
 `active` keeps its old `started_at`. A task created in an `active` or `done` status counts as started (and completed) then.
+
+### Trash
+A deleted task is nowhere but here: not in any other list, count, sum, search, feed, summary, notification or tool of the assistant, every
+address of it answers 404, and nothing waits for it. It can be restored for 30 days, then it goes for good. Projects, wiki pages and
+what is deleted from a task (a comment, a file, a booking) do not come here. The ids of tasks and of what is on them are never
+given to something else, also after a deletion.
+- `GET /projects/{id}/trash` → `[TrashedTask]` (member), the latest first:
+  `{task_id, project_id, ref, title, parent_title, subtask_count, deleted_by: User | null, deleted_at, expires_at}`. A task deleted
+  with its subtasks is one entry; `parent_title` is set for a subtask that was deleted alone.
+- `POST /trash/{task_id}/restore` `{undo?}` → `Task` (member). The task is back with its id, number, subtasks, comments, history, files,
+  shopping items, decisions, bookings, watchers, notifications and repetition. It goes to the end of its column; with `undo: true`, meant for
+  right after deleting, to its old place, and mails and pushes that were waiting for it are still sent. What has changed meanwhile:
+  - A subtask goes back under its parent if that exists and is not a subtask itself now; otherwise it becomes a task of its own.
+  - A status that is gone is replaced by the first one of the same category, else by the project's first.
+  - Dependencies come back if the other end exists and no cycle would close. If the other end is in the trash too, the dependency is
+    there again once both are restored.
+  - Labels and service providers that were deleted, and the watches and notifications of people who left the project, stay away.
+  - Nothing is logged and nobody is notified. The task and its subtasks send `task.created`.
+- `DELETE /trash/{task_id}` → 204 (owner): deletes it for good, with its files.
 
 ### Comments and activity
 - `GET /tasks/{id}/comments` → `[Comment]` (oldest first)
@@ -1300,6 +1320,7 @@ that user sees, a viewer's assistant cannot write, and a project the user leaves
 | `task.created`, `task.updated` | `task: TaskSummary` |
 | `task.deleted` | `task_id`, `parent_id` |
 | `task.detail_changed` | `task_id` (description, comments, attachments, dependencies or subtasks changed, or a decision the task depends on: refetch if open) |
+| `trash.changed` | `project_id` (something came into the trash or left it: refetch it if shown) |
 | `project.updated` | `project_id` (settings, statuses, labels, members: refetch project) |
 | `project.deleted` | `project_id` |
 | `notification.created` | `notification: Notification` (only to its recipient) |
@@ -1326,7 +1347,7 @@ The client applies events idempotently and may ignore events caused by itself.
 | `/p/{key}/shopping` | shopping overview |
 | `/p/{key}/decisions` | open decisions, with a review mode |
 | `/p/{key}/contractors` | commissions: next actions, appointments, costs |
-| `/p/{key}/settings` | what applies to everybody in the project: `#general` (name, description, date, currency, colour, several people per task, archive, delete), `#columns`, `#labels`, `#members`; `?section=` of older links works too |
+| `/p/{key}/settings` | what applies to everybody in the project: `#general` (name, description, date, currency, colour, several people per task, archive, delete), `#columns`, `#labels`, `#members`, `#trash` (not for viewers); `?section=` of older links works too |
 | `?task=BEE-42` on any project route | task detail side panel (deep-linkable) |
 | `/settings` | what applies to the person alone: `#profile` (with the sessions), `#look` (appearance, language, time zone), `#notifications` (devices, e-mail, summary, watched projects), `#calendar` (the calendar link), `#assistant` |
 | `/admin` | what applies to the whole instance, for admins: `#assistant`, `#mail`, `#instance` (`/settings#assistant-admin` leads there) |

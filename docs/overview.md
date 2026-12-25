@@ -33,6 +33,8 @@ several projects, sign-in through OIDC. One Go binary with an embedded SvelteKit
   checklists, shopping list and subtasks open again and the due date moved on.
 - Dependencies ("blocked by"), also across projects; cycles are refused.
 - Comments and an activity log. File attachments.
+- A deleted task can be brought back with everything on it: at once with undo, or for 30 days from the trash in the project's
+  settings.
 - Decisions: a question with options on a task, decided later, with the rationale kept. A task can wait for a
   decision, its own or another task's, whatever is chosen. Or it depends on an option: it waits for the decision, goes ahead when
   its option is chosen, and is not needed when another one is. Such a task is struck out, left out of what to do next and of the planned costs, never deleted, and back when the decision changes.

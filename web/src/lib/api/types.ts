@@ -822,6 +822,21 @@ export interface TaskMove {
 	before_task_id: Id | null;
 }
 
+/** A deleted task in the project's trash. */
+export interface TrashedTask {
+	task_id: Id;
+	project_id: Id;
+	ref: string;
+	title: string;
+	/** Of a subtask that was deleted alone. */
+	parent_title: string | null;
+	subtask_count: number;
+	deleted_by: User | null;
+	deleted_at: string;
+	/** When it goes for good. */
+	expires_at: string;
+}
+
 export interface ShoppingItemCreate {
 	name: string;
 	url?: string | null;
@@ -988,6 +1003,8 @@ export interface LiveEvents {
 	'task.updated': EventBase & { task: TaskSummary };
 	'task.deleted': EventBase & { task_id: Id; parent_id: Id | null };
 	'task.detail_changed': EventBase & { task_id: Id };
+	/** Something came into the project's trash or left it. */
+	'trash.changed': EventBase;
 	'project.updated': EventBase;
 	'project.deleted': EventBase;
 	'notification.created': Partial<EventBase> & { notification: Notification };
@@ -1014,6 +1031,7 @@ export const LIVE_EVENT_TYPES: readonly LiveEventType[] = [
 	'task.updated',
 	'task.deleted',
 	'task.detail_changed',
+	'trash.changed',
 	'project.updated',
 	'project.deleted',
 	'notification.created',

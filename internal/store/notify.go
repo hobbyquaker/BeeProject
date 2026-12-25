@@ -78,7 +78,7 @@ func (s *Store) Notify(ctx context.Context, tx *Tx, userID int64, kind string, t
 // insertNotification writes the row and announces it after the commit. activityID and commentID
 // 0: none (yet).
 func (s *Store) insertNotification(ctx context.Context, tx *Tx, userID int64, kind string, taskID, actorID, activityID, commentID int64) (int64, error) {
-	res, err := tx.ExecContext(ctx, `INSERT INTO notifications (user_id, kind, task_id, actor_id, activity_id, comment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO notifications (id, user_id, kind, task_id, actor_id, activity_id, comment_id, created_at) VALUES (`+newID("notifications")+`, ?, ?, ?, ?, ?, ?, ?)`,
 		userID, kind, taskID, nullID(actorID), nullID(activityID), nullID(commentID), s.notifyNow())
 	if err != nil {
 		return 0, err

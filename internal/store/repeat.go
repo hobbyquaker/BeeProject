@@ -257,9 +257,9 @@ func (s *Store) copyOpen(ctx context.Context, tx *Tx, actorID int64, r *taskRow,
 		started = &now
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority, planned_start_date, due_date,
+		INSERT INTO tasks (id, project_id, number, parent_id, title, description, status_id, priority, planned_start_date, due_date,
 		                   repeat_day, started_at, position, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (`+newID("tasks")+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ProjectID, number, r.ParentID, r.Title, checklist.Untick(r.Description), r.StatusID, r.Priority, r.PlannedStart, r.Due,
 		r.RepeatDay, started, r.Position, actorID, now, now)
 	if err != nil {
@@ -277,8 +277,8 @@ func (s *Store) copyOpen(ctx context.Context, tx *Tx, actorID int64, r *taskRow,
 			WHERE a.task_id = ?2`,
 		`INSERT INTO task_watches (task_id, user_id, watching, reason, created_at, updated_at)
 			SELECT ?1, user_id, watching, reason, ?3, ?3 FROM task_watches WHERE task_id = ?2`,
-		`INSERT INTO shopping_items (task_id, name, url, vendor, quantity, unit_price_cents, state, note, position, created_by, created_at, updated_at)
-			SELECT ?1, name, url, vendor, quantity, unit_price_cents, 'open', note, position, created_by, ?3, ?3
+		`INSERT INTO shopping_items (id, task_id, name, url, vendor, quantity, unit_price_cents, state, note, position, created_by, created_at, updated_at)
+			SELECT ` + newID("shopping_items") + ` - 1 + row_number() OVER (ORDER BY position, id), ?1, name, url, vendor, quantity, unit_price_cents, 'open', note, position, created_by, ?3, ?3
 			FROM shopping_items WHERE task_id = ?2 ORDER BY position, id`,
 	} {
 		if _, err := tx.ExecContext(ctx, copyRows, id, r.ID, now, r.ProjectID); err != nil {
@@ -302,5 +302,5 @@ func (s *Store) takeNextBack(ctx context.Context, tx *Tx, actorID int64, t *task
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET repeat_every = (SELECT repeat_every FROM tasks WHERE id = ?) WHERE id = ?`, next[0], t.ID); err != nil {
 		return err
 	}
-	return s.deleteTask(ctx, tx, actorID, next[0])
+	return s.deleteTask(ctx, tx, actorID, next[0], false) // nobody deleted it: not into the trash
 }

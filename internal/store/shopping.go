@@ -157,9 +157,9 @@ func (s *Store) CreateShoppingItem(ctx context.Context, actorID, taskID int64, f
 		}
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO shopping_items (task_id, name, url, vendor, quantity, unit_price_cents, state, note, position,
+			INSERT INTO shopping_items (id, task_id, name, url, vendor, quantity, unit_price_cents, state, note, position,
 			                            created_by, created_at, updated_at, bought_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+			VALUES (`+newID("shopping_items")+`, ?, ?, ?, ?, ?, ?, ?, ?,
 			        (SELECT coalesce(max(position), 0) + 1024 FROM shopping_items WHERE task_id = ?), ?, ?, ?, ?)
 			RETURNING id`,
 			taskID, f.Name, f.URL, f.Vendor, f.Quantity, f.UnitPriceCents, f.State, f.Note, taskID,

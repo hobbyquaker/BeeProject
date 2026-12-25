@@ -145,7 +145,8 @@ func (s *Store) DeleteAttachment(ctx context.Context, id, actorID int64) (*Attac
 // StoredNames returns the names of all files that the database knows.
 func (s *Store) StoredNames(ctx context.Context, q Queryer) (map[string]bool, error) {
 	rows, err := q.QueryContext(ctx, `SELECT stored_name FROM attachments
-		UNION SELECT stored_name FROM assistant_attachments UNION SELECT model_name FROM assistant_attachments`)
+		UNION SELECT stored_name FROM assistant_attachments UNION SELECT model_name FROM assistant_attachments
+		UNION SELECT r.value ->> 'stored_name' FROM trash, json_each(trash.data, '$.rows.attachments') r`)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +214,7 @@ func referencedAttachments(ctx context.Context, q Queryer) (map[int64]bool, erro
 	for i, c := range markdownColumns {
 		parts[i] = `SELECT ` + c[1] + ` FROM ` + c[0] + ` WHERE instr(` + c[1] + `, '/attachments/') > 0`
 	}
+	parts = append(parts, `SELECT data FROM trash WHERE instr(data, '/attachments/') > 0`) // the texts come back
 	rows, err := q.QueryContext(ctx, strings.Join(parts, ` UNION ALL `))
 	if err != nil {
 		return nil, err

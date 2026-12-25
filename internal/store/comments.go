@@ -71,7 +71,7 @@ func (s *Store) CreateComment(ctx context.Context, projectID, taskID, authorID i
 			return err
 		}
 		now := Now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO comments (task_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		res, err := tx.ExecContext(ctx, `INSERT INTO comments (id, task_id, author_id, body, created_at, updated_at) VALUES (`+newID("comments")+`, ?, ?, ?, ?, ?)`,
 			taskID, authorID, body, now, now)
 		if err != nil {
 			if IsForeignKeyViolation(err) {

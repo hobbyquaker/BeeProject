@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Project settings; the open section is in the URL (`#columns`, in older links `?section=columns`). */
-	import { Columns3, SlidersHorizontal, Tag, Users, UsersRound } from '@lucide/svelte';
+	import { Columns3, SlidersHorizontal, Tag, Trash2, Users, UsersRound } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -13,6 +13,7 @@
 	import LabelSettings from '$lib/features/projects/settings/LabelSettings.svelte';
 	import MemberSettings from '$lib/features/projects/settings/MemberSettings.svelte';
 	import StatusSettings from '$lib/features/projects/settings/StatusSettings.svelte';
+	import TrashSettings from '$lib/features/projects/settings/TrashSettings.svelte';
 	import { currentProject } from '$lib/stores/projects.svelte';
 	import { tasks } from '$lib/stores/tasks.svelte';
 
@@ -26,7 +27,10 @@
 			count: project?.statuses.length
 		},
 		{ id: 'labels', label: t('tab.labels'), icon: Tag, count: project?.labels.length },
-		{ id: 'members', label: t('tab.members'), icon: Users, count: project?.members.length }
+		{ id: 'members', label: t('tab.members'), icon: Users, count: project?.members.length },
+		...(project && project.role !== 'viewer'
+			? [{ id: 'trash', label: t('tab.trash'), icon: Trash2 } as const]
+			: [])
 	] as const);
 	const section = $derived(
 		sectionOf(
@@ -93,6 +97,8 @@
 			<LabelSettings {project} />
 		{:else if section === 'members'}
 			<MemberSettings {project} onleave={() => (leaving = true)} />
+		{:else if section === 'trash'}
+			<TrashSettings {project} />
 		{/if}
 	</SettingsLayout>
 {/if}

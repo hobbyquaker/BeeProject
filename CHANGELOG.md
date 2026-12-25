@@ -16,6 +16,13 @@ migrated automatically when a newer binary starts.
 - The assistant can set a repetition and knows about it.
 - For users of the API: tasks have `repeat` and `repeat_next`; the history has the kind `repeat_changed`.
 
+### Trash
+- A deleted task can be restored. *Delete* no longer asks first: the message that the task was deleted offers *Undo*. Later it is
+  in *Project settings → Trash*, with who deleted it and when, for 30 days; there it can be restored, or deleted for good by owners.
+- Everything on the task comes back: subtasks, comments, files, shopping list, decisions, bookings, dependencies and the
+  repetition. While it is in the trash it is nowhere else, and nothing waits for it.
+- For users of the API: `GET /projects/{id}/trash`, `POST /trash/{id}/restore`, `DELETE /trash/{id}`, the event `trash.changed`.
+
 ### Shopping without a connection
 - The shopping list works where there is no reception: once it has been opened on a device, it opens there without a
   connection too, shows what was last seen, and things can be ticked off. A quiet line says so. The ticks are kept on the
@@ -50,6 +57,7 @@ migrated automatically when a newer binary starts.
   project on the overview, archived ones included, and in its settings. The new project has the same tasks with subtasks,
   checklists, labels, people and dependencies, the decisions and the shopping lists, all of it open again. Dates stay behind, or
   move along to a new target date. Tasks that repeat go on repeating, and are there once, however often they were done.
+- The numbers of open tasks beside the projects, in the sidebar and in the phone's project switcher, are up to date at once.
 
 ### Phone
 - The button of "There is a new version" also works while a task, a sheet, a menu or a dialog is open; before, the tap went to

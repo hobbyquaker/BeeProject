@@ -13,7 +13,7 @@ func today() string { return time.Now().Format(DateFormat) }
 
 func insertPayment(ctx context.Context, tx *Tx, commissionID int64, p *Payment) error {
 	return tx.QueryRowContext(ctx, `
-		INSERT INTO commission_payments (commission_id, amount_cents, date, note, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		INSERT INTO commission_payments (id, commission_id, amount_cents, date, note, created_at) VALUES (`+newID("commission_payments")+`, ?, ?, ?, ?, ?) RETURNING id`,
 		commissionID, p.AmountCents, p.Date, p.Note, p.CreatedAt).Scan(&p.ID)
 }
 

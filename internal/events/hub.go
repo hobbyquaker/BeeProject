@@ -24,6 +24,7 @@ const (
 	WikiUpdated         = "wiki.updated"
 	WikiTreeChanged     = "wiki.tree_changed"
 	UserUpdated         = "user.updated"
+	TrashChanged        = "trash.changed"
 )
 
 // Message is one event as it goes over the wire: `event: Type` and `data: Data`.

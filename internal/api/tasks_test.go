@@ -578,7 +578,7 @@ func TestSubtasks(t *testing.T) {
 	tap.events()
 	tm.member.delete(taskPath(parent.ID)).ok(t, 204, nil)
 	wantEvents(t, tap, fmt.Sprintf("task.deleted %d", parent.ID), fmt.Sprintf("task.deleted %d", a.ID),
-		fmt.Sprintf("task.deleted %d", b.ID), fmt.Sprintf("task.deleted %d", c.ID))
+		fmt.Sprintf("task.deleted %d", b.ID), fmt.Sprintf("task.deleted %d", c.ID), "trash.changed 0")
 	tm.member.get(taskPath(a.ID)).fail(t, 404, "not_found")
 	if n := dbtest.Count(t, tm.db, `SELECT count(*) FROM tasks`); n != 2 {
 		t.Errorf("%d tasks left, want 2", n)
@@ -774,7 +774,7 @@ func TestTaskDelete(t *testing.T) {
 
 	tm.member.delete(taskPath(task.ID)).ok(t, 204, nil)
 	wantEvents(t, tap, fmt.Sprintf("task.deleted %d", sub.ID), fmt.Sprintf("task.deleted %d", task.ID),
-		"task.updated BEE-3", fmt.Sprintf("task.detail_changed %d", waiting.ID))
+		"task.updated BEE-3", fmt.Sprintf("task.detail_changed %d", waiting.ID), "trash.changed 0")
 	// The member is in both projects and also hears of the blocker in OPS.
 	if ev := opsTap.events(); !slices.Contains(ev, "task.updated OPS-1") || !slices.Contains(ev, fmt.Sprintf("task.detail_changed %d", blocker)) {
 		t.Errorf("events in the other project: %q", ev)
@@ -794,7 +794,7 @@ func TestTaskDelete(t *testing.T) {
 	child := tm.newTask(t, body{"title": "child", "parent_id": parent.ID})
 	tap.events()
 	tm.member.delete(taskPath(child.ID)).ok(t, 204, nil)
-	wantEvents(t, tap, fmt.Sprintf("task.deleted %d", child.ID), "task.updated "+parent.Ref, fmt.Sprintf("task.detail_changed %d", parent.ID))
+	wantEvents(t, tap, fmt.Sprintf("task.deleted %d", child.ID), "task.updated "+parent.Ref, fmt.Sprintf("task.detail_changed %d", parent.ID), "trash.changed 0")
 }
 
 func TestDependencies(t *testing.T) {

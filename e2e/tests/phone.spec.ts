@@ -9,6 +9,17 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 const areas = (page: Page) => page.getByRole('list', { name: 'Main areas' });
 const views = (page: Page) => page.getByRole('navigation', { name: /^Views of/ });
 const current = (nav: Locator) => nav.locator('[aria-current="page"]');
+/**
+ * After turning the phone on its side: the areas stand at the left. The layout may replace the list just between finding
+ * and measuring it, and `boundingBox()` is null then; an exception ends a poll, so no `!` in its callback (B-32).
+ */
+const lying = (page: Page) =>
+	expect
+		.poll(async () => {
+			const rail = await areas(page).boundingBox();
+			return rail && { x: rail.x, narrow: rail.width < 80 }; // upright it begins at the left edge, too
+		}, 'the areas at the left')
+		.toEqual({ x: 0, narrow: true });
 
 test('on the phone: tick a task off, capture one, shopping, a decision', async ({ browser, baseURL }) => {
 	const { context, page, api } = await phone(browser, baseURL!);
@@ -475,6 +486,7 @@ test('on its side: the areas at the left, two or three columns on the board', as
 
 	await test.step('turned while the page is open', async () => {
 		await page.setViewportSize({ width: 844, height: 390 });
+		await lying(page);
 		await expect.poll(seen).toEqual(['Ready', 'In Progress', 'Done']);
 		const rail = await box(areas(page));
 		expect(rail.x).toBe(0);
@@ -511,7 +523,7 @@ test('on its side: the areas at the left, two or three columns on the board', as
 		await page.keyboard.press('Escape');
 		await page.setViewportSize({ width: 390, height: 844 });
 		await expect.poll(seen).toEqual(['Ready']);
-		expect(await box(areas(page))).toEqual(tabs);
+		await expect.poll(() => areas(page).boundingBox()).toEqual(tabs);
 		// Upright with the keyboard open the screen is wider than high.
 		await page.getByRole('button', { name: 'New task' }).click();
 		await page.getByRole('dialog').getByRole('textbox').focus();
@@ -526,8 +538,9 @@ test('on its side: the view gets the height, down to the edge of the screen', as
 	const { context, page, api } = await phone(browser, baseURL!);
 	const errors = watchForErrors(page);
 	const project = await api.project('Low');
+	const plants = `Plants ${uniqueKey()}`; // another run's card would be on the board of all projects, too
 	const chain = [];
-	for (const [i, title] of ['Clear', 'Pipes', 'Cables', 'Plaster', 'Tiles', 'Paint', 'Door', 'Lamp', 'Shelf', 'Mirror', 'Towels', 'Plants'].entries())
+	for (const [i, title] of ['Clear', 'Pipes', 'Cables', 'Plaster', 'Tiles', 'Paint', 'Door', 'Lamp', 'Shelf', 'Mirror', 'Towels', plants].entries())
 		chain.push(await api.task(project, title, { planned_start_date: `2027-01-${String(i + 1).padStart(2, '0')}`, due_date: `2027-01-${String(i + 4).padStart(2, '0')}` }));
 	await api.post(`/tasks/${chain[1].id}/dependencies`, { blocked_by_id: chain[0].id });
 	const second = await api.project('Lower');
@@ -545,7 +558,7 @@ test('on its side: the view gets the height, down to the edge of the screen', as
 		graph: main.getByRole('region', { name: /^Dependency graph/ })
 	};
 	/** The part of the height below everything that is not the view itself, in percent. */
-	const share = async (of: Locator, height: number) => ((height - (await of.boundingBox())!.y) / height) * 100;
+	const share = async (of: Locator, height: number) => ((height - ((await of.boundingBox())?.y ?? height)) / height) * 100;
 
 	await page.goto(`/m/${project.key}/board`); // Firefox does not resize an empty page
 	for (const [width, height] of [[844, 390], [1000, 460]]) {
@@ -582,14 +595,14 @@ test('on its side: the view gets the height, down to the edge of the screen', as
 		await expect(chip).toHaveAttribute('aria-pressed', 'true');
 		await chip.tap();
 		await expect(chip).toHaveAttribute('aria-pressed', 'false');
-		await expect(main.getByText('Plants')).toHaveCount(0);
+		await expect(main.getByText(plants)).toHaveCount(0);
 		await chip.tap();
 	});
 
 	await test.step('turned there and back it still ends at the edge', async () => {
 		await page.goto(`/m/${project.key}/graph`);
 		for (const [width, height] of [[390, 844], [844, 390], [390, 844], [844, 390]]) await page.setViewportSize({ width, height });
-		await expect.poll(async () => { const b = (await content.graph.boundingBox())!; return b.y + b.height; }).toBe(390);
+		await expect.poll(async () => { const b = await content.graph.boundingBox(); return b && b.y + b.height; }).toBe(390);
 	});
 	expect(errors).toEqual([]);
 	await context.close();
@@ -620,8 +633,10 @@ test('on its side: the views react over their whole height, clear of the edge of
 	for (const [width, height] of [[800, 360], [844, 390], [932, 430]])
 		await test.step(`${width} × ${height}`, async () => {
 			await page.setViewportSize({ width, height });
-			await expect.poll(async () => (await areas(page).boundingBox())?.x).toBe(0);
-			for (const link of await views(page).getByRole('link').all()) {
+			await lying(page);
+			const links = views(page).getByRole('link');
+			await expect(links.first()).toBeVisible(); // all() does not wait, and no links would pass
+			for (const link of await links.all()) {
 				await link.scrollIntoViewIfNeeded();
 				const href = await link.getAttribute('href');
 				const box = (await link.boundingBox())!;
@@ -699,7 +714,7 @@ test("the timeline's controls fit upright, in both languages", async ({ browser,
 				await page.setViewportSize({ width, height: 844 });
 				// The page's own margin stays free, too.
 				await expect
-					.poll(async () => { const b = (await button.boundingBox())!; return b.x + b.width; }, `${lang}, ${path}, ${width} px`)
+					.poll(async () => { const b = await button.boundingBox(); return b ? b.x + b.width : Infinity; }, `${lang}, ${path}, ${width} px`)
 					.toBeLessThanOrEqual(width - 15);
 			}
 		}

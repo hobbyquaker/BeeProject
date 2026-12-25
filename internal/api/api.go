@@ -120,6 +120,7 @@ func (a *API) Handler() http.Handler {
 	a.registerStatusRoutes(api)
 	a.registerLabelRoutes(api)
 	a.registerTaskRoutes(api)
+	a.registerTrashRoutes(api)
 	a.registerDependencyRoutes(api)
 	a.registerSearchRoutes(api)
 	a.registerCommentRoutes(api)

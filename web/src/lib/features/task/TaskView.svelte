@@ -26,10 +26,9 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { isAllProjects } from '$lib/components/shell/nav';
-	import { api, isApiError, isRestricted, type TaskSummary } from '$lib/api';
+	import { api, isApiError, isRestricted, type Id, type TaskSummary } from '$lib/api';
 	import {
 		Button,
-		confirm,
 		Dialog,
 		EmptyState,
 		ErrorState,
@@ -194,21 +193,26 @@
 		else await goto(`/p/${parseTaskRef(detail.ref)?.key ?? ''}/board`);
 	}
 
+	async function undoRemove(id: Id) {
+		try {
+			tasks.setDetail(await api.trash.restore(id, { undo: true }));
+		} catch (e) {
+			toast.error(e);
+		}
+	}
 	async function remove() {
 		if (!task) return;
 		const { id, ref } = task;
-		const count = detail.subtasks.length;
-		const ok = await confirm({
-			title: t('panel.deleteTitle', { ref }),
-			body: count ? t('panel.deleteBodySubtasks', { count }) : t('panel.deleteBody'),
-			danger: true,
-			confirmLabel: core('common.delete')
-		});
-		if (!ok) return;
+		const description = titleOf(task);
 		const gone = await detail.change(() => api.tasks.remove(id).then(() => true));
 		if (!gone) return;
 		tasks.remove(id);
-		toast.success(t('panel.wasDeleted', { ref }));
+		// No question before: this brings everything back, and later the trash does.
+		toast.success(t('panel.wasDeleted', { ref }), {
+			description,
+			duration: 8000,
+			action: { label: core('common.undo'), run: () => void undoRemove(id) }
+		});
 		await leave();
 	}
 	async function adopt(under: TaskSummary) {

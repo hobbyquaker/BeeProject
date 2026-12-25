@@ -134,6 +134,13 @@ func (s *Store) Tx(ctx context.Context, fn func(tx *Tx) error) error {
 	return nil
 }
 
+// newID is the SQL for the id of a new row in one of the tables whose rows can come back from the trash:
+// an id that was given away once is never given to something else (migration 0015, last_ids). Every INSERT
+// into these tables uses it; a test looks for one that does not.
+func newID(table string) string {
+	return `(SELECT max(coalesce((SELECT max(id) FROM ` + table + `), 0), (SELECT id FROM last_ids WHERE name = '` + table + `')) + 1)`
+}
+
 // In builds the placeholders and arguments for an IN list: In([]int64{1,2}) → "?,?", [1 2].
 // For an empty list it returns "NULL", which matches nothing.
 func In(ids []int64) (placeholders string, args []any) {

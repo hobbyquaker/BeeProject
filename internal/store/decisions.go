@@ -203,8 +203,8 @@ func (s *Store) CreateDecision(ctx context.Context, actorID, taskID int64, f Dec
 		now := Now()
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO decisions (task_id, question, context, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, taskID, f.Question, f.Context, actorID, now, now).Scan(&id); err != nil {
+			INSERT INTO decisions (id, task_id, question, context, created_by, created_at, updated_at)
+			VALUES (`+newID("decisions")+`, ?, ?, ?, ?, ?, ?) RETURNING id`, taskID, f.Question, f.Context, actorID, now, now).Scan(&id); err != nil {
 			return err
 		}
 		for _, o := range options {
@@ -229,8 +229,8 @@ func (s *Store) CreateDecision(ctx context.Context, actorID, taskID int64, f Dec
 
 func addDecisionOption(ctx context.Context, tx *Tx, decisionID int64, o DecisionOptionFields) error {
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO decision_options (decision_id, title, description, price_cents, position)
-		VALUES (?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1024 FROM decision_options WHERE decision_id = ?))`,
+		INSERT INTO decision_options (id, decision_id, title, description, price_cents, position)
+		VALUES (`+newID("decision_options")+`, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1024 FROM decision_options WHERE decision_id = ?))`,
 		decisionID, o.Title, o.Description, o.PriceCents, decisionID)
 	return err
 }

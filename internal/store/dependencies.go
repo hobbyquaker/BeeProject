@@ -30,16 +30,7 @@ func (s *Store) AddTaskDependency(ctx context.Context, actorID, taskID, blockerI
 		if err != nil || exists {
 			return err
 		}
-		// A cycle closes if the blocker is itself waiting for the task: walk up from the
-		// blocker through everything it is blocked by.
-		var cycle bool
-		err = tx.QueryRowContext(ctx, `
-			WITH RECURSIVE waits_for(id) AS (
-				SELECT ?
-				UNION
-				SELECT d.blocked_by_id FROM task_dependencies d JOIN waits_for w ON d.task_id = w.id
-			)
-			SELECT EXISTS (SELECT 1 FROM waits_for WHERE id = ?)`, blockerID, taskID).Scan(&cycle)
+		cycle, err := closesCycle(ctx, tx, taskID, blockerID)
 		if err != nil {
 			return err
 		}
@@ -53,6 +44,19 @@ func (s *Store) AddTaskDependency(ctx context.Context, actorID, taskID, blockerI
 		}
 		return s.dependencyChanged(ctx, tx, actorID, ActDependencyAdded, task, blocker)
 	})
+}
+
+// closesCycle says whether "task is blocked by blocker" would close a cycle, because the blocker is itself
+// waiting for the task: it walks up from the blocker through everything it is blocked by.
+func closesCycle(ctx context.Context, q Queryer, taskID, blockerID int64) (cycle bool, err error) {
+	err = q.QueryRowContext(ctx, `
+		WITH RECURSIVE waits_for(id) AS (
+			SELECT ?
+			UNION
+			SELECT d.blocked_by_id FROM task_dependencies d JOIN waits_for w ON d.task_id = w.id
+		)
+		SELECT EXISTS (SELECT 1 FROM waits_for WHERE id = ?)`, blockerID, taskID).Scan(&cycle)
+	return cycle, err
 }
 
 // RemoveTaskDependency removes the edge "task is blocked by blocker". ErrNotFound if there is

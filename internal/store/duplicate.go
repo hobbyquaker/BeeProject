@@ -225,9 +225,9 @@ func (d *duplication) allTasks(ctx context.Context) error {
 			repeatDay = d.movedDay(cmp.Or(t.due, t.start), t.repeatDay)
 		}
 		id, err := d.insert(ctx, `
-			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority, planned_start_date, due_date,
+			INSERT INTO tasks (id, project_id, number, parent_id, title, description, status_id, priority, planned_start_date, due_date,
 			                   repeat_every, repeat_day, started_at, completed_at, position, created_by, created_at, updated_at)
-			SELECT ?, ?, ?, title, description, ?, priority, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE id = ?`,
+			SELECT `+newID("tasks")+`, ?, ?, ?, title, description, ?, priority, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE id = ?`,
 			d.to, t.number, parent, first.ID, d.moved(t.start), d.moved(t.due), t.repeat, repeatDay,
 			started, completed, float64(i+1)*PositionGap, d.actor, d.now, d.now, t.id)
 		if err != nil {
@@ -313,7 +313,7 @@ func (d *duplication) allDecisions(ctx context.Context) error {
 			continue
 		}
 		id, err := d.insert(ctx, `
-			INSERT INTO decisions (task_id, question, context, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			INSERT INTO decisions (id, task_id, question, context, created_by, created_at, updated_at) VALUES (`+newID("decisions")+`, ?, ?, ?, ?, ?, ?)`,
 			d.tasks[old.TaskID], old.Question, old.Context, d.actor, d.now, d.now)
 		if err != nil {
 			return err
@@ -321,8 +321,8 @@ func (d *duplication) allDecisions(ctx context.Context) error {
 		d.decisions[old.ID] = id
 		for _, o := range old.Options {
 			if d.option[o.ID], err = d.insert(ctx, `
-				INSERT INTO decision_options (decision_id, title, description, price_cents, position)
-				SELECT ?, title, description, price_cents, position FROM decision_options WHERE id = ?`, id, o.ID); err != nil {
+				INSERT INTO decision_options (id, decision_id, title, description, price_cents, position)
+				SELECT `+newID("decision_options")+`, ?, title, description, price_cents, position FROM decision_options WHERE id = ?`, id, o.ID); err != nil {
 				return err
 			}
 		}
@@ -336,8 +336,8 @@ func (d *duplication) allDecisions(ctx context.Context) error {
 func (d *duplication) shopping(ctx context.Context) error {
 	for from, to := range d.tasks {
 		if _, err := d.tx.ExecContext(ctx, `
-			INSERT INTO shopping_items (task_id, name, url, vendor, quantity, unit_price_cents, note, position, created_by, created_at, updated_at)
-			SELECT ?, name, url, vendor, quantity, unit_price_cents, note, position, ?, ?, ? FROM shopping_items WHERE task_id = ? ORDER BY position, id`,
+			INSERT INTO shopping_items (id, task_id, name, url, vendor, quantity, unit_price_cents, note, position, created_by, created_at, updated_at)
+			SELECT `+newID("shopping_items")+` - 1 + row_number() OVER (ORDER BY position, id), ?, name, url, vendor, quantity, unit_price_cents, note, position, ?, ?, ? FROM shopping_items WHERE task_id = ? ORDER BY position, id`,
 			to, d.actor, d.now, d.now, from); err != nil {
 			return err
 		}

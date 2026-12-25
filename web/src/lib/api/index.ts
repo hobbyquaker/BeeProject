@@ -134,6 +134,16 @@ export const api = {
 		remove: (id: T.Id) => http.delete(`/labels/${id}`)
 	},
 
+	trash: {
+		list: (projectId: T.Id, o?: Sig) =>
+			http.get<T.TrashedTask[]>(`/projects/${projectId}/trash`, o),
+		/** `undo`: right after deleting; the task gets its old place back. */
+		restore: (taskId: T.Id, opts: { undo?: boolean } = {}) =>
+			http.post<T.Task>(`/trash/${taskId}/restore`, opts),
+		/** For good; owners only. */
+		purge: (taskId: T.Id) => http.delete(`/trash/${taskId}`)
+	},
+
 	tasks: {
 		list: (
 			projectId: T.Id,
@@ -156,6 +166,7 @@ export const api = {
 			http.get<T.Task>(`/tasks/by-ref/${encodeURIComponent(ref)}`, o),
 		update: (id: T.Id, data: T.TaskUpdate) => http.patch<T.Task>(`/tasks/${id}`, data),
 		move: (id: T.Id, data: T.TaskMove) => http.post<T.TaskSummary>(`/tasks/${id}/move`, data),
+		/** Into the trash. */
 		remove: (id: T.Id) => http.delete(`/tasks/${id}`),
 		addDependency: (id: T.Id, blockedById: T.Id) =>
 			http.post<T.Task>(`/tasks/${id}/dependencies`, { blocked_by_id: blockedById }),

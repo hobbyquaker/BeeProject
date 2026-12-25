@@ -31,22 +31,11 @@
 
 	onMount(() => {
 		void overview.loadArchived();
-		// The list only refetches on project events; here the number of open tasks matters too.
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const recount = () => {
-			clearTimeout(timer);
-			timer = setTimeout(() => void projects.load(true), 400);
-		};
-		if (projects.loaded) recount();
 		const off = [
-			live.on('task.created', recount),
-			live.on('task.updated', recount),
-			live.on('task.deleted', recount),
 			live.on('project.updated', () => void overview.loadArchived()),
 			live.on('project.deleted', (e) => overview.dropArchived(e.project_id))
 		];
 		return () => {
-			clearTimeout(timer);
 			for (const f of off) f();
 		};
 	});

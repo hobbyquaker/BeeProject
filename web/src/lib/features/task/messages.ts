@@ -17,12 +17,6 @@ export const t = defineMessages({
 		'panel.makeSubtaskHint': 'Which task does it belong to?',
 		'panel.detach': 'Make it a task of its own',
 		'panel.delete': 'Delete task',
-		'panel.deleteTitle': 'Delete {ref}?',
-		'panel.deleteBody': 'Its comments, files and lists go with it. This cannot be undone.',
-		'panel.deleteBodySubtasks': {
-			one: 'Its subtask, comments, files and lists go with it. This cannot be undone.',
-			other: 'Its {count} subtasks, comments, files and lists go with it. This cannot be undone.'
-		},
 		'panel.wasDeleted': '{ref} deleted',
 		'panel.markDone': 'Mark as done',
 		'panel.markOpen': 'Mark as not done',
@@ -288,14 +282,6 @@ export const t = defineMessages({
 		'panel.makeSubtaskHint': 'Zu welcher Aufgabe gehört sie?',
 		'panel.detach': 'Zur eigenen Aufgabe machen',
 		'panel.delete': 'Aufgabe löschen',
-		'panel.deleteTitle': '{ref} löschen?',
-		'panel.deleteBody':
-			'Kommentare, Dateien und Listen gehen mit verloren. Das lässt sich nicht rückgängig machen.',
-		'panel.deleteBodySubtasks': {
-			one: 'Ihre Teilaufgabe, Kommentare, Dateien und Listen gehen mit verloren. Das lässt sich nicht rückgängig machen.',
-			other:
-				'Ihre {count} Teilaufgaben, Kommentare, Dateien und Listen gehen mit verloren. Das lässt sich nicht rückgängig machen.'
-		},
 		'panel.wasDeleted': '{ref} gelöscht',
 		'panel.markDone': 'Als erledigt markieren',
 		'panel.markOpen': 'Doch noch nicht erledigt',

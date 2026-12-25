@@ -55,6 +55,13 @@ export function createMock(
 	const tasks: T.TaskSummary[] = [];
 	const details = new Map<number, { description: string; blocked_by: number[] }>();
 	const comments: T.Comment[] = [];
+	const trash: {
+		task: T.TaskSummary;
+		gone: T.TaskSummary[];
+		by: T.User | null;
+		at: string;
+		parent: string | null;
+	}[] = [];
 	const shopping: T.ShoppingItem[] = [];
 	const choices = mockDecisions({
 		tasks,
@@ -684,6 +691,37 @@ export function createMock(
 			p.watching = method === 'PUT';
 			return { status: 200, body: { watching: p.watching } };
 		}
+		if ((r = m(/^\/projects\/(\d+)\/trash$/)))
+			return {
+				status: 200,
+				body: trash
+					.filter((x) => x.task.project_id === Number(r![1]))
+					.map((x) => ({
+						task_id: x.task.id,
+						project_id: x.task.project_id,
+						ref: x.task.ref,
+						title: x.task.title,
+						parent_title: x.parent,
+						subtask_count: x.gone.length - 1,
+						deleted_by: x.by,
+						deleted_at: x.at,
+						expires_at: new Date(Date.parse(x.at) + 30 * 86_400_000).toISOString()
+					}))
+			};
+		if ((r = m(/^\/trash\/(\d+)(\/restore)?$/))) {
+			const i = trash.findIndex((x) => x.task.id === Number(r![1]));
+			if (i < 0) return err(404, 'not_found', 'not found');
+			const [{ task: t, gone }] = trash.splice(i, 1);
+			if (r[2]) {
+				if (!tasks.some((x) => x.id === t.parent_id)) t.parent_id = null;
+				tasks.push(...gone);
+				recount(project(t.project_id)!);
+				for (const x of gone) emit('task.created', { project_id: t.project_id, task: { ...x } });
+				follow(t.parent_id);
+			}
+			emit('trash.changed', { project_id: t.project_id });
+			return r[2] ? { status: 200, body: detail(t) } : { status: 204 };
+		}
 		if ((r = m(/^\/tasks\/(\d+)\/watch$/))) {
 			const t = tasks.find((x) => x.id === Number(r![1]));
 			if (!t) return err(404, 'not_found', 'no such task');
@@ -1048,9 +1086,17 @@ export function createMock(
 				return { status: 200, body: detail(t) };
 			}
 			if (!sub && method === 'DELETE') {
-				for (const x of tasks.filter((x) => x.id === t.id || x.parent_id === t.id))
-					tasks.splice(tasks.indexOf(x), 1);
+				const gone = tasks.filter((x) => x.id === t.id || x.parent_id === t.id);
+				trash.unshift({
+					task: t,
+					gone,
+					by: me,
+					at: now(),
+					parent: tasks.find((x) => x.id === t.parent_id)?.title ?? null
+				});
+				for (const x of gone) tasks.splice(tasks.indexOf(x), 1);
 				recount(project(t.project_id)!);
+				emit('trash.changed', { project_id: t.project_id });
 				emit('task.deleted', { project_id: t.project_id, task_id: t.id, parent_id: t.parent_id });
 				follow(t.parent_id);
 				return { status: 204 };

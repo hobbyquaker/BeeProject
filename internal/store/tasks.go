@@ -580,9 +580,9 @@ func (s *Store) CreateTask(ctx context.Context, actorID, projectID int64, in Tas
 		}
 		now := Now()
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO tasks (project_id, number, parent_id, title, description, status_id, priority,
+			INSERT INTO tasks (id, project_id, number, parent_id, title, description, status_id, priority,
 			                   planned_start_date, due_date, repeat_every, position, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (`+newID("tasks")+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			projectID, number, in.ParentID.Value, *in.Title.Value, description, st.ID, priority,
 			in.PlannedStartDate.Value, in.DueDate.Value, in.Repeat.Value, position, actorID, now, now)
 		if err != nil {
@@ -980,15 +980,18 @@ func (s *Store) MoveTask(ctx context.Context, actorID, taskID int64, statusID, b
 	})
 }
 
-// DeleteTask deletes a task with its subtasks and everything that hangs on them. Events:
-// task.deleted for the subtasks and the task; task.updated and task.detail_changed for the
+// DeleteTask moves a task into the trash (trash.go) with its subtasks and everything that hangs on them.
+// Events: task.deleted for the subtasks and the task, trash.changed; task.updated and task.detail_changed for the
 // parent and for the tasks that had a dependency with a deleted one. A task that waited for a
 // deleted one and has no open blocker left is free: its assignee gets the "unblocked" notification.
+//
+// The undo of the assistant's proposals only deletes tasks it made and nobody has touched: those are not kept.
 func (s *Store) DeleteTask(ctx context.Context, actorID, taskID int64) error {
-	return s.Tx(ctx, func(tx *Tx) error { return s.deleteTask(ctx, tx, actorID, taskID) })
+	return s.Tx(ctx, func(tx *Tx) error { return s.deleteTask(ctx, tx, actorID, taskID, !IsViaAssistant(ctx)) })
 }
 
-func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64) error {
+// deleteTask with keep moves the task into the trash, without it the task is gone.
+func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64, keep bool) error {
 	cur, err := s.taskRow(ctx, tx, taskID)
 	if err != nil {
 		return err
@@ -1051,16 +1054,32 @@ func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64) e
 	if err != nil {
 		return err
 	}
+	content, err := trashContent(ctx, tx, gone)
+	if err != nil {
+		return err
+	}
+	// The done task that this one follows says so.
+	followed, err := queryIDs(ctx, tx, `SELECT repeat_of FROM tasks WHERE id = ? AND repeat_of IS NOT NULL`, taskID)
+	if err != nil {
+		return err
+	}
 	// Pictures in the text of a repeating task are files of the one they were added to. Where the text
-	// lives on in another task they stay as inline images, which go when no text shows them any more.
+	// lives on in another task, also one in the trash, they stay as inline images, which go when no text shows them any more.
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE attachments SET task_id = NULL WHERE task_id IN (`+ph+`) AND EXISTS (
+		UPDATE attachments SET task_id = NULL WHERE task_id IN (`+ph+`) AND (EXISTS (
 			SELECT 1 FROM tasks t WHERE t.project_id = attachments.project_id AND t.id NOT IN (`+ph+`)
-			AND instr(t.description, '/attachments/' || attachments.id || '/raw') > 0)`, append(slices.Clone(args), args...)...); err != nil {
+			AND instr(t.description, '/attachments/' || attachments.id || '/raw') > 0)
+			OR EXISTS (SELECT 1 FROM trash x WHERE x.project_id = attachments.project_id
+			AND instr(x.data, '/attachments/' || attachments.id || '/raw') > 0))`, append(slices.Clone(args), args...)...); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, taskID); err != nil {
 		return err
+	}
+	if keep {
+		if err := s.intoTrash(ctx, tx, actorID, cur, content); err != nil {
+			return err
+		}
 	}
 	if err := s.notifyNowUnblocked(ctx, tx, actorID, wereBlocked); err != nil {
 		return err
@@ -1068,6 +1087,9 @@ func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64) e
 	updated, err := s.needsAfter(ctx, tx, actorID, before)
 	if err != nil {
 		return err
+	}
+	if keep {
+		updated = append(updated, followed...)
 	}
 	if cur.ParentID != nil {
 		more, err := s.followSubtasks(ctx, tx, actorID, *cur.ParentID)
@@ -1091,6 +1113,9 @@ func (s *Store) deleteTask(ctx context.Context, tx *Tx, actorID, taskID int64) e
 			s.PublishTaskDetailChanged(n.project, actorID, n.id)
 		}
 		s.PublishTaskUpdated(ctx, actorID, updated...)
+		if keep {
+			s.publishTrashChanged(cur.ProjectID, actorID)
+		}
 	})
 	return nil
 }

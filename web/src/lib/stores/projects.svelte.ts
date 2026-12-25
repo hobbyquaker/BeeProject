@@ -17,9 +17,34 @@ let loaded = $state(false);
 let loading = $state(false);
 let listError = $state<unknown>(null);
 let pendingList: Promise<void> | null = null;
+/** Lists are asked for often (`recount` in live.svelte.ts): an answer that was overtaken does not count. */
+let asked = 0;
+let answered = 0;
 
 function sort(items: Project[]): Project[] {
 	return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Take over a fresh list. Only what is different changes, in place: a number of open tasks that moved
+ * on does not run everything again that shows a project's name or members.
+ */
+function take(fresh: Project[]) {
+	const next = sort(fresh).map((p) => {
+		const old = list.find((x) => x.id === p.id);
+		if (!old) return p;
+		const is = old as unknown as Record<string, unknown>;
+		for (const [field, value] of Object.entries(p))
+			if (JSON.stringify(is[field]) !== JSON.stringify(value)) is[field] = value;
+		return old;
+	});
+	if (next.length !== list.length || next.some((p, i) => p.id !== list[i].id)) list = next;
+	// The open project has these numbers too, and shows them.
+	const open = detail && list.find((p) => p.id === detail!.id);
+	if (detail && open) {
+		detail.open_task_count = open.open_task_count;
+		detail.shared_task_count = open.shared_task_count;
+	}
 }
 
 /** Without an answer: the projects as this device last saw them. */
@@ -56,10 +81,13 @@ export const projects = {
 	load(force = false): Promise<void> {
 		if (pendingList && !force) return pendingList;
 		loading = true;
+		const mine = ++asked;
 		const ask = api.projects
 			.list()
 			.then((items) => {
-				list = sort(items.filter((x) => !x.archived));
+				if (mine < answered) return;
+				answered = mine;
+				take(items.filter((x) => !x.archived));
 				kept.keepProjects(list);
 				loaded = true;
 				listError = null;

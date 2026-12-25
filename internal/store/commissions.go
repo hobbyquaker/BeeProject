@@ -243,9 +243,9 @@ func (s *Store) CreateCommission(ctx context.Context, actorID, taskID int64, f C
 		now := Now()
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO commissions (task_id, contractor_id, title, state, state_since, quote_cents, final_cents,
+			INSERT INTO commissions (id, task_id, contractor_id, title, state, state_since, quote_cents, final_cents,
 			                         appointment_start, appointment_end, note, position, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			VALUES (`+newID("commissions")+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			        (SELECT coalesce(max(position), 0) + 1024 FROM commissions WHERE task_id = ?), ?, ?, ?)
 			RETURNING id`,
 			taskID, f.ContractorID, f.Title, f.State, now, f.QuoteCents, f.FinalCents,

@@ -70,7 +70,7 @@ func (s *Store) AddActivity(ctx context.Context, q Queryer, taskID, actorID int6
 	if IsViaAssistant(ctx) {
 		raw = markViaAssistant(raw) // a proposal of the assistant, applied by the actor (assistant.go)
 	}
-	res, err := q.ExecContext(ctx, `INSERT INTO activity (task_id, actor_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)`,
+	res, err := q.ExecContext(ctx, `INSERT INTO activity (id, task_id, actor_id, kind, data, created_at) VALUES (`+newID("activity")+`, ?, ?, ?, ?, ?)`,
 		taskID, actorID, kind, string(raw), Now())
 	if err != nil {
 		return err

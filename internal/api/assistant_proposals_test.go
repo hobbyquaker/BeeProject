@@ -296,7 +296,7 @@ func TestAssistantApplyRollsBack(t *testing.T) {
 		`{"op":"create_task","project":"BAD","title":"Spiegel"}`)
 	h.pia.delete("/tasks/3").ok(t, 204, nil) // gone before Olga applies
 	p := h.olga.proposalAction(t, conv, "p1", "apply", 422)
-	if p.State != assistant.Proposed || !strings.Contains(p.Error, "operation 3 (update_task) was refused: BAD-3 is not there any more") || p.Items[2].State != "failed" || p.Items[0].State != "" || p.Items[0].Result != nil {
+	if p.State != assistant.Proposed || !strings.Contains(p.Error, "operation 3 (update_task) was refused: it is not there any more") || p.Items[2].State != "failed" || p.Items[0].State != "" || p.Items[0].Result != nil {
 		t.Errorf("proposal %+v", p)
 	}
 	if n := dbtest.Count(t, r.db, `SELECT count(*) FROM tasks`) + dbtest.Count(t, r.db, `SELECT count(*) FROM shopping_items`); n != 2 {

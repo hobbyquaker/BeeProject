@@ -16,6 +16,7 @@ for (const [name, [width, height]] of Object.entries(sizes)) {
 		await deploy(page);
 		const project = await api.project('Update');
 		const task = await api.task(project, 'Hang the lamp');
+		await api.post(`/tasks/${task.id}/comments`, { body: 'The long one' });
 		const root = touch ? `/m/${project.key}` : `/p/${project.key}`;
 		const shown = () => expect(page.getByRole('main').getByText('Hang the lamp').first()).toBeVisible();
 
@@ -30,13 +31,13 @@ for (const [name, [width, height]] of Object.entries(sizes)) {
 			},
 			'a question over a task': async () => {
 				await page.goto(`${root}/board?task=${task.ref}`);
-				await panel(page).getByRole('button', { name: 'More' }).click();
-				await page.getByRole('menuitem', { name: /Delete/ }).click();
+				await panel(page).getByRole('article').getByRole('button', { name: 'More' }).click();
+				await page.getByRole('menuitem', { name: 'Delete' }).click();
 				await expect(page.getByRole('dialog', { name: /Delete/ })).toBeVisible();
 			},
 			'a menu': async () => {
 				await page.goto(`${root}/board?task=${task.ref}`);
-				await panel(page).getByRole('button', { name: 'More' }).click();
+				await panel(page).getByRole('button', { name: 'More' }).first().click();
 				await expect(page.getByRole('menu')).toBeVisible();
 			},
 			'a new task': async () => {
